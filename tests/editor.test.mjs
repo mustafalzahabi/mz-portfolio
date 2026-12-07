@@ -31,8 +31,12 @@ test("palette: every default passes contrast in light and dark mode", () => {
 });
 
 test("palette: low-contrast palettes are reported", () => {
-  const bad = checkPalette({ ...DEFAULTS, accent: "#c6dfd7" });
-  assert.ok(bad.some((r) => !r.ok && r.label === "Links" && r.scheme === "light"));
+  const bad = checkPalette({ ...DEFAULTS, depth: "#f0f0f0", variant: "#f0e0c0" });
+  assert.ok(bad.some((r) => !r.ok && r.label === "Form field borders" && r.scheme === "light"));
+  assert.ok(bad.some((r) => !r.ok && r.label === "Hover color"));
+  // a pale accent stays the brand color; links and button text get readable companions
+  const pale = checkPalette({ ...DEFAULTS, accent: "#c6dfd7" });
+  assert.ok(pale.filter((r) => /Links|Button text/.test(r.label)).every((r) => r.ok));
 });
 
 test("palette: WCAG contrast reference values", () => {

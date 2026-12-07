@@ -170,7 +170,7 @@
 
 .ed-icon-btn[aria-pressed="true"] {
   background: var(--well);
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 @media (hover: hover) {

@@ -88,7 +88,50 @@ export function resolvePalette(tokens, scheme = "light") {
   out.muted = mix(out.c, 0.72, out.d);
   out.lineStrong = mix(out.d, 0.72, out.c);
   out.card = scheme === "dark" ? out.s : mix(out.s, 0.55, out.b);
+  const comp = companionsOf(out);
+  out.inkA = comp.ink ? hexToRgb(comp.ink) : out.a;
+  out.onA = comp.on ? hexToRgb(comp.on) : out.b;
   return out;
+}
+
+/**
+ * A mid-tone accent can't be readable text on a light page (or carry light
+ * text): no light background reaches 4.5:1 with it. Rather than change the
+ * brand color, links use the same hue made darker (lighter in dark mode) just
+ * enough, and buttons switch to whichever text color reads best on it.
+ * p: a resolved palette. Returns {} when the accent works as it is.
+ */
+function companionsOf(p) {
+  const out = {};
+  const worst = (x) => Math.min(contrast(x, p.b), contrast(x, p.card));
+  if (worst(p.a) < 4.5) {
+    const [L, C, H] = labToLch(rgbToOklab(p.a));
+    const down = luminance(p.b) > 0.18;
+    for (let d = 0.01; d <= 1; d += 0.01) {
+      const rgb = oklabToRgb(lchToLab([down ? L - d : L + d, C, H]));
+      if (worst(rgb) >= 4.5) {
+        out.ink = rgbToHex(rgb);
+        break;
+      }
+    }
+  }
+  if (contrast(p.b, p.a) < 4.5) {
+    // your own text color when it reads well, else black or white
+    const all = [p.c, [0, 0, 0], [1, 1, 1]];
+    const best = all.find((x) => contrast(x, p.a) >= 4.5) || all.reduce((m, x) => (contrast(x, p.a) > contrast(m, p.a) ? x : m), p.b);
+    if (best !== p.b) out.on = rgbToHex(best);
+  }
+  return out;
+}
+
+/** The companions for both modes: { light: { ink, on }, dark: { ink, on } }. */
+export function accentCompanions(tokens) {
+  const res = {};
+  for (const scheme of ["light", "dark"]) {
+    const p = resolvePalette(tokens, scheme);
+    res[scheme] = p ? companionsOf({ ...p, a: p.a }) : {};
+  }
+  return res;
 }
 
 // ---------- WCAG contrast ----------
@@ -107,8 +150,9 @@ const CHECKS = [
   ["Text on page", "c", "b", 4.5],
   ["Text on cards", "c", "card", 4.5],
   ["Secondary text", "muted", "b", 4.5],
-  ["Links", "a", "b", 4.5],
-  ["Button text", "b", "a", 4.5],
+  ["Links", "inkA", "b", 4.5],
+  ["Links on cards", "inkA", "card", 4.5],
+  ["Button text", "onA", "a", 4.5],
   ["Hover color", "v", "b", 4.5],
   ["Name & headings (prime)", "p", "b", 3],
   ["Form field borders", "lineStrong", "b", 3],
@@ -146,8 +190,6 @@ export { hexToRgb };
 /** Which token to adjust when a check fails (the foreground it measures). */
 export const CHECK_TOKEN = {
   "Secondary text": "depth",
-  Links: "accent",
-  "Button text": "accent",
   "Hover color": "variant",
   "Name & headings (prime)": "prime",
   "Form field borders": "depth",

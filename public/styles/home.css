@@ -135,7 +135,7 @@
   height: 46px;
   border-radius: 0.85rem;
   background: color-mix(in oklab, var(--color-a) 14%, var(--color-b));
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 .try-text {
@@ -169,7 +169,7 @@
   min-height: 44px;
   display: flex;
   align-items: center;
-  color: var(--color-a);
+  color: var(--ink-a);
   font-weight: 600;
   cursor: pointer;
 }
@@ -322,7 +322,7 @@
   margin-bottom: 0.25rem;
   border-radius: var(--radius);
   background: var(--tint-a);
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 .feature p {
@@ -505,7 +505,7 @@
 
 .docs-nav a[aria-current] {
   border-left-color: var(--color-a);
-  color: var(--color-a);
+  color: var(--ink-a);
   font-weight: 600;
 }
 
@@ -624,7 +624,7 @@
 }
 
 .docs-section li::marker {
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 .docs-section :not(pre) > code {
@@ -784,7 +784,7 @@
 .dropzone .icon svg {
   width: 1.8rem;
   height: 1.8rem;
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 .dropzone.is-over,

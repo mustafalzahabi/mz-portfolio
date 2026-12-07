@@ -106,7 +106,7 @@
 }
 
 .entry-subtitle {
-  color: var(--color-a);
+  color: var(--ink-a);
   font-weight: 600;
 }
 
@@ -141,7 +141,7 @@
 }
 
 .entry-highlights li::marker {
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 .entry-link {
@@ -257,7 +257,7 @@
 }
 
 .contact-link .icon {
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 @media (min-width: 600px) {

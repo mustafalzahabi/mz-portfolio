@@ -547,7 +547,7 @@
 
 .post-kicker {
   justify-self: start;
-  color: var(--color-a);
+  color: var(--ink-a);
   font-size: 0.9rem;
   font-weight: 600;
   text-decoration: none;

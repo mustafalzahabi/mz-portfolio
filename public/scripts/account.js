@@ -200,8 +200,8 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
   if (label) button.setAttribute("aria-label", label);
   const entry = (i) => {
     if (i === "sep") return h("div.account-sep", { role: "separator" });
-    const icon = i.icon ? svgIcon(ICONS[i.icon]) : null;
-    if (i.href) return h("a.account-item", { role: "menuitem", href: i.href, target: i.newTab ? "_blank" : null, rel: i.newTab ? "noopener" : null, dataset: { external: i.external ? "" : null } }, icon, i.label);
+    const icon = i.svg ? svgIcon(i.svg) : i.icon ? svgIcon(ICONS[i.icon]) : null;
+    if (i.href) return h("a.account-item", { role: "menuitem", href: i.href, target: i.newTab ? "_blank" : null, rel: i.newTab ? "noopener" : null, dataset: { external: i.external ? "" : null, contact: i.contact || null } }, icon, h("span.account-label", i.label));
     return h(`button.account-item${i.danger ? ".is-danger" : ""}`, { role: "menuitem", type: "button", onclick: () => { close(); i.onclick(); } }, icon, i.label);
   };
   const menu = h("div.account-menu", { role: "menu", hidden: true }, head, head ? entry("sep") : null, items.filter(Boolean).map(entry));
@@ -226,6 +226,7 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
   };
   function open() {
     menu.hidden = false;
+    showOnTop(menu);
     button.setAttribute("aria-expanded", "true");
     fitInViewport(menu, button);
     addEventListener("scroll", onMove, { capture: true, passive: true });
@@ -235,6 +236,7 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
     list()[0]?.focus();
   }
   function close() {
+    hideFromTop(menu);
     menu.hidden = true;
     button.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", onDoc);
@@ -257,6 +259,20 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
  * when there is room (else above), lined up with the button's nearer edge, and
  * scrolling inside when the screen is short. Nothing behind it can show through.
  */
+/**
+ * Shows a floating box in the browser's top layer (the popover API), above
+ * everything: animated sections, dialogs, sticky bars. Older browsers fall
+ * back to a fixed box with a high z-index.
+ */
+export function showOnTop(el) {
+  if (typeof el.showPopover !== "function") return;
+  if (!el.popover) el.popover = "manual";
+  if (!el.matches(":popover-open")) el.showPopover();
+}
+export function hideFromTop(el) {
+  if (el.popover && el.matches(":popover-open")) el.hidePopover();
+}
+
 export function fitInViewport(menu, button) {
   menu.style.cssText = "";
   const vw = document.documentElement.clientWidth;

@@ -51,7 +51,7 @@
   block-size: 3rem;
   border-radius: calc(var(--radius, 0.75rem) * 0.75);
   background: color-mix(in oklab, var(--color-a) 14%, var(--color-s));
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 .resume-preview-icon svg {
@@ -284,7 +284,7 @@
   position: absolute;
   inset-inline-start: 0.625rem;
   display: inline-flex;
-  color: var(--color-a);
+  color: var(--ink-a);
   pointer-events: none;
 }
 

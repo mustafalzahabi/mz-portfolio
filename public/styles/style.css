@@ -4,24 +4,24 @@
  * (they must come first: @import is only valid at the top of a file).
  */
 
-@import url("global.css?v=6");
-@import url("header.css?v=9");
-@import url("navbar.css?v=5");
-@import url("sections.css?v=6");
-@import url("projects.css?v=5");
-@import url("detail.css?v=9");
-@import url("project-page.css?v=9");
-@import url("blog.css?v=9");
-@import url("home.css?v=5");
-@import url("status.css?v=5");
-@import url("animations.css?v=6");
-@import url("resume-overlay.css?v=6");
-@import url("editor.css?v=6");
-@import url("account.css?v=9");
-@import url("edit.css?v=18");
-@import url("ui.css?v=5");
-@import url("landing.css?v=5");
-@import url("ai.css?v=1");
+@import url("global.css?v=7");
+@import url("header.css?v=10");
+@import url("navbar.css?v=6");
+@import url("sections.css?v=7");
+@import url("projects.css?v=6");
+@import url("detail.css?v=10");
+@import url("project-page.css?v=10");
+@import url("blog.css?v=10");
+@import url("home.css?v=6");
+@import url("status.css?v=6");
+@import url("animations.css?v=7");
+@import url("resume-overlay.css?v=7");
+@import url("editor.css?v=7");
+@import url("account.css?v=10");
+@import url("edit.css?v=19");
+@import url("ui.css?v=6");
+@import url("landing.css?v=6");
+@import url("ai.css?v=2");
 
 /* ============================================================================
    DESIGN TOKENS
@@ -126,7 +126,10 @@
   --tint-o: color-mix(in oklab, var(--color-o) 14%, var(--color-b));
   --tint-r: color-mix(in oklab, var(--color-r) 16%, var(--color-b));
   --tint-f: color-mix(in oklab, var(--color-f) 14%, var(--color-b));
-  --on-a: var(--color-b);
+  /* text on the accent, and the accent as text: readable companions set by
+     applyStyleConfig when the accent itself is too close to the background */
+  --on-a: light-dark(var(--accent-on, var(--color-b)), var(--accent-on-dark, var(--color-b)));
+  --ink-a: light-dark(var(--accent-ink, var(--color-a)), var(--accent-ink-dark, var(--color-a)));
   --on-p: var(--color-b);
   --shadow: 0 1px 2px color-mix(in oklab, var(--color-c) 8%, transparent),
     0 8px 24px color-mix(in oklab, var(--color-c) 8%, transparent);

@@ -72,7 +72,7 @@ li {
 }
 
 a {
-  color: var(--color-a);
+  color: var(--ink-a);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.18em;
 }
@@ -208,7 +208,7 @@ pre {
   padding: 0 0.25rem;
   border: 0;
   background: none;
-  color: var(--color-a);
+  color: var(--ink-a);
   text-decoration: underline;
 }
 
@@ -468,7 +468,7 @@ pre {
 .prose math mn { color: var(--color-o); }
 .prose math mi { color: color-mix(in oklab, var(--color-f) 75%, var(--color-c)); }
 .prose math mi.fn,
-.prose math mi.rm { color: var(--color-a); }
+.prose math mi.rm { color: var(--ink-a); }
 .prose math mi.set,
 .prose math mtext { color: var(--color-c); }
 .prose .math-block {

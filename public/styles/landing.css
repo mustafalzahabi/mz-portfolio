@@ -409,7 +409,7 @@
   margin-bottom: 0.4rem;
   border-radius: 0.8rem;
   background: color-mix(in oklab, var(--color-a) 14%, var(--color-b));
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 .lp-tile h3 {
@@ -562,7 +562,7 @@
 
 .lp-source:hover > .icon {
   transform: translateX(3px);
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 /* ---------- final CTA ---------- */

@@ -425,7 +425,7 @@
 @media (hover: hover) {
   .profile-link:hover {
     border-color: var(--color-a);
-    color: var(--color-a);
+    color: var(--ink-a);
     transform: translateY(-1px);
   }
 }

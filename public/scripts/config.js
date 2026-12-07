@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { slugify } from "./utils.js";
+import { accentCompanions } from "./palette.js";
 
 export const SECTION_KEYS = [
   "about",
@@ -21,6 +22,9 @@ export const SECTION_KEYS = [
   "references",
   "contact",
 ];
+
+/** The defaults in styles/style.css (:root), for palette math. */
+export const DEFAULT_COLORS = { base: "#f7f5f2", core: "#1f1d1a", accent: "#2f5d62", variant: "#6c5c91", surface: "#c6dfd7", depth: "#6f9e96", optimal: "#3f8f5f", risky: "#b07a1f", fatal: "#b4483f", prime: "#3b3a5a" };
 
 export const COLOR_TOKENS = [
   "base",
@@ -93,9 +97,9 @@ export const CONFIG_SCHEMA = {
   header: {
     _desc: "Header details and actions.",
     resume: bool("Show the Resume button (opens the resume viewer).", true),
-    links: list("Profile links shown as round buttons next to the Resume button, in order. Any basics.profiles network name works.", ["email", "github", "linkedin"]),
-    showLocation: bool("Show basics.location.", true),
-    showPhone: bool("Show basics.phone.", false),
+    links: list("Contact details shown as round buttons next to the Resume button, in order: email, phone, url, location or any basics.profiles network name.", ["email", "github", "linkedin"]),
+    lines: list("Contact details shown as text lines under your name, in order (same names as links).", ["location", "url"]),
+    menu: list("Contact details listed in the ⋯ menu, in order (same names as links).", []),
     share: bool("Show a Share button.", true),
     vcard: bool("Show a Save contact (vCard) button.", true),
   },
@@ -219,6 +223,13 @@ export const DEFAULT_CONFIG = buildDefaults(CONFIG_SCHEMA);
 
 export function migrateLegacy(raw) {
   const cfg = JSON.parse(JSON.stringify(raw || {}));
+
+  // header.showLocation / showPhone → header.lines (the website always showed)
+  if (cfg.header && typeof cfg.header === "object" && ("showLocation" in cfg.header || "showPhone" in cfg.header)) {
+    const { showLocation = true, showPhone = false, ...rest } = cfg.header;
+    cfg.header = rest;
+    if (!Array.isArray(rest.lines)) cfg.header.lines = [...(showLocation !== false ? ["location"] : []), "url", ...(showPhone === true ? ["phone"] : [])];
+  }
 
   // accent at top level or theme.accent → colors.accent
   if (typeof cfg.accent === "string") {
@@ -478,6 +489,10 @@ export function applyStyleConfig(config, root = document.documentElement) {
 
 export function resetStyleConfig(root = document.documentElement) {
   for (const token of COLOR_TOKENS) root.style.removeProperty(`--${token}`);
+  root.style.removeProperty("--accent-ink");
+  root.style.removeProperty("--accent-on");
+  root.style.removeProperty("--accent-ink-dark");
+  root.style.removeProperty("--accent-on-dark");
   for (const prop of ["--font-family", "--font-scale", "--radius", "--anim-duration", "--anim-ease"]) {
     root.style.removeProperty(prop);
   }

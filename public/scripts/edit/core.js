@@ -483,6 +483,9 @@ function setCfg(path, value) {
 const isLeaf = (n) => n && typeof n === "object" && "type" in n && "desc" in n;
 const LONG_TEXT = new Set(["bio", "contact_message", "text"]);
 
+/** Label and hint on the left, the control on the right (wide screens). */
+const inline = (el) => (el.classList.add("ed-inline"), el);
+
 function cfgInput(path, node, current) {
   const key = path[path.length - 1];
   const label = key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -495,14 +498,15 @@ function cfgInput(path, node, current) {
   switch (node.type) {
     case "enum": {
       const sel = selectMenu({ options: node.values.map((v) => ({ value: v, label: humanize(v) })), value: current, onChange: set });
-      return field(label, sel, node.desc);
+      return inline(field(label, sel, node.desc));
     }
     case "boolean": {
-      const box = h("input", { type: "checkbox", checked: current ? true : null });
+      // a switch on the right; the whole row toggles it
+      const box = h("input.ed-switch", { type: "checkbox", role: "switch", checked: current ? true : null });
       box.addEventListener("change", () => set(box.checked));
       const id = `f${++uid}`;
       box.id = id;
-      return h("div.ed-field.ed-check", box, h("label", { for: id }, label), h("p.ed-hint", node.desc));
+      return h("div.ed-field.ed-switch-row", h("label.ed-switch-text", { for: id }, h("span.ed-switch-label", label), h("span.ed-hint", node.desc)), box);
     }
     case "number": {
       const n = h("input.input", { type: "number", min: node.min, max: node.max, step: node.max <= 10 ? "0.05" : "1", value: current, placeholder: String(node.default) });
@@ -512,7 +516,7 @@ function cfgInput(path, node, current) {
         n.value = String(v);
         set(v);
       });
-      return field(label, n, `${node.desc} (${node.min}–${node.max})`);
+      return inline(field(label, n, `${node.desc} (${node.min}–${node.max})`));
     }
     case "array": {
       const t = h("textarea.input", { rows: "3", placeholder: node.values ? `One per line: ${node.values.join(", ")}` : "One per line" });
@@ -882,7 +886,7 @@ const SETTING_CARDS = {
   theme: ["Light and dark", "Which mode visitors see first, and the switch."],
   typography: ["Fonts", "Typefaces and text size."],
   shape: ["Corners and depth", "Roundness and shadows."],
-  header: ["Header", "What the top of your portfolio shows."],
+  header: ["Header", "The Resume button and what the ⋯ menu offers. Contact details are arranged on the page: tap ⋯ under your name."],
   profile: ["Profile photo", "Its shape and size. Change the photo itself on the page."],
   banner: ["Banner", "Behind your name. Change the image on the page."],
   sections: ["Sections", "Their order, and which are shown."],
@@ -946,6 +950,7 @@ function settingsPanel() {
           for (const [k, child] of Object.entries(n)) {
             if (k.startsWith("_") || (name === "resume" && k === "theme")) continue;
             if ((name === "profile" && k === "photo") || (name === "banner" && k === "image")) continue; // edited on the page
+            if (name === "header" && ["links", "lines", "menu"].includes(k)) continue; // the ⋯ in the header, while editing
             if (isLeaf(child)) body.appendChild(cfgInput([...path, k], child, getPath(config, [...path, k])));
             else {
               body.appendChild(h("h4.ed-sub", humanize(k)));

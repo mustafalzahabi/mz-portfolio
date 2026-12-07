@@ -137,7 +137,7 @@
 
 /* wisps sit on the page itself: full-strength palette colors */
 .dz-code .tk-k { color: var(--color-v); }
-.dz-code .tk-f { color: var(--color-a); }
+.dz-code .tk-f { color: var(--ink-a); }
 .dz-code .tk-s { color: var(--color-o); }
 .dz-code .tk-n { color: var(--color-r); }
 .dz-code .tk-p { color: var(--ink-muted); }
@@ -274,7 +274,7 @@
 }
 
 :root[data-scheme="dark"] .tk-k { color: var(--color-v); }
-:root[data-scheme="dark"] .tk-f { color: var(--color-a); }
+:root[data-scheme="dark"] .tk-f { color: var(--ink-a); }
 :root[data-scheme="dark"] .tk-s { color: var(--color-o); }
 :root[data-scheme="dark"] .tk-n { color: var(--color-r); }
 :root[data-scheme="dark"] .tk-p { color: var(--color-d); }

@@ -6,7 +6,7 @@
  */
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { fitInViewport } from "../account.js";
+import { fitInViewport, showOnTop } from "../account.js";
 
 let current = null;
 
@@ -19,10 +19,10 @@ export function closePopover() {
  * title: a short heading. fields: nodes to show.
  * actions: [{ label, icon, danger, onclick }] shown left of Done.
  */
-export function editPopover(anchor, { title, fields, actions = [], note = "" }) {
+export function editPopover(anchor, { title, fields, actions = [], note = "", wide = false }) {
   closePopover();
   const done = h("button.btn.btn-primary.ed-pop-done", { type: "button", onclick: () => close() }, "Done");
-  const box = h("div.ed-pop", { role: "dialog", "aria-label": title },
+  const box = h(`div.ed-pop${wide ? ".is-wide" : ""}`, { role: "dialog", "aria-label": title },
     h("div.ed-pop-title", title),
     h("div.ed-pop-fields", fields),
     note ? h("p.ed-pop-note", note) : null,
@@ -30,6 +30,7 @@ export function editPopover(anchor, { title, fields, actions = [], note = "" }) 
       actions.filter(Boolean).map((a) => h(`button.btn.btn-ghost.ed-pop-action${a.danger ? ".is-danger" : ""}`, { type: "button", onclick: () => { close(); a.onclick(); } }, a.icon ? svgIcon(ICONS[a.icon]) : null, a.label)),
       done));
   document.body.appendChild(box);
+  showOnTop(box);
   const phone = matchMedia("(max-width: 599px)").matches;
   if (!phone) fitInViewport(box, anchor);
 

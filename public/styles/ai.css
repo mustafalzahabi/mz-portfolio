@@ -15,7 +15,7 @@
   border: 0;
   border-radius: 999px;
   background: var(--color-a);
-  color: var(--color-b);
+  color: var(--on-a);
   font: inherit;
   font-weight: 600;
   box-shadow: var(--shadow-lg);
@@ -83,7 +83,7 @@ body:has(.ai-fab) .to-top { bottom: 5.5rem; }
   border-bottom: 1px solid var(--line-soft);
 }
 .ai-title { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; min-width: 0; }
-.ai-title .icon { color: var(--color-a); }
+.ai-title .icon { color: var(--ink-a); }
 
 .ai-status { display: grid; gap: 0.5rem; padding: 0 1rem; font-size: 0.85rem; color: var(--ink-muted); }
 .ai-status:has(.ai-status-text:not(:empty)) { padding-top: 0.75rem; }
@@ -107,7 +107,7 @@ body:has(.ai-fab) .to-top { bottom: 5.5rem; }
   overflow-wrap: anywhere;
   line-height: 1.45;
 }
-.ai-user { align-self: flex-end; background: var(--color-a); color: var(--color-b); border-bottom-right-radius: 0.3rem; }
+.ai-user { align-self: flex-end; background: var(--color-a); color: var(--on-a); border-bottom-right-radius: 0.3rem; }
 .ai-bot { align-self: flex-start; background: var(--well); border-bottom-left-radius: 0.3rem; }
 .ai-bot:has(.ai-card) { max-width: 100%; width: 100%; display: grid; gap: 0.5rem; background: none; padding: 0; }
 .ai-msg.is-pending { color: var(--ink-muted); }

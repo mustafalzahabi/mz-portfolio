@@ -125,10 +125,14 @@ export function buildHeader(vm, cfg, ctx) {
   const tagline = cfg.text.tagline || b.label;
   if (tagline) details.appendChild(h("p.profile-title", { dataset: { path: cfg.text.tagline ? "@text.tagline" : "basics.label" } }, tagline));
 
+  // Contact details: each one is a button, a text line, an entry in the ⋯
+  // menu, or not shown (header.links / header.lines / header.menu, in order)
   const facts = h("ul.profile-facts", { role: "list" });
-  if (cfg.header.showLocation && b.location) facts.appendChild(h("li", iconLabel("pin", b.location)));
-  if (b.url && !isThisPortfolio(b.url, ctx.base)) facts.appendChild(h("li", h("a", { href: b.url }, iconLabel("globe", b.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")))));
-  if (cfg.header.showPhone && b.phone) facts.appendChild(h("li", h("a", { href: `tel:${b.phone.replace(/[^\d+]/g, "")}` }, iconLabel("phone", b.phone))));
+  for (const key of cfg.header.lines) {
+    const it = contactItem(b, key, ctx);
+    if (!it) continue;
+    facts.appendChild(h("li", { dataset: { contact: it.key } }, key === "location" ? iconLabel(it.icon, it.text) : h("a", { href: it.href }, iconLabel(it.icon, it.text))));
+  }
   if (facts.children.length) details.appendChild(facts);
 
   // Actions
@@ -136,28 +140,24 @@ export function buildHeader(vm, cfg, ctx) {
   if (cfg.header.resume && vm.hasResume) {
     actions.appendChild(h("button.btn.btn-primary", { type: "button", onclick: () => ctx.openResume() }, svgIcon(ICONS.doc), "Resume"));
   }
-  // Profile links (header.links) as round icon buttons, then a ⋯ menu for
-  // the less common actions, so the row stays short on every screen
   const links = h("nav.profile-links", { "aria-label": "Profiles" });
   for (const key of cfg.header.links) {
-    if (key === "email" && b.email) {
-      links.appendChild(h("a.profile-link", { href: `mailto:${b.email}`, "aria-label": "Email", title: "Email" }, svgIcon(ICONS.mail)));
-      continue;
-    }
-    const p = findProfile(b, key);
-    if (p && !isThisPortfolio(p.url, ctx.base)) links.appendChild(h("a.profile-link", { href: p.url, "aria-label": p.network, title: p.network }, svgIcon(networkIcon(p.network))));
+    const it = contactItem(b, key, ctx);
+    if (it) links.appendChild(h("a.profile-link", { href: it.href, "aria-label": it.label, title: it.label, dataset: { contact: it.key } }, svgIcon(it.icon)));
   }
+  const inMenu = cfg.header.menu.map((key) => contactItem(b, key, ctx)).filter(Boolean)
+    .map((it) => ({ label: it.menuLabel, svg: it.icon, href: it.href, newTab: /^https?:/.test(it.href), contact: it.key }));
   const extra = [
     b.email && { label: "Copy email address", icon: "copy", onclick: async () => toast((await copyText(b.email)) ? "Email address copied" : "Couldn't copy", "info") },
     cfg.header.vcard && { label: "Save contact", icon: "contact", onclick: () => downloadVCard(vm) },
     cfg.header.share && { label: "Share", icon: "share", onclick: () => sharePage(b) },
   ].filter(Boolean);
-  if (extra.length) {
+  if (inMenu.length || extra.length) {
     links.appendChild(dropdown({
       button: h("button.profile-link", { type: "button", title: "More" }, svgIcon(ICONS.more)),
-      label: "More actions",
+      label: "More",
       className: ".profile-more",
-      items: extra,
+      items: [...inMenu, inMenu.length && extra.length ? "sep" : null, ...extra],
     }));
   }
   if (links.children.length) actions.appendChild(links);
@@ -166,6 +166,25 @@ export function buildHeader(vm, cfg, ctx) {
   info.appendChild(details);
   header.appendChild(info);
   return header;
+}
+
+/**
+ * One contact detail, ready to show: "email", "phone", "url" (website),
+ * "location" or a profile network ("github", "linkedin"…). null when empty.
+ */
+export function contactItem(b, key, ctx = {}) {
+  const k = String(key || "").toLowerCase();
+  const strip = (u) => String(u).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+  if (k === "email") return b.email ? { key: k, label: "Email", text: b.email, menuLabel: b.email, href: `mailto:${b.email}`, icon: ICONS.mail } : null;
+  if (k === "phone") return b.phone ? { key: k, label: "Phone", text: b.phone, menuLabel: b.phone, href: `tel:${b.phone.replace(/[^\d+]/g, "")}`, icon: ICONS.phone } : null;
+  if (k === "url") return b.url && !isThisPortfolio(b.url, ctx.base) ? { key: k, label: "Website", text: strip(b.url), menuLabel: strip(b.url), href: b.url, icon: ICONS.globe } : null;
+  if (k === "location") {
+    const text = typeof b.location === "string" ? b.location : [b.location?.city, b.location?.region, b.location?.countryCode].filter(Boolean).join(", ");
+    return text ? { key: k, label: "Location", text, menuLabel: text, href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text)}`, icon: ICONS.pin } : null;
+  }
+  const p = Array.isArray(b.profiles) ? findProfile(b, k) : null;
+  if (!p?.url || isThisPortfolio(p.url, ctx.base)) return null;
+  return { key: k, label: p.network, text: strip(p.url), menuLabel: p.network, href: p.url, icon: networkIcon(p.network) };
 }
 
 async function sharePage(basics) {
@@ -850,7 +869,7 @@ export function buildContact(vm, cfg, ctx) {
   const ownUrl = { test: (u) => isThisPortfolio(u, ctx.base) };
   const links = [];
   if (b.email) links.push({ href: `mailto:${b.email}`, label: b.email, icon: ICONS.mail });
-  if (b.phone && cfg.header.showPhone) links.push({ href: `tel:${b.phone.replace(/[^\d+]/g, "")}`, label: b.phone, icon: ICONS.phone });
+  if (b.phone && [...cfg.header.links, ...cfg.header.lines, ...cfg.header.menu].includes("phone")) links.push({ href: `tel:${b.phone.replace(/[^\d+]/g, "")}`, label: b.phone, icon: ICONS.phone });
   if (b.url && !ownUrl.test(b.url)) links.push({ href: b.url, label: b.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), icon: ICONS.globe });
   for (const p of b.profiles) if (!ownUrl.test(p.url)) links.push({ href: p.url, label: p.network, icon: networkIcon(p.network) });
   const message = cfg.text.contact_message;
