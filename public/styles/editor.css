@@ -872,3 +872,8 @@
 .ed-tabs {
   background: var(--color-b);
 }
+
+.ed-contrast .ed-hint { display: block; font-weight: 400; margin: 0.25rem 0 0.5rem; }
+.ed-contrast-fix { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; font-size: 0.85rem; }
+.ed-fix-chip { display: inline-flex; align-items: center; gap: 0.3rem; margin-inline-end: 0.5rem; font-family: var(--font-mono, monospace); }
+.ed-fix-dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; border: 1px solid var(--line-strong); }

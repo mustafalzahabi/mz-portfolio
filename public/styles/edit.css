@@ -101,10 +101,6 @@
   text-overflow: ellipsis;
 }
 
-.ed-bar .ed-more .account-menu {
-  top: auto;
-  bottom: calc(100% + 0.5rem);
-}
 
 .ed-publish {
   min-height: 44px;
@@ -241,10 +237,6 @@ body.is-editing {
   height: 16px;
 }
 
-/* item and section menus: the shared dropdown, compact */
-.ed-item-menu .account-menu {
-  min-width: 12rem;
-}
 
 .ed-small {
   min-height: 36px;
@@ -1016,11 +1008,6 @@ body.has-sheet .ed-bar {
   border-radius: var(--radius);
 }
 
-.ed-add-section-menu .account-menu {
-  right: 0;
-  left: auto;
-  translate: none;
-}
 
 /* ---------- images: banner, project cover ---------- */
 
@@ -1042,10 +1029,6 @@ body.has-sheet .ed-bar {
   box-shadow: var(--shadow);
 }
 
-.ed-image-menu .account-menu {
-  right: auto;
-  left: 0;
-}
 
 .is-editing .is-drop {
   outline: 3px dashed var(--color-a);
@@ -1120,10 +1103,6 @@ body.has-sheet .ed-bar {
   outline-offset: 2px;
 }
 
-.ed-photo-menu .account-menu {
-  right: auto;
-  left: 0;
-}
 
 .ed-photo.is-busy::before {
   content: "";
@@ -1304,10 +1283,6 @@ body.has-sheet .ed-bar {
   font-size: 0.85rem;
 }
 
-.ed-gallery-add .ed-image-menu .account-menu {
-  left: 50%;
-  translate: -50% 0;
-}
 
 /* ---------- links and buttons rest while editing ---------- */
 
@@ -2113,7 +2088,7 @@ body.has-sheet .ed-bar {
 }
 
 /* ============================================================================
-   CONTACT & LINKS — edited where they show (header), in the sheet
+   CONTACT & LINKS — edited where they show (header), in a small box
    ============================================================================ */
 
 .is-editing .ed-contact-target {
@@ -2134,98 +2109,62 @@ body.has-sheet .ed-bar {
   color: var(--ink-muted);
 }
 
-.ed-sheet-group {
+/* the small edit box beside a header item (edit/popover.js) */
+.ed-pop {
+  position: fixed;
+  z-index: 1000;
   display: grid;
   gap: 0.75rem;
-  padding: 0.25rem 0 1.1rem;
+  width: min(22rem, calc(100vw - 16px));
+  padding: 0.9rem 1rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--color-b);
+  color: var(--color-c);
+  box-shadow: var(--shadow-lg);
+  animation: menu-in 0.12s ease-out;
 }
-
-.ed-sheet-group + .ed-sheet-group {
-  padding-top: 1rem;
-  border-top: 1px solid var(--line-soft);
-}
-
-.ed-sheet-legend {
-  font-size: 0.78rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-
-.ed-sheet-row {
-  display: grid;
-  grid-template-columns: 2fr 1.5fr 1fr;
-  gap: 0.6rem;
-}
-
-.ed-sheet-field {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.ed-sheet-field .ed-strip-input,
-.ed-links .ed-strip-input {
-  width: 100%;
-  min-height: 42px;
-}
-
-.ed-links {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.ed-link-row {
-  display: grid;
-  grid-template-columns: minmax(5.5rem, 0.8fr) minmax(0, 2fr) auto auto;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.ed-link-row.is-new {
-  grid-template-columns: 1fr;
-}
-
-.ed-link-row .ed-tool {
-  box-shadow: none;
-}
-
-.ed-link-show {
+.ed-pop[data-side="top"] { animation-name: menu-up; }
+.ed-pop-title { font-weight: 650; }
+.ed-pop-fields { display: grid; gap: 0.65rem; }
+.ed-pop-field { display: grid; gap: 0.25rem; }
+.ed-pop-field .ed-strip-input { width: 100%; min-height: 42px; font-size: max(16px, 1rem); }
+.ed-pop-row { display: grid; grid-template-columns: 1.6fr 1.3fr 0.9fr; gap: 0.5rem; }
+.ed-pop-note { margin: 0; font-size: 0.82rem; color: var(--ink-muted); }
+.ed-pop-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ed-pop-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  font-size: 0.85rem;
-  color: var(--ink-muted);
-  white-space: nowrap;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0 0.75rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.88rem;
   cursor: pointer;
 }
+.ed-pop-chip .icon svg { width: 16px; height: 16px; }
+.ed-pop-chip:hover, .ed-pop-chip:focus-visible { border-style: solid; border-color: var(--color-a); outline: none; }
+.ed-pop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding-top: 0.25rem; }
+.ed-pop-done { margin-inline-start: auto; min-height: 40px; }
+.ed-pop-action { min-height: 40px; padding-inline: 0.6rem; font-size: 0.88rem; }
+.ed-pop-action.is-danger { color: var(--color-f); }
 
-.ed-link-show input {
-  accent-color: var(--color-a);
+@media (max-width: 599px) {
+  /* docked to the bottom on phones, where the keyboard pushes it up */
+  .ed-pop {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    padding-bottom: calc(0.8rem + env(safe-area-inset-bottom));
+    border-radius: calc(var(--radius) * 1.2) calc(var(--radius) * 1.2) 0 0;
+    animation-name: menu-up;
+  }
+  .ed-pop-row { grid-template-columns: 1fr 1fr; }
+  .ed-pop-row > :first-child { grid-column: 1 / -1; }
 }
-
-.ed-link-show.is-email {
-  margin-top: 0.25rem;
-}
-
-@media (max-width: 520px) {
-  .ed-sheet-row {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .ed-sheet-row > :first-child {
-    grid-column: 1 / -1;
-  }
-
-  /* network + remove on one line, the link under it */
-  .ed-link-row {
-    grid-template-columns: 1fr auto auto;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px dashed var(--line-soft);
-  }
-
-  .ed-link-row > input[type="url"] {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-}
+@media (prefers-reduced-motion: reduce) { .ed-pop { animation: none; } }

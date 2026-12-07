@@ -140,3 +140,48 @@ export function darkHex(token, hex) {
 }
 
 export { hexToRgb };
+
+// ---------- one-tap fix ----------
+
+/** Which token to adjust when a check fails (the foreground it measures). */
+export const CHECK_TOKEN = {
+  "Secondary text": "depth",
+  Links: "accent",
+  "Button text": "accent",
+  "Hover color": "variant",
+  "Name & headings (prime)": "prime",
+  "Form field borders": "depth",
+  "Success color": "optimal",
+  "Warning color": "risky",
+  "Error color": "fatal",
+};
+
+/**
+ * The smallest lightness change per failing token that makes all of its checks
+ * pass in light and dark mode, keeping its hue and chroma.
+ * Returns { token: "#hex" } for the tokens it changed.
+ */
+export function fixPalette(tokens) {
+  const next = { ...tokens };
+  const out = {};
+  const failing = (t, token) => checkPalette(t).filter((r) => !r.ok && CHECK_TOKEN[r.label] === token).length;
+  const tokensToFix = new Set(checkPalette(next).filter((r) => !r.ok && CHECK_TOKEN[r.label]).map((r) => CHECK_TOKEN[r.label]));
+  for (const token of tokensToFix) {
+    const rgb = hexToRgb(next[token]);
+    if (!rgb) continue;
+    const [L, C, H] = labToLch(rgbToOklab(rgb));
+    let best = null;
+    for (let d = 0.01; d <= 1 && !best; d += 0.01) {
+      for (const L2 of [L - d, L + d]) {
+        if (L2 < 0 || L2 > 1) continue;
+        const hex = rgbToHex(oklabToRgb(lchToLab([L2, C, H])));
+        if (!failing({ ...next, [token]: hex }, token)) {
+          best = hex;
+          break;
+        }
+      }
+    }
+    if (best) next[token] = out[token] = best;
+  }
+  return out;
+}

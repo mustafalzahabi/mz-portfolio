@@ -265,3 +265,8 @@
   justify-content: space-between;
   gap: 0.75rem;
 }
+
+.account-item.is-danger,
+.account-item.is-danger .icon { color: var(--color-f); }
+.account-item.is-danger:hover,
+.account-item.is-danger:focus-visible { background: color-mix(in oklab, var(--color-f) 12%, transparent); }

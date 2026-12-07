@@ -170,7 +170,7 @@ export function itemTools(list, index, noun) {
         changed();
       } },
       "sep",
-      { label: `Delete ${noun}`, icon: "trash", onclick: () => {
+      { label: `Delete ${noun}`, icon: "trash", danger: true, onclick: () => {
         arr().splice(index, 1);
         changed();
         toast(`${Noun} deleted. Undo with Ctrl+Z or the bottom bar.`);

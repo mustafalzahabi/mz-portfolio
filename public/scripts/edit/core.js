@@ -14,7 +14,7 @@ import { validateResume } from "../merge.js";
 import { parseResumeJson, getResumeFilename } from "../data.js";
 import { fetchGistList, fetchText } from "../api.js";
 import { markdownToHtml } from "../markdown.js";
-import { checkPalette, darkHex } from "../palette.js";
+import { checkPalette, darkHex, fixPalette, CHECK_TOKEN } from "../palette.js";
 import { CURATED_THEMES } from "../resume/index.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, blankScaffold } from "../template.js";
 import { getPath, setPath, isEmpty, prune, History, diffSummary, validateField, frontmatter, applyMarkdown } from "../editor-core.js";
@@ -719,12 +719,18 @@ function colorsGroup(config) {
     const results = checkPalette(tokens());
     const bad = results.filter((r) => !r.ok);
     report.dataset.tone = bad.length ? "warn" : "ok";
+    const fixes = bad.length ? fixPalette(tokens()) : {};
     report.replaceChildren(
       h("p", svgIcon(bad.length ? ICONS.alert : ICONS.check),
-        bad.length ? `${bad.length} of ${results.length} contrast checks are too low` : `All ${results.length} contrast checks pass in light and dark mode`),
-      bad.length ? h("ul", bad.map((r) => h("li", `${r.label} (${r.scheme}): ${r.ratio}:1, needs ${r.min}:1`))) : null,
+        bad.length ? `${bad.length} of ${results.length} readability checks fail` : `All ${results.length} readability checks pass in light and dark mode`),
+      bad.length ? h("p.ed-hint", "Some colors are too close in brightness to the background behind them, so they are hard to read, especially on phones in sunlight and for people with low vision. Contrast is the brightness difference: text needs 4.5:1, borders and icons 3:1.") : null,
+      bad.length ? h("ul", bad.map((r) => h("li", `${r.label} in ${r.scheme} mode: ${r.ratio}:1 (needs ${r.min}:1)${CHECK_TOKEN[r.label] ? ` · change “${CHECK_TOKEN[r.label]}”` : ""}`))) : null,
+      Object.keys(fixes).length ? h("div.ed-contrast-fix",
+        h("span", "Suggested: ", Object.entries(fixes).map(([t, hex]) => h("span.ed-fix-chip", h("span.ed-fix-dot", { style: `background:${hex}` }), `${t} ${hex}`))),
+        h("button.btn.btn-ghost", { type: "button", onclick: () => { for (const [t, hex] of Object.entries(fixes)) setters[t]?.(hex); } }, "Fix automatically")) : null,
     );
   };
+  const setters = {};
 
   for (const t of COLOR_TOKENS) {
     const value = config.colors[t] || "";
@@ -764,6 +770,12 @@ function colorsGroup(config) {
       picker.value = /^#[0-9a-f]{6}$/i.test(defaults[t]) ? defaults[t] : "#000000";
       apply("");
     });
+    setters[t] = (v) => {
+      text.value = v;
+      picker.value = v;
+      text.removeAttribute("aria-invalid");
+      apply(v);
+    };
     paintDark();
     grid.appendChild(h("div.ed-color", h("span.ed-color-name", t), picker, dark, text, reset));
   }
@@ -881,17 +893,17 @@ const SETTING_CARDS = {
   skills: ["Skills", "How skill groups are shown."],
   tags: ["Tags", "The small labels on projects and skills."],
   blog: ["Blog", "Whether and how posts are listed."],
-  resume: ["Resume", "Downloading and printing."],
+  resume: ["Download and print", "The download and print buttons on your resume."],
   chat: ["AI chat", "A chat that answers visitors' questions from your portfolio, on their own device."],
   animation: ["Animations", "The intro and scroll effects."],
   seo: ["Search and sharing", "How your portfolio appears in search results and link previews."],
   json: ["resume.json", "Everything, as raw JSON. For bulk edits."],
 };
 const SETTING_GROUPS = [
-  ["look", "Look", ["colors", "theme", "typography", "shape", "resumeTheme"]],
+  ["style", "Style", ["colors", "theme", "typography", "shape", "animation"]],
   ["layout", "Layout", ["header", "profile", "banner", "sections", "navbar", "footer"]],
-  ["content", "Content", ["text", "projects", "skills", "tags", "blog", "resume", "chat"]],
-  ["motion", "Motion", ["animation"]],
+  ["content", "Content", ["text", "projects", "skills", "tags", "blog", "chat"]],
+  ["resume", "Resume", ["resumeTheme", "resume"]],
   ["sharing", "Sharing", ["seo"]],
   ["advanced", "Advanced", ["json"]],
 ];

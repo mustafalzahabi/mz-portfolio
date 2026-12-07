@@ -9,7 +9,7 @@
 // ============================================================================
 
 import { h, svgIcon, toast, copyText, downloadFile } from "../utils.js";
-import { ICONS } from "../icons.js";
+import { ICONS, networkIcon } from "../icons.js";
 import { BASE_PATH, parsePath, navigate } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
 import { markdownToHtml } from "../markdown.js";
@@ -22,7 +22,8 @@ import { normalizeConfig } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
 import { buildSlider } from "../components.js";
-import { closeSheet, sheetOpen, openSheet } from "./sheet.js";
+import { closeSheet, sheetOpen } from "./sheet.js";
+import { editPopover, closePopover } from "./popover.js";
 import { canEditReadme, openReadmeEditor, resumeReadmeEdit } from "./readme.js";
 import { editInPlace, focusLater } from "./inline.js";
 import { editPostOnPage } from "./post-page.js";
@@ -223,6 +224,7 @@ function stopEditing() {
 
 function leaveUi() {
   closeSheet();
+  closePopover();
   closeAiEdit();
   document.querySelector(".ed-fab")?.remove();
   ui?.toolbar.remove();
@@ -604,7 +606,7 @@ function decorateHeader() {
   }
 
   // Contact details are edited where they show: tap the location, phone,
-  // website or a link button and a sheet opens on that field
+  // website or a link button and a small box opens beside it
   const details = info.querySelector(".profile-details");
   if (!details || details.dataset.edContact) return;
   details.dataset.edContact = "1";
@@ -614,123 +616,164 @@ function decorateHeader() {
     if (!fact && !link) return;
     e.preventDefault();
     e.stopPropagation();
-    const focus = fact
-      ? fact.querySelector('a[href^="tel:"]') ? "phone" : fact.querySelector("a") ? "url" : "city"
-      : link.getAttribute("href")?.startsWith("mailto:") ? "email" : `link:${link.getAttribute("href")}`;
-    contactSheet(focus);
+    const anchor = fact || link;
+    if (fact) contactBox(anchor, fact.querySelector('a[href^="tel:"]') ? "phone" : fact.querySelector("a") ? "url" : "location");
+    else if (link.getAttribute("href")?.startsWith("mailto:")) contactBox(anchor, "email");
+    else linkBox(anchor, link.getAttribute("href"));
   }, true);
   let actions = details.querySelector(".profile-actions");
   if (!actions) details.appendChild((actions = h("div.profile-actions")));
   let links = actions.querySelector(".profile-links");
   if (!links) actions.appendChild((links = h("nav.profile-links", { "aria-label": "Profiles" })));
-  links.appendChild(h("button.profile-link.ed-contact-add", { type: "button", title: "Edit contact details and links", "aria-label": "Edit contact details and links", onclick: () => contactSheet() }, svgIcon(ICONS.plus)));
-  for (const el of details.querySelectorAll(".profile-facts li, a.profile-link")) el.classList.add("ed-contact-target");
+  const add = h("button.profile-link.ed-contact-add", { type: "button", title: "Add a link or contact detail", "aria-label": "Add a link or contact detail" }, svgIcon(ICONS.plus));
+  add.addEventListener("click", () => addBox(add));
+  links.appendChild(add);
+  for (const el of details.querySelectorAll(".profile-facts li, a.profile-link")) {
+    el.classList.add("ed-contact-target");
+    el.title = "Edit";
+  }
 }
 
-/**
- * "Contact & links": email, phone, website, location and profile links in one
- * sheet. Each field saves on change, so the page behind it updates as you go.
- * focus: "email" | "phone" | "url" | "city" | "link:<url>" (the field to start on)
- */
-function contactSheet(focus = "") {
-  const field = (path, spec) => {
-    const el = stripInput(path, spec, { onCommit: () => changed({ key: path.join(".") }) });
-    el.classList.add("ed-sheet-field");
-    return el;
-  };
-  const sheet = openSheet({
-    title: "Contact & links",
-    subtitle: "Shown under your name",
-    render: () => {
-      const basic = (k) => field(["basics", k], BASICS_FIELDS.find(([key]) => key === k));
-      const loc = (k) => field(["basics", "location", k], LOCATION_FIELDS.find(([key]) => key === k));
-      return [
-        h("div.ed-sheet-group", basic("email"), basic("phone"), basic("url")),
-        h("div.ed-sheet-group", h("span.ed-sheet-legend", "Location"), h("div.ed-sheet-row", loc("city"), loc("region"), loc("countryCode"))),
-        h("div.ed-sheet-group", h("span.ed-sheet-legend", "Profile links"), profileLinks(() => sheet.refresh())),
-      ];
-    },
+/* ---------- header contact details: one small box per item ---------- */
+
+const KNOWN_NETWORKS = { "linkedin.com": "LinkedIn", "github.com": "GitHub", "gitlab.com": "GitLab", "x.com": "X", "twitter.com": "X", "instagram.com": "Instagram", "youtube.com": "YouTube", "behance.net": "Behance", "dribbble.com": "Dribbble", "medium.com": "Medium", "facebook.com": "Facebook", "stackoverflow.com": "Stack Overflow" };
+const profiles = () => (Array.isArray(ed.resume.basics?.profiles) ? ed.resume.basics.profiles : []);
+const shownLinks = () => cfg().header.links.map((k) => String(k).toLowerCase());
+function showLink(key, on) {
+  const next = cfg().header.links.filter((k) => String(k).toLowerCase() !== key);
+  setCfg(["header", "links"], on ? [...next, key] : next);
+}
+const boxField = (path, k, list) => {
+  const el = stripInput(path, list.find(([key]) => key === k), { onCommit: () => changed({ key: path.join(".") }) });
+  el.classList.add("ed-pop-field");
+  return el;
+};
+
+/** Location, phone, website or the email button. */
+function contactBox(anchor, what) {
+  const basic = (k) => boxField(["basics", k], k, BASICS_FIELDS);
+  const clear = (k, label, after = () => {}) => ({ label, icon: "trash", danger: true, onclick: () => {
+    setPath(ed.resume, ["basics", k], "");
+    after();
+    changed({ key: `basics.${k}` });
+  } });
+  if (what === "location") {
+    const loc = (k) => boxField(["basics", "location", k], k, LOCATION_FIELDS);
+    setCfg(["header", "showLocation"], true);
+    return editPopover(anchor, {
+      title: "Location",
+      fields: h("div.ed-pop-row", loc("city"), loc("region"), loc("countryCode")),
+      actions: [{ label: "Hide", icon: "eyeOff", onclick: () => { setCfg(["header", "showLocation"], false); changed(); } }],
+    });
+  }
+  if (what === "phone") {
+    setCfg(["header", "showPhone"], true);
+    return editPopover(anchor, { title: "Phone", fields: basic("phone"), actions: [clear("phone", "Remove")] });
+  }
+  if (what === "url") return editPopover(anchor, { title: "Website", fields: basic("url"), actions: [clear("url", "Remove")] });
+  // the email button
+  return editPopover(anchor, {
+    title: "Email",
+    fields: basic("email"),
+    note: "Visitors can also copy it from the ⋯ menu.",
+    actions: [{ label: "Hide button", icon: "eyeOff", onclick: () => { showLink("email", false); changed(); } }],
   });
-  const target = focus.startsWith("link:")
-    ? [...sheet.body.querySelectorAll(".ed-link-row")].find((r) => r.dataset.url === focus.slice(5))?.querySelector("input")
-    : sheet.body.querySelector(`[data-key="${focus === "city" ? "city" : focus}"] input`);
-  // after the sheet's own first-field focus (next frame)
-  if (target) requestAnimationFrame(() => requestAnimationFrame(() => target.focus({ preventScroll: true })));
 }
 
-/** Profile links as chips (network + link), added and removed in place. */
-/**
- * Profile links: one row each (network, link, "button under my name", remove),
- * then an empty row to add one. redraw() re-renders the sheet.
- */
-function profileLinks(redraw) {
-  const list = () => (Array.isArray(ed.resume.basics?.profiles) ? ed.resume.basics.profiles : []);
-  const shownKeys = () => cfg().header.links.map((k) => String(k).toLowerCase());
-  const keyOf = (p) => String(p.network || "").toLowerCase();
-  const setShown = (key, on) => {
-    const next = cfg().header.links.filter((k) => String(k).toLowerCase() !== key);
-    setCfg(["header", "links"], on ? [...next, key] : next);
-    changed();
-  };
+/** One profile link button: its name and address, hide or delete. */
+function linkBox(anchor, href) {
+  const i = profiles().findIndex((p) => p.url === href);
+  if (i < 0) return;
+  const p = profiles()[i];
+  const key = String(p.network || "").toLowerCase();
   const input = (attrs, value, onSave) => {
     const el = h("input.ed-strip-input", { ...attrs, size: 1 });
     el.value = value || "";
     el.addEventListener("change", () => onSave(el.value.trim(), el));
-    el.addEventListener("keydown", (e) => e.key === "Enter" && el.blur());
-    return el;
+    return h("label.ed-strip-field.ed-pop-field", h("span.ed-strip-label", attrs["aria-label"]), el);
   };
-  const rows = list().map((p, i) => {
-    const update = (patch) => {
-      const next = list().slice();
-      next[i] = { ...next[i], ...patch };
-      ed.resume.basics.profiles = next;
-      changed();
-    };
-    const shown = shownKeys().includes(keyOf(p));
-    return h("div.ed-link-row", { dataset: { url: p.url || "" } },
-      input({ type: "text", placeholder: "Network", "aria-label": "Network" }, p.network, (v) => {
-        const was = keyOf(p);
-        update({ network: v });
-        if (shownKeys().includes(was)) { setShown(was, false); setShown(v.toLowerCase(), true); }
-      }),
-      input({ type: "url", placeholder: "https://…", "aria-label": `${p.network || "Link"} address` }, p.url, (v, el) => {
-        const err = v && validateField("url", v);
+  const update = (patch) => {
+    const next = profiles().slice();
+    next[i] = { ...next[i], ...patch };
+    ed.resume.basics.profiles = next;
+  };
+  editPopover(anchor, {
+    title: p.network || "Link",
+    fields: [
+      input({ type: "url", "aria-label": "Address", placeholder: "https://…", spellcheck: "false" }, p.url, (v, el) => {
+        const err = validateField("url", v);
         el.setAttribute("aria-invalid", err ? "true" : "false");
         if (err) return toast(err, "error");
         update({ url: v });
+        changed();
       }),
-      h("label.ed-link-show", { title: "Show as a button under your name" },
-        h("input", { type: "checkbox", checked: shown, onchange: (e) => setShown(keyOf(p), e.target.checked) }), h("span", "Button")),
-      h("button.ed-tool", { type: "button", "aria-label": `Remove ${p.network || p.url}`, title: "Remove", onclick: () => {
-        const next = list().slice();
+      input({ type: "text", "aria-label": "Name", placeholder: "LinkedIn, GitHub…" }, p.network, (v) => {
+        if (!v) return;
+        update({ network: v });
+        if (shownLinks().includes(key)) { showLink(key, false); showLink(v.toLowerCase(), true); }
+        changed();
+      }),
+    ],
+    note: "The name picks the icon.",
+    actions: [
+      { label: "Hide button", icon: "eyeOff", onclick: () => { showLink(key, false); changed(); } },
+      { label: "Delete", icon: "trash", danger: true, onclick: () => {
+        const next = profiles().slice();
         next.splice(i, 1);
         ed.resume.basics.profiles = next;
+        showLink(key, false);
         changed();
-        redraw();
-      } }, svgIcon(ICONS.trash)));
+      } },
+    ],
   });
-  // Adding: type a link; the network name is guessed from it
-  const url = h("input.ed-strip-input", { type: "url", placeholder: "Add a link: https://linkedin.com/in/…", "aria-label": "New link", size: 1 });
+}
+
+/** "+": paste a link (the name is guessed), or bring back a hidden detail. */
+function addBox(anchor) {
+  const b = ed.resume.basics || {};
+  const url = h("input.ed-strip-input", { type: "url", placeholder: "https://linkedin.com/in/…", "aria-label": "Link", spellcheck: "false", size: 1 });
   const add = () => {
     const u = url.value.trim();
-    if (!u) return;
-    if (validateField("url", u)) return toast(validateField("url", u), "error");
+    if (!u) return false;
+    const err = validateField("url", u);
+    url.setAttribute("aria-invalid", err ? "true" : "false");
+    if (err) return toast(err, "error"), false;
     const host = new URL(u).hostname.replace(/^www\./, "");
-    const known = { "linkedin.com": "LinkedIn", "github.com": "GitHub", "x.com": "X", "twitter.com": "X", "instagram.com": "Instagram", "youtube.com": "YouTube", "behance.net": "Behance", "dribbble.com": "Dribbble", "medium.com": "Medium" };
-    const network = known[host] || host.split(".")[0].replace(/^./, (c) => c.toUpperCase());
+    const network = KNOWN_NETWORKS[host] || host.split(".")[0].replace(/^./, (c) => c.toUpperCase());
     ed.resume.basics ||= {};
-    ed.resume.basics.profiles = [...list(), { network, url: u }];
-    if (known[host]) setCfg(["header", "links"], [...new Set([...cfg().header.links, network.toLowerCase()])]);
+    ed.resume.basics.profiles = [...profiles(), { network, url: u }];
+    showLink(network.toLowerCase(), true);
     changed();
-    redraw();
+    return true;
   };
-  url.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), add()));
-  url.addEventListener("change", add);
-  const emailShown = shownKeys().includes("email");
-  return h("div.ed-links",
-    ...rows,
-    h("div.ed-link-row.is-new", url),
-    h("label.ed-link-show.is-email", h("input", { type: "checkbox", checked: emailShown, onchange: (e) => setShown("email", e.target.checked) }), h("span", "Show an email button under your name")));
+  url.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (add()) pop.close();
+  });
+  // what isn't on the page yet, one tap each
+  const hidden = profiles().filter((p) => p.url && !shownLinks().includes(String(p.network || "").toLowerCase()));
+  const chip = (label, icon, onclick) => h("button.ed-pop-chip", { type: "button", onclick: () => { pop.close(); onclick(); } }, svgIcon(ICONS[icon] || icon), label);
+  const reopen = (what) => requestAnimationFrame(() => {
+    const el = what === "location" ? document.querySelector(".profile-facts li:not(:has(a))") : what === "phone" ? document.querySelector('.profile-facts a[href^="tel:"]')?.closest("li") : what === "url" ? document.querySelector(".profile-facts li:has(a:not([href^='tel:']))") : document.querySelector('a.profile-link[href^="mailto:"]');
+    contactBox(el || document.querySelector(".ed-contact-add") || anchor, what);
+  });
+  const chips = [
+    ...hidden.map((p) => chip(p.network || "Link", networkIcon(p.network), () => { showLink(String(p.network).toLowerCase(), true); changed(); })),
+    !shownLinks().includes("email") && chip("Email button", "mail", () => { showLink("email", true); changed(); if (!b.email) reopen("email"); }),
+    !(cfg().header.showLocation && b.location && (b.location.city || b.location.region || b.location.countryCode)) && chip("Location", "pin", () => { setCfg(["header", "showLocation"], true); changed(); reopen("location"); }),
+    !(cfg().header.showPhone && b.phone) && chip("Phone", "phone", () => { setCfg(["header", "showPhone"], true); changed(); reopen("phone"); }),
+    !b.url && chip("Website", "globe", () => reopen("url")),
+  ].filter(Boolean);
+  const pop = editPopover(anchor, {
+    title: "Add to your header",
+    fields: [
+      h("label.ed-strip-field.ed-pop-field", h("span.ed-strip-label", "Paste a link"), url),
+      chips.length ? h("div.ed-pop-chips", { role: "group", "aria-label": "Show" }, chips) : null,
+    ],
+    note: "LinkedIn, GitHub, X and others get their own icon.",
+    actions: [{ label: "Add link", icon: "plus", onclick: () => add() }],
+  });
 }
 
 function decorateProfile() {

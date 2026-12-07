@@ -202,12 +202,16 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
     if (i === "sep") return h("div.account-sep", { role: "separator" });
     const icon = i.icon ? svgIcon(ICONS[i.icon]) : null;
     if (i.href) return h("a.account-item", { role: "menuitem", href: i.href, target: i.newTab ? "_blank" : null, rel: i.newTab ? "noopener" : null, dataset: { external: i.external ? "" : null } }, icon, i.label);
-    return h("button.account-item", { role: "menuitem", type: "button", onclick: () => { close(); i.onclick(); } }, icon, i.label);
+    return h(`button.account-item${i.danger ? ".is-danger" : ""}`, { role: "menuitem", type: "button", onclick: () => { close(); i.onclick(); } }, icon, i.label);
   };
   const menu = h("div.account-menu", { role: "menu", hidden: true }, head, head ? entry("sep") : null, items.filter(Boolean).map(entry));
   const list = () => [...menu.querySelectorAll(".account-item")];
   const onDoc = (e) => {
     if (!wrap.contains(e.target)) close();
+  };
+  // scrolling the page closes it; scrolling inside the menu does not
+  const onMove = (e) => {
+    if (!(e.target instanceof Node && menu.contains(e.target))) close();
   };
   const onKey = (e) => {
     const all = list();
@@ -224,7 +228,8 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
     menu.hidden = false;
     button.setAttribute("aria-expanded", "true");
     fitInViewport(menu, button);
-    if (menu.style.position === "fixed") addEventListener("scroll", close, { once: true, passive: true });
+    addEventListener("scroll", onMove, { capture: true, passive: true });
+    addEventListener("resize", onMove);
     document.addEventListener("pointerdown", onDoc);
     menu.addEventListener("keydown", onKey);
     list()[0]?.focus();
@@ -247,20 +252,36 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
   return wrap;
 }
 
-/** Shifts an open menu sideways so it never runs past the screen edge. */
-function fitInViewport(menu, button) {
+/**
+ * Every menu opens the same way: pinned to the screen beside its button, below it
+ * when there is room (else above), lined up with the button's nearer edge, and
+ * scrolling inside when the screen is short. Nothing behind it can show through.
+ */
+export function fitInViewport(menu, button) {
   menu.style.cssText = "";
   const vw = document.documentElement.clientWidth;
+  const vh = innerHeight;
   const edge = 8;
+  const gap = 6;
   const b = button.getBoundingClientRect();
-  const w = menu.offsetWidth;
-  const r = menu.getBoundingClientRect();
-  // Inside a scrolling strip (the image slider) the menu would be cut off: pin it to the screen
-  const clipped = button.closest(".slider-track");
-  if (!clipped && r.left >= edge && r.right <= vw - edge) return; // fits where it is
-  // Pinned to the screen instead, so it never sticks out or adds a sideways scroll
-  const left = Math.min(Math.max(edge, b.right - w), vw - w - edge);
-  Object.assign(menu.style, { position: "fixed", top: `${Math.round(b.bottom + 6)}px`, left: `${Math.round(left)}px`, right: "auto" });
+  const w = Math.min(menu.offsetWidth, vw - edge * 2);
+  const h = menu.scrollHeight;
+  const below = vh - b.bottom - gap - edge;
+  const above = b.top - gap - edge;
+  const up = h > below && above > below;
+  const room = up ? above : below;
+  // start under the button's left edge when that fits, else end at its right edge
+  let left = b.left + w <= vw - edge ? b.left : b.right - w;
+  left = Math.min(Math.max(edge, left), vw - w - edge);
+  Object.assign(menu.style, {
+    position: "fixed",
+    left: `${Math.round(left)}px`,
+    right: "auto",
+    width: menu.offsetWidth > w ? `${w}px` : "",
+    maxHeight: `${Math.floor(Math.max(160, room))}px`,
+    ...(up ? { top: "auto", bottom: `${Math.round(vh - b.top + gap)}px` } : { top: `${Math.round(b.bottom + gap)}px`, bottom: "auto" }),
+  });
+  menu.dataset.side = up ? "top" : "bottom";
 }
 
 /** The sign-in choices: GitHub always, Google when the site has a client ID. */

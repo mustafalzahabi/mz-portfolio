@@ -441,10 +441,6 @@
   cursor: pointer;
 }
 
-.profile-more .account-menu {
-  min-width: 13rem;
-}
-
 button.profile-link {
   padding: 0;
   font: inherit;
