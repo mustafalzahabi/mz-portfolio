@@ -200,16 +200,50 @@ body.is-editing {
   position: relative;
 }
 
-.ed-section-bar {
+/* title + its ⋯ on one line */
+.ed-section-head {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.ed-section-head > .section-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.ed-section-bar {
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+/* "+ Add language" at the end of a section */
+.ed-add-item {
+  display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  margin: -0.5rem 0 1.1rem;
-  padding: 0.35rem;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+  min-height: 40px;
+  padding: 0 0.9rem;
   border: 1px dashed var(--line-strong);
   border-radius: 999px;
-  width: fit-content;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.ed-add-item:hover {
+  border-color: var(--color-a);
+  color: var(--color-c);
+}
+
+.ed-add-item .icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* item and section menus: the shared dropdown, compact */
+.ed-item-menu .account-menu {
+  min-width: 12rem;
 }
 
 .ed-small {
@@ -724,31 +758,27 @@ body.has-sheet .ed-bar {
   position: relative;
 }
 
-/* item tools (icons only): top-right of the card */
+/* item tools: one small ⋯ in the card's top-right corner */
 .ed-tools {
   position: absolute;
-  top: 0.4rem;
-  right: 0.4rem;
+  top: 0.35rem;
+  right: 0.35rem;
   z-index: 6;
   display: flex;
   gap: 0.15rem;
-  padding: 0.15rem;
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  background: var(--color-b);
-  box-shadow: var(--shadow);
 }
 
 .ed-tool {
   display: inline-grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--line-soft);
   border-radius: 50%;
-  background: transparent;
+  background: var(--color-b);
   color: var(--color-c);
+  box-shadow: var(--shadow);
   cursor: pointer;
 }
 
@@ -768,8 +798,22 @@ body.has-sheet .ed-bar {
 }
 
 .ed-tool .icon svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+}
+
+/* in section heads the ⋯ is quieter: no ring until hovered */
+.ed-section-bar .ed-tool {
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.ed-section-bar .ed-tool:hover,
+.ed-section-bar .ed-tool[aria-expanded="true"] {
+  background: var(--well);
+  color: var(--color-c);
 }
 
 @media (hover: hover) {
@@ -779,30 +823,18 @@ body.has-sheet .ed-bar {
   }
 
   .is-editing .ed-card:hover > .ed-tools,
-  .is-editing .ed-card:focus-within > .ed-tools {
+  .is-editing .ed-card:focus-within > .ed-tools,
+  .is-editing .ed-card > .ed-tools:has([aria-expanded="true"]) {
     opacity: 1;
   }
 }
 
-/* room for the tools so they never cover typed text */
+/* room for the ⋯ so it never covers typed text */
 .is-editing .ed-card > .entry-head,
 .is-editing .ed-card > .skill-head,
 .is-editing .ed-card > .entry-title,
 .is-editing .ed-card > blockquote {
-  padding-inline-end: 9.5rem;
-}
-
-@media (hover: none) {
-  .is-editing .ed-card {
-    padding-top: 3.25rem;
-  }
-
-  .is-editing .ed-card > .entry-head,
-  .is-editing .ed-card > .skill-head,
-  .is-editing .ed-card > .entry-title,
-  .is-editing .ed-card > blockquote {
-    padding-inline-end: 0;
-  }
+  padding-inline-end: 2.4rem;
 }
 
 .is-editing .project-card.ed-card > .ed-tools,
@@ -2078,4 +2110,122 @@ body.has-sheet .ed-bar {
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 1rem;
+}
+
+/* ============================================================================
+   CONTACT & LINKS — edited where they show (header), in the sheet
+   ============================================================================ */
+
+.is-editing .ed-contact-target {
+  cursor: pointer;
+  border-radius: 999px;
+  outline: 1px dashed transparent;
+  outline-offset: 3px;
+  transition: outline-color 0.15s;
+}
+
+.is-editing .ed-contact-target:hover,
+.is-editing .ed-contact-target:focus-visible {
+  outline-color: var(--color-a);
+}
+
+.ed-contact-add {
+  border-style: dashed;
+  color: var(--ink-muted);
+}
+
+.ed-sheet-group {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.25rem 0 1.1rem;
+}
+
+.ed-sheet-group + .ed-sheet-group {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.ed-sheet-legend {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.ed-sheet-row {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr;
+  gap: 0.6rem;
+}
+
+.ed-sheet-field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.ed-sheet-field .ed-strip-input,
+.ed-links .ed-strip-input {
+  width: 100%;
+  min-height: 42px;
+}
+
+.ed-links {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ed-link-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 0.8fr) minmax(0, 2fr) auto auto;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ed-link-row.is-new {
+  grid-template-columns: 1fr;
+}
+
+.ed-link-row .ed-tool {
+  box-shadow: none;
+}
+
+.ed-link-show {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ed-link-show input {
+  accent-color: var(--color-a);
+}
+
+.ed-link-show.is-email {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 520px) {
+  .ed-sheet-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ed-sheet-row > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* network + remove on one line, the link under it */
+  .ed-link-row {
+    grid-template-columns: 1fr auto auto;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px dashed var(--line-soft);
+  }
+
+  .ed-link-row > input[type="url"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }

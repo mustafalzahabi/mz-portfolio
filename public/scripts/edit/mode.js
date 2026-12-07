@@ -22,7 +22,7 @@ import { normalizeConfig } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
 import { buildSlider } from "../components.js";
-import { closeSheet, sheetOpen } from "./sheet.js";
+import { closeSheet, sheetOpen, openSheet } from "./sheet.js";
 import { canEditReadme, openReadmeEditor, resumeReadmeEdit } from "./readme.js";
 import { editInPlace, focusLater } from "./inline.js";
 import { editPostOnPage } from "./post-page.js";
@@ -603,51 +603,134 @@ function decorateHeader() {
     })));
   }
 
-  // Contact details and links that aren't typed on the page
+  // Contact details are edited where they show: tap the location, phone,
+  // website or a link button and a sheet opens on that field
   const details = info.querySelector(".profile-details");
-  if (details && !details.querySelector(".ed-strip")) {
-    const contact = BASICS_FIELDS.filter(([k]) => ["email", "phone", "url"].includes(k));
-    const strip = h("div.ed-strip.ed-header-strip",
-      ...contact.map((f) => stripInput(["basics", f[0]], f)),
-      ...LOCATION_FIELDS.filter(([k]) => ["city", "region", "countryCode"].includes(k)).map((f) => stripInput(["basics", "location", f[0]], f)),
-      profileLinks(),
-    );
-    details.appendChild(strip);
-  }
+  if (!details || details.dataset.edContact) return;
+  details.dataset.edContact = "1";
+  details.addEventListener("click", (e) => {
+    const fact = e.target.closest(".profile-facts li");
+    const link = e.target.closest("a.profile-link");
+    if (!fact && !link) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const focus = fact
+      ? fact.querySelector('a[href^="tel:"]') ? "phone" : fact.querySelector("a") ? "url" : "city"
+      : link.getAttribute("href")?.startsWith("mailto:") ? "email" : `link:${link.getAttribute("href")}`;
+    contactSheet(focus);
+  }, true);
+  let actions = details.querySelector(".profile-actions");
+  if (!actions) details.appendChild((actions = h("div.profile-actions")));
+  let links = actions.querySelector(".profile-links");
+  if (!links) actions.appendChild((links = h("nav.profile-links", { "aria-label": "Profiles" })));
+  links.appendChild(h("button.profile-link.ed-contact-add", { type: "button", title: "Edit contact details and links", "aria-label": "Edit contact details and links", onclick: () => contactSheet() }, svgIcon(ICONS.plus)));
+  for (const el of details.querySelectorAll(".profile-facts li, a.profile-link")) el.classList.add("ed-contact-target");
+}
+
+/**
+ * "Contact & links": email, phone, website, location and profile links in one
+ * sheet. Each field saves on change, so the page behind it updates as you go.
+ * focus: "email" | "phone" | "url" | "city" | "link:<url>" (the field to start on)
+ */
+function contactSheet(focus = "") {
+  const field = (path, spec) => {
+    const el = stripInput(path, spec, { onCommit: () => changed({ key: path.join(".") }) });
+    el.classList.add("ed-sheet-field");
+    return el;
+  };
+  const sheet = openSheet({
+    title: "Contact & links",
+    subtitle: "Shown under your name",
+    render: () => {
+      const basic = (k) => field(["basics", k], BASICS_FIELDS.find(([key]) => key === k));
+      const loc = (k) => field(["basics", "location", k], LOCATION_FIELDS.find(([key]) => key === k));
+      return [
+        h("div.ed-sheet-group", basic("email"), basic("phone"), basic("url")),
+        h("div.ed-sheet-group", h("span.ed-sheet-legend", "Location"), h("div.ed-sheet-row", loc("city"), loc("region"), loc("countryCode"))),
+        h("div.ed-sheet-group", h("span.ed-sheet-legend", "Profile links"), profileLinks(() => sheet.refresh())),
+      ];
+    },
+  });
+  const target = focus.startsWith("link:")
+    ? [...sheet.body.querySelectorAll(".ed-link-row")].find((r) => r.dataset.url === focus.slice(5))?.querySelector("input")
+    : sheet.body.querySelector(`[data-key="${focus === "city" ? "city" : focus}"] input`);
+  // after the sheet's own first-field focus (next frame)
+  if (target) requestAnimationFrame(() => requestAnimationFrame(() => target.focus({ preventScroll: true })));
 }
 
 /** Profile links as chips (network + link), added and removed in place. */
-function profileLinks() {
-  const box = h("div.ed-strip-wide.ed-links");
+/**
+ * Profile links: one row each (network, link, "button under my name", remove),
+ * then an empty row to add one. redraw() re-renders the sheet.
+ */
+function profileLinks(redraw) {
   const list = () => (Array.isArray(ed.resume.basics?.profiles) ? ed.resume.basics.profiles : []);
-  const draw = () => {
-    const network = h("input.ed-strip-input", { type: "text", placeholder: "Network (e.g. LinkedIn)", "aria-label": "Network", size: 16 });
-    const url = h("input.ed-strip-input", { type: "url", placeholder: "https://…/username", "aria-label": "Link", size: 22 });
-    const add = () => {
-      const u = url.value.trim();
-      if (!u) return url.focus();
-      if (validateField("url", u)) return toast(validateField("url", u), "error");
-      ed.resume.basics ||= {};
-      ed.resume.basics.profiles = [...list(), { network: network.value.trim() || new URL(u).hostname.replace(/^www\./, ""), url: u }];
-      changed();
-      draw();
-    };
-    url.addEventListener("keydown", (e) => e.key === "Enter" && add());
-    box.replaceChildren(
-      h("span.ed-strip-label", "Profile links"),
-      h("div.ed-chips", list().map((p, i) => h("span.ed-chip", h("span", p.network || p.url),
-        h("button.ed-chip-x", { type: "button", "aria-label": `Remove ${p.network || p.url}`, title: "Remove", onclick: () => {
-          const next = list().slice();
-          next.splice(i, 1);
-          ed.resume.basics.profiles = next;
-          changed();
-          draw();
-        } }, svgIcon(ICONS.close))))),
-      h("div.ed-link-add", network, url, h("button.ed-tool", { type: "button", "aria-label": "Add link", title: "Add link", onclick: add }, svgIcon(ICONS.plus))),
-    );
+  const shownKeys = () => cfg().header.links.map((k) => String(k).toLowerCase());
+  const keyOf = (p) => String(p.network || "").toLowerCase();
+  const setShown = (key, on) => {
+    const next = cfg().header.links.filter((k) => String(k).toLowerCase() !== key);
+    setCfg(["header", "links"], on ? [...next, key] : next);
+    changed();
   };
-  draw();
-  return box;
+  const input = (attrs, value, onSave) => {
+    const el = h("input.ed-strip-input", { ...attrs, size: 1 });
+    el.value = value || "";
+    el.addEventListener("change", () => onSave(el.value.trim(), el));
+    el.addEventListener("keydown", (e) => e.key === "Enter" && el.blur());
+    return el;
+  };
+  const rows = list().map((p, i) => {
+    const update = (patch) => {
+      const next = list().slice();
+      next[i] = { ...next[i], ...patch };
+      ed.resume.basics.profiles = next;
+      changed();
+    };
+    const shown = shownKeys().includes(keyOf(p));
+    return h("div.ed-link-row", { dataset: { url: p.url || "" } },
+      input({ type: "text", placeholder: "Network", "aria-label": "Network" }, p.network, (v) => {
+        const was = keyOf(p);
+        update({ network: v });
+        if (shownKeys().includes(was)) { setShown(was, false); setShown(v.toLowerCase(), true); }
+      }),
+      input({ type: "url", placeholder: "https://…", "aria-label": `${p.network || "Link"} address` }, p.url, (v, el) => {
+        const err = v && validateField("url", v);
+        el.setAttribute("aria-invalid", err ? "true" : "false");
+        if (err) return toast(err, "error");
+        update({ url: v });
+      }),
+      h("label.ed-link-show", { title: "Show as a button under your name" },
+        h("input", { type: "checkbox", checked: shown, onchange: (e) => setShown(keyOf(p), e.target.checked) }), h("span", "Button")),
+      h("button.ed-tool", { type: "button", "aria-label": `Remove ${p.network || p.url}`, title: "Remove", onclick: () => {
+        const next = list().slice();
+        next.splice(i, 1);
+        ed.resume.basics.profiles = next;
+        changed();
+        redraw();
+      } }, svgIcon(ICONS.trash)));
+  });
+  // Adding: type a link; the network name is guessed from it
+  const url = h("input.ed-strip-input", { type: "url", placeholder: "Add a link: https://linkedin.com/in/…", "aria-label": "New link", size: 1 });
+  const add = () => {
+    const u = url.value.trim();
+    if (!u) return;
+    if (validateField("url", u)) return toast(validateField("url", u), "error");
+    const host = new URL(u).hostname.replace(/^www\./, "");
+    const known = { "linkedin.com": "LinkedIn", "github.com": "GitHub", "x.com": "X", "twitter.com": "X", "instagram.com": "Instagram", "youtube.com": "YouTube", "behance.net": "Behance", "dribbble.com": "Dribbble", "medium.com": "Medium" };
+    const network = known[host] || host.split(".")[0].replace(/^./, (c) => c.toUpperCase());
+    ed.resume.basics ||= {};
+    ed.resume.basics.profiles = [...list(), { network, url: u }];
+    if (known[host]) setCfg(["header", "links"], [...new Set([...cfg().header.links, network.toLowerCase()])]);
+    changed();
+    redraw();
+  };
+  url.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), add()));
+  url.addEventListener("change", add);
+  const emailShown = shownKeys().includes("email");
+  return h("div.ed-links",
+    ...rows,
+    h("div.ed-link-row.is-new", url),
+    h("label.ed-link-show.is-email", h("input", { type: "checkbox", checked: emailShown, onchange: (e) => setShown("email", e.target.checked) }), h("span", "Show an email button under your name")));
 }
 
 function decorateProfile() {
@@ -655,9 +738,17 @@ function decorateProfile() {
   for (const section of document.querySelectorAll("#view section.section[data-section]")) {
     const key = section.dataset.section;
     section.classList.add("ed-section");
-    section.querySelector(".section-title")?.after(sectionBar(key));
+    // The section's ⋯ sits on its title's line
+    const title = section.querySelector(".section-title");
+    if (title && !title.parentElement.classList.contains("ed-section-head")) {
+      const row = h("div.ed-section-head");
+      title.before(row);
+      row.append(title, sectionBar(key));
+    }
+    const addBtn = addItemButton(key);
+    if (addBtn) section.append(addBtn);
     if (key === "contact" && !section.querySelector(".contact-message")) {
-      section.querySelector(".ed-section-bar")?.after(h("p.contact-message", { dataset: { path: "@text.contact_message" } }));
+      section.querySelector(".ed-section-head")?.after(h("p.contact-message", { dataset: { path: "@text.contact_message" } }));
     }
     inlinePaths(section);
     const selector = ITEM_SELECTOR[key];
@@ -835,16 +926,28 @@ function sectionBar(key) {
     setCfg(["sections", "order"], next);
     changed();
   };
-  const primary =
-    key === "projects" ? iconButton("plus", "Add a project", addProject)
-    : SPEC[key] ? iconButton("plus", `Add ${noun(key)}`, () => addItem(key))
-    : null;
-  return h("div.ed-section-bar", { role: "toolbar", "aria-label": `${SPEC[key]?.label || cap(key)} section` },
-    primary,
-    iconButton("chevronUp", "Move section up", () => move(-1)),
-    iconButton("chevronDown", "Move section down", () => move(1)),
-    iconButton("eye", "Hide section", () => toggleSection(key, true)),
-  );
+  const add = key === "projects" ? addProject : SPEC[key] ? () => addItem(key) : null;
+  const label = SPEC[key]?.label || cap(key);
+  // One quiet ⋯ beside the title; adding gets its own button at the section's end
+  return h("div.ed-section-bar", dropdown({
+    button: h("button.ed-tool", { type: "button", title: `${label} section` }, svgIcon(ICONS.more)),
+    label: `${label} section options`,
+    className: ".ed-item-menu",
+    items: [
+      add && { label: `Add ${key === "projects" ? "a project" : noun(key)}`, icon: "plus", onclick: add },
+      i > 0 && { label: "Move section up", icon: "chevronUp", onclick: () => move(-1) },
+      i >= 0 && i < order.length - 1 && { label: "Move section down", icon: "chevronDown", onclick: () => move(1) },
+      "sep",
+      { label: "Hide section", icon: "eye", onclick: () => toggleSection(key, true) },
+    ],
+  }));
+}
+
+/** "+ Add language" at the end of a section: where you look for it. */
+function addItemButton(key) {
+  const add = key === "projects" ? addProject : SPEC[key] ? () => addItem(key) : null;
+  if (!add) return null;
+  return h("button.btn.btn-ghost.ed-add-item", { type: "button", onclick: add }, svgIcon(ICONS.plus), `Add ${key === "projects" ? "a project" : noun(key)}`);
 }
 
 function toggleSection(key, hide) {

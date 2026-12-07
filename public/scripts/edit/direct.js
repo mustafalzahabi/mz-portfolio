@@ -146,8 +146,10 @@ function iconBtn(icon, label, onclick, extra = "") {
   } }, svgIcon(ICONS[icon]));
 }
 
+/** One small ⋯ per item (move, duplicate, delete), so cards keep their room on every screen. */
 export function itemTools(list, index, noun) {
   const arr = () => list() || [];
+  const count = arr().length;
   const move = (d) => {
     const a = arr();
     const j = index + d;
@@ -155,19 +157,26 @@ export function itemTools(list, index, noun) {
     [a[index], a[j]] = [a[j], a[index]];
     changed();
   };
-  return h("div.ed-tools", { role: "toolbar", "aria-label": `${noun} actions` },
-    iconBtn("chevronUp", `Move ${noun} up`, () => move(-1)),
-    iconBtn("chevronDown", `Move ${noun} down`, () => move(1)),
-    iconBtn("copy", `Duplicate ${noun}`, () => {
-      arr().splice(index + 1, 0, structuredClone(arr()[index]));
-      changed();
-    }),
-    iconBtn("trash", `Delete ${noun}`, () => {
-      arr().splice(index, 1);
-      changed();
-      toast(`${noun[0].toUpperCase() + noun.slice(1)} deleted. Undo with Ctrl+Z or the bottom bar.`);
-    }, ".is-danger"),
-  );
+  const Noun = noun[0].toUpperCase() + noun.slice(1);
+  return h("div.ed-tools", dropdown({
+    button: h("button.ed-tool", { type: "button", title: `${Noun} options` }, svgIcon(ICONS.more)),
+    label: `${Noun} options`,
+    className: ".ed-item-menu",
+    items: [
+      index > 0 && { label: "Move up", icon: "chevronUp", onclick: () => move(-1) },
+      index < count - 1 && { label: "Move down", icon: "chevronDown", onclick: () => move(1) },
+      { label: "Duplicate", icon: "copy", onclick: () => {
+        arr().splice(index + 1, 0, structuredClone(arr()[index]));
+        changed();
+      } },
+      "sep",
+      { label: `Delete ${noun}`, icon: "trash", onclick: () => {
+        arr().splice(index, 1);
+        changed();
+        toast(`${Noun} deleted. Undo with Ctrl+Z or the bottom bar.`);
+      } },
+    ],
+  }));
 }
 
 /** An icon-only edit button (the same everywhere). */

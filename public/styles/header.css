@@ -6,11 +6,13 @@
   position: relative;
 }
 
+/* Height follows the width (like an aspect ratio) but is capped, and the
+   width always stays full: an aspect-ratio with a max-height would shrink the
+   banner's width on wide screens instead. */
 .profile-banner {
   position: relative;
-  aspect-ratio: 2.4 / 1;
-  min-height: 9rem;
-  max-height: 22rem;
+  width: 100%;
+  height: clamp(9rem, 41.7vw, 22rem);
   background: var(--gradient-banner);
   background-size: cover;
   background-position: center;
@@ -18,11 +20,11 @@
 }
 
 .profile-banner[data-aspect="short"] {
-  aspect-ratio: 3.2 / 1;
+  height: clamp(8rem, 31vw, 18rem);
 }
 
 .profile-banner[data-aspect="tall"] {
-  aspect-ratio: 1.8 / 1;
+  height: clamp(10rem, 55vw, 26rem);
 }
 
 .profile-banner.has-overlay::after {
@@ -207,15 +209,15 @@
 
 @media (min-width: 900px) {
   .profile-banner {
-    aspect-ratio: 4 / 1;
+    height: clamp(12rem, 25vw, 22rem);
   }
 
   .profile-banner[data-aspect="short"] {
-    aspect-ratio: 5.5 / 1;
+    height: clamp(9rem, 18vw, 16rem);
   }
 
   .profile-banner[data-aspect="tall"] {
-    aspect-ratio: 3 / 1;
+    height: clamp(14rem, 33vw, 28rem);
   }
 
   .banner-toggle {
