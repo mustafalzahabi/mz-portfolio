@@ -2410,15 +2410,15 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 }
 .ed-doc-text { outline: none; border-radius: 3px; min-width: 1ch; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--doc-accent); }
 .ed-doc-text:hover { background: color-mix(in oklab, var(--core) 4%, transparent); }
-.ed-doc-text:focus { background: color-mix(in oklab, var(--doc-accent) 9%, transparent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--doc-accent) 35%, transparent); }
+.ed-doc-text.is-current { background: color-mix(in oklab, var(--doc-accent) 9%, transparent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--doc-accent) 35%, transparent); }
 .ed-doc-text.is-empty::before { content: attr(data-ph); color: color-mix(in oklab, var(--core) 32%, var(--base)); pointer-events: none; }
 .ed-doc-text[aria-invalid] { box-shadow: 0 0 0 2px var(--fatal); }
 /* optional details stay out of the page until you're in that entry */
 .ed-doc-page .is-opt.is-empty { display: none; }
-.ed-doc-head:focus-within .is-opt.is-empty,
-.ed-doc-entry:focus-within .is-opt.is-empty,
+.ed-doc-head.is-active .is-opt.is-empty,
+.ed-doc-entry.is-active .is-opt.is-empty,
 .ed-doc-entry:hover .is-opt.is-empty { display: revert; }
-.ed-doc-head:focus-within ul.is-opt, .ed-doc-entry:focus-within ul.is-opt { display: block; }
+.ed-doc-head.is-active ul.is-opt, .ed-doc-entry.is-active ul.is-opt { display: block; }
 .ed-doc-sep::before { content: "·"; margin: 0 0.5em; color: var(--doc-muted); }
 .ed-doc-name { margin: 0; font-size: 2.1rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
 .ed-doc-title { margin: 0.25rem 0 0; font-size: 1.1rem; color: var(--doc-accent); }
@@ -2435,7 +2435,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
 }
 .ed-doc-entry { position: relative; margin: 0 -0.75rem 0.4rem; padding: 0.5rem 0.75rem; border-radius: 6px; }
-.ed-doc-entry:focus-within { background: color-mix(in oklab, var(--core) 3%, transparent); box-shadow: inset 3px 0 0 var(--doc-accent); }
+.ed-doc-entry.is-active { background: color-mix(in oklab, var(--core) 3%, transparent); box-shadow: inset 3px 0 0 var(--doc-accent); }
 .ed-doc-entry-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .ed-doc-strong { font-weight: 700; }
 .ed-doc-dash { color: var(--doc-muted); }
@@ -2450,7 +2450,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   position: absolute; top: 0.3rem; right: -3.6rem; display: grid; gap: 2px; padding: 3px;
   border-radius: 0.5rem; background: var(--color-b); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.12s;
 }
-.ed-doc-entry:hover .ed-doc-tools, .ed-doc-entry:focus-within .ed-doc-tools { opacity: 1; pointer-events: auto; }
+.ed-doc-entry:hover .ed-doc-tools, .ed-doc-entry.is-active .ed-doc-tools { opacity: 1; pointer-events: auto; }
 .ed-doc-tool { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 0.4rem; background: none; color: var(--ink-muted); cursor: pointer; }
 .ed-doc-tool:hover:not(:disabled), .ed-doc-tool:focus-visible { background: var(--tint-a); color: var(--color-c); outline: none; }
 .ed-doc-tool:disabled { opacity: 0.3; cursor: default; }
@@ -2459,7 +2459,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-doc-remove { margin-inline-start: auto; opacity: 0; color: var(--doc-muted); }
 .ed-doc-h2:hover .ed-doc-remove, .ed-doc-remove:focus-visible { opacity: 1; }
 .ed-doc-profile .ed-doc-tool { width: 22px; height: 22px; opacity: 0; color: var(--doc-muted); }
-.ed-doc-profile:hover .ed-doc-tool, .ed-doc-profile:focus-within .ed-doc-tool { opacity: 1; }
+.ed-doc-profile:hover .ed-doc-tool, .ed-doc-profile.is-active .ed-doc-tool { opacity: 1; }
 .ed-doc-add {
   display: inline-flex; align-items: center; gap: 0.3rem; margin-top: 0.25rem; min-height: 32px; padding: 0 0.6rem;
   border: 1px dashed transparent; border-radius: 0.4rem; background: none; color: var(--doc-muted);
@@ -2486,7 +2486,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-doc-name { font-size: 1.6rem; }
   /* touch: tools always visible on the entry you're in */
   .ed-doc-tools { position: static; grid-auto-flow: column; width: fit-content; margin: 0 0 0.3rem auto; opacity: 0; display: none; }
-  .ed-doc-entry:focus-within .ed-doc-tools { display: grid; opacity: 1; }
+  .ed-doc-entry.is-active .ed-doc-tools { display: grid; opacity: 1; }
   .ed-doc-add, .ed-doc-remove { opacity: 1; }
 }
 @media (max-width: 899px) {
@@ -2565,9 +2565,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   display: flex; justify-content: flex-end; padding: 0.3rem 1rem calc(0.3rem + env(safe-area-inset-bottom));
   background: var(--color-b); border-top: 1px solid var(--line-soft); font-size: 0.8rem; color: var(--ink-muted);
 }
-/* a dashed band where each printed page ends */
-.ed-doc-page {
-  background-image: repeating-linear-gradient(to bottom, transparent 0 1055px, color-mix(in oklab, var(--core) 18%, transparent) 1055px 1056px);
-}
-.ed-doc-text:focus { box-shadow: none; background: color-mix(in oklab, var(--doc-accent) 6%, transparent); }
+.ed-doc-page:focus { outline: none; }
+.ed-doc-measure { position: fixed; left: -10000px; top: 0; width: 816px; height: 1056px; border: 0; visibility: hidden; pointer-events: none; }
+.ed-doc-text.is-current { box-shadow: none; background: color-mix(in oklab, var(--doc-accent) 6%, transparent); }
 @media (max-width: 899px) { .ed-doc-where { display: none; } }

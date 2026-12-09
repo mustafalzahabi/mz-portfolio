@@ -1,8 +1,9 @@
 // ============================================================================
 // RESUME EDITOR — opened from the Resume button while editing, laid out like a
 // word processor: a ribbon at the top, a navigation pane at the side and the
-// resume as a page you type on. Empty details show as faint placeholders only
-// on the entry you're in. "Print preview" shows it in the chosen theme.
+// resume as one page you type on, select across and paste into. Each piece of
+// text is a field tied to its place in the resume; empty details show as faint
+// placeholders only on the entry you are in. "Print preview" shows the theme.
 // ============================================================================
 
 import { h, svgIcon } from "../utils.js";
@@ -26,103 +27,48 @@ export function openResumeEditor() {
   let typing = false;
   let mode = "edit";
 
-  // ---------- one editable piece of text ----------
-  const commit = (path, value, key = path.join(".")) => {
-    typing = true;
-    setPath(ed.resume, path, value);
-    changed({ key: `resume:${key}` });
-    typing = false;
-    later();
-  };
+  // ---------- the page is one editable document ----------
+  // Every piece of text is a field (.ed-doc-text) bound to a path in the resume;
+  // everything else on the page (tools, dashes, labels) can't be typed into.
+  // All typing goes through beforeinput, so text always lands in a field.
+  const fixed = (sel, ...kids) => h(sel, { contenteditable: "false" }, ...kids);
+  function setText(el, value) {
+    el.textContent = value;
+    if (value.endsWith("\n")) el.appendChild(document.createElement("br")); // a trailing line break needs a box to show
+    el.classList.toggle("is-empty", !value.trim());
+  }
   function text(path, placeholder, { tag = "span", cls = "", optional = true, multiline = false, kind = "text" } = {}) {
     const el = h(`${tag}.ed-doc-text${cls}`, {
-      contenteditable: "plaintext-only", spellcheck: kind === "text" ? "true" : "false",
-      role: "textbox", "aria-label": placeholder, "aria-multiline": multiline ? "true" : null, dataset: { ph: placeholder, path: path.join(".") },
+      spellcheck: kind === "text" ? "true" : "false",
+      dataset: { ph: placeholder, path: JSON.stringify(path), kind, multi: multiline ? "1" : null },
     });
-    el.textContent = String(getPath(ed.resume, path) ?? "");
-    const mark = () => el.classList.toggle("is-empty", !el.textContent.trim());
-    mark();
+    setText(el, String(getPath(ed.resume, path) ?? ""));
     if (optional) el.classList.add("is-opt");
-    el.addEventListener("input", () => {
-      mark();
-      commit(path, el.textContent.trim());
-      stats();
-    });
-    el.addEventListener("blur", () => {
-      const err = kind !== "text" && el.textContent.trim() ? validateField(kind, el.textContent.trim()) : "";
-      el.toggleAttribute("aria-invalid", !!err);
-      el.title = err || "";
-    });
-    if (!multiline) el.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
-      e.preventDefault();
-      nextField(el);
-    });
     return el;
   }
-  const nextField = (el) => {
-    const all = [...page.querySelectorAll(".ed-doc-text")];
-    all[all.indexOf(el) + 1]?.focus();
+  const newLi = (ul, value = "") => {
+    const li = h("li.ed-doc-text", { dataset: { ph: ul.dataset.ph } });
+    setText(li, value);
+    return li;
   };
-
-  // bullets: Enter adds one below, Backspace on an empty one removes it
+  // bullets: Enter splits one in two, Backspace at the start joins it to the one above
   function bullets(path, placeholder) {
-    const list = () => [...(getPath(ed.resume, path) || [])];
-    const ul = h("ul.ed-doc-bullets");
-    const save = () => commit(path, [...ul.children].map((li) => li.textContent.trim()).filter(Boolean), path.join("."));
-    const li = (value) => {
-      const el = h("li.ed-doc-text", { contenteditable: "plaintext-only", role: "textbox", "aria-label": placeholder, dataset: { ph: placeholder, path: `${path.join(".")}.${ul.children.length}` } });
-      el.textContent = value;
-      el.classList.toggle("is-empty", !value);
-      el.addEventListener("input", () => {
-        el.classList.toggle("is-empty", !el.textContent.trim());
-        save();
-      });
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          const n = li("");
-          el.after(n);
-          n.focus();
-        } else if (e.key === "Backspace" && !el.textContent && ul.children.length > 1) {
-          e.preventDefault();
-          const prev = el.previousElementSibling || el.nextElementSibling;
-          el.remove();
-          save();
-          if (prev) caretEnd(prev);
-        }
-      });
-      return el;
-    };
-    const items = list();
-    for (const v of items.length ? items : [""]) ul.appendChild(li(v));
+    const ul = h("ul.ed-doc-bullets", { dataset: { path: JSON.stringify(path), ph: placeholder } });
+    const items = [...(getPath(ed.resume, path) || [])];
+    for (const v of items.length ? items : [""]) ul.appendChild(newLi(ul, String(v)));
     if (!items.length) ul.classList.add("is-opt", "is-empty");
     return ul;
   }
   // keywords, roles, courses: one line, separated by commas
   function inlineList(path, placeholder) {
-    const el = h("span.ed-doc-text.is-opt", { contenteditable: "plaintext-only", role: "textbox", "aria-label": placeholder, dataset: { ph: placeholder, path: path.join(".") } });
-    el.textContent = (getPath(ed.resume, path) || []).join(", ");
-    el.classList.toggle("is-empty", !el.textContent);
-    el.addEventListener("input", () => {
-      el.classList.toggle("is-empty", !el.textContent.trim());
-      commit(path, el.textContent.split(",").map((s) => s.trim()).filter(Boolean));
-    });
-    el.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), nextField(el)));
+    const el = h("span.ed-doc-text.is-opt", { spellcheck: "true", dataset: { ph: placeholder, path: JSON.stringify(path), kind: "text", list: "inline" } });
+    setText(el, (getPath(ed.resume, path) || []).join(", "));
     return el;
   }
-  const caretEnd = (el) => {
-    el.focus();
-    const r = document.createRange();
-    r.selectNodeContents(el);
-    r.collapse(false);
-    getSelection().removeAllRanges();
-    getSelection().addRange(r);
-  };
-  const sep = () => h("span.ed-doc-sep", { "aria-hidden": "true" });
+  const sep = () => h("span.ed-doc-sep", { "aria-hidden": "true", contenteditable: "false" });
 
   // ---------- the page ----------
-  const page = h("article.ed-doc-page", { "aria-label": "Resume page" });
+  const page = h("article.ed-doc-page", { "aria-label": "Resume page", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true", translate: "no" });
   const nav = h("nav.ed-doc-nav", { "aria-label": "Sections" });
 
   function entry(s, i, count) {
@@ -137,17 +83,17 @@ export function openResumeEditor() {
     const head = h("div.ed-doc-entry-head",
       h("div.ed-doc-entry-title",
         primary ? text([...base, primary[0]], primary[3] || primary[1], { cls: ".ed-doc-strong", optional: false }) : null,
-        second ? [h("span.ed-doc-dash", " — "), text([...base, second[0]], second[3] || second[1])] : null),
+        second ? [fixed("span.ed-doc-dash", " — "), text([...base, second[0]], second[3] || second[1])] : null),
       dates.length ? h("div.ed-doc-dates",
         text([...base, dates[0][0]], dates[0][1].replace(/ \(.*/, ""), { kind: "date" }),
-        dates[1] ? [h("span.ed-doc-dash", " – "), text([...base, dates[1][0]], dates[1][0] === "endDate" ? "Present" : dates[1][1], { kind: "date" })] : null) : null);
+        dates[1] ? [fixed("span.ed-doc-dash", " – "), text([...base, dates[1][0]], dates[1][0] === "endDate" ? "Present" : dates[1][1], { kind: "date" })] : null) : null);
     const meta = [...rest.map(([k, l, , ph]) => text([...base, k], ph || l)), ...urls.map(([k, l]) => text([...base, k], l, { kind: "url", cls: ".ed-doc-link" }))];
     const metaLine = meta.length ? h("div.ed-doc-meta", meta.flatMap((m, j) => (j ? [sep(), m] : [m]))) : null;
     const body = [
       ...paras.map(([k, l, , ph]) => text([...base, k], ph || l, { tag: "p", cls: ".ed-doc-para", multiline: true })),
-      ...lists.map(([k, l, , ph]) => (INLINE_LISTS.has(k) ? h("p.ed-doc-inline-list", h("span.ed-doc-label", `${l}: `), inlineList([...base, k], "Separate with commas")) : bullets([...base, k], ph?.replace(/One (\w+) per line/, "A $1") || l))),
+      ...lists.map(([k, l, , ph]) => (INLINE_LISTS.has(k) ? h("p.ed-doc-inline-list", fixed("span.ed-doc-label", `${l}: `), inlineList([...base, k], "Separate with commas")) : bullets([...base, k], ph?.replace(/One (\w+) per line/, "A $1") || l))),
     ];
-    const tools = h("div.ed-doc-tools", { role: "toolbar", "aria-label": `${s.noun} tools` },
+    const tools = h("div.ed-doc-tools", { role: "toolbar", contenteditable: "false", "aria-label": `${s.noun} tools` },
       tool("chevronUp", "Move up", i > 0, () => move(s.key, i, i - 1)),
       tool("chevronDown", "Move down", i < count - 1, () => move(s.key, i, i + 1)),
       tool("copy", "Duplicate", true, () => {
@@ -161,7 +107,7 @@ export function openResumeEditor() {
       }, ".is-danger"));
     return h("div.ed-doc-entry", { dataset: { section: s.key, index: String(i) } }, tools, head, metaLine, ...body);
   }
-  const tool = (icon, label, enabled, onclick, cls = "") => h(`button.ed-doc-tool${cls}`, { type: "button", "aria-label": label, title: label, disabled: !enabled, onclick }, svgIcon(ICONS[icon]));
+  const tool = (icon, label, enabled, onclick, cls = "") => h(`button.ed-doc-tool${cls}`, { type: "button", contenteditable: "false", "aria-label": label, title: label, disabled: !enabled, onclick }, svgIcon(ICONS[icon]));
   const move = (key, from, to) => {
     const items = ed.resume[key];
     const [x] = items.splice(from, 1);
@@ -172,7 +118,7 @@ export function openResumeEditor() {
     if (!Array.isArray(ed.resume[key])) ed.resume[key] = [];
     ed.resume[key].push({});
     changed();
-    if (focus) requestAnimationFrame(() => page.querySelector(`.ed-doc-entry[data-section="${key}"]:last-of-type .ed-doc-text`)?.focus());
+    if (focus) focusField(`.ed-doc-entry[data-section="${key}"]:last-of-type .ed-doc-text`);
   };
 
   function draw() {
@@ -183,24 +129,24 @@ export function openResumeEditor() {
       return text(["basics", k], ph || label, { kind: ["email", "url"].includes(kind) ? kind : "text", ...opts });
     };
     const profiles = (b.profiles || []).map((p, i) => h("span.ed-doc-profile",
-      text(["basics", "profiles", i, "network"], "Network", { optional: false }), h("span.ed-doc-dash", ": "),
+      text(["basics", "profiles", i, "network"], "Network", { optional: false }), fixed("span.ed-doc-dash", ": "),
       text(["basics", "profiles", i, "url"], "https://…", { kind: "url", optional: false, cls: ".ed-doc-link" }),
       tool("close", "Remove link", true, () => { b.profiles.splice(i, 1); changed(); })));
     const header = h("header.ed-doc-head", { id: "doc-basics" },
       text(["basics", "name"], "Your name", { tag: "h1", cls: ".ed-doc-name", optional: false }),
       basic("label", { tag: "p", cls: ".ed-doc-title", optional: false }),
-      h("p.ed-doc-contact", [basic("email"), basic("phone"), basic("url", { cls: ".ed-doc-link" }), h("span.ed-doc-loc", loc("city"), ", ", loc("region"), ", ", loc("countryCode"))].flatMap((m, j) => (j ? [sep(), m] : [m]))),
+      h("p.ed-doc-contact", [basic("email"), basic("phone"), basic("url", { cls: ".ed-doc-link" }), h("span.ed-doc-loc", loc("city"), fixed("span.ed-doc-dash", ", "), loc("region"), fixed("span.ed-doc-dash", ", "), loc("countryCode"))].flatMap((m, j) => (j ? [sep(), m] : [m]))),
       h("p.ed-doc-contact.ed-doc-profiles", ...profiles,
-        h("button.ed-doc-add.is-inline", { type: "button", onclick: () => { ed.resume.basics ||= {}; (ed.resume.basics.profiles ||= []).push({}); changed(); requestAnimationFrame(() => page.querySelector(".ed-doc-profile:last-of-type .ed-doc-text")?.focus()); } }, svgIcon(ICONS.plus), "Link")),
+        h("button.ed-doc-add.is-inline", { type: "button", contenteditable: "false", onclick: () => { ed.resume.basics ||= {}; (ed.resume.basics.profiles ||= []).push({}); changed(); focusField(".ed-doc-profile:last-of-type .ed-doc-text"); } }, svgIcon(ICONS.plus), "Link")),
       basic("summary", { tag: "p", cls: ".ed-doc-para.ed-doc-summary", multiline: true, optional: false }));
 
     const shown = SECTIONS.filter((s) => (ed.resume[s.key] || []).length);
     const sections = shown.map((s) => {
       const items = ed.resume[s.key];
-      return h("section.ed-doc-section", { id: `doc-${s.key}` },
-        h("h2.ed-doc-h2", s.label, h("button.ed-doc-tool.ed-doc-remove", { type: "button", title: `Remove ${s.label}`, "aria-label": `Remove ${s.label}`, onclick: () => { delete ed.resume[s.key]; changed(); } }, svgIcon(ICONS.trash))),
+      return h("section.ed-doc-section", { id: `doc-${s.key}`, dataset: { label: s.label } },
+        h("h2.ed-doc-h2", { contenteditable: "false" }, s.label, h("button.ed-doc-tool.ed-doc-remove", { type: "button", title: `Remove ${s.label}`, "aria-label": `Remove ${s.label}`, onclick: () => { delete ed.resume[s.key]; changed(); } }, svgIcon(ICONS.trash))),
         items.map((_, i) => entry(s, i, items.length)),
-        h("button.ed-doc-add", { type: "button", onclick: () => addItem(s.key) }, svgIcon(ICONS.plus), `Add ${s.noun}`));
+        h("button.ed-doc-add", { type: "button", contenteditable: "false", onclick: () => addItem(s.key) }, svgIcon(ICONS.plus), `Add ${s.noun}`));
     });
     const y = canvas.scrollTop;
     const caret = saveCaret();
@@ -215,93 +161,302 @@ export function openResumeEditor() {
     insert.replaceWith((insert = insertMenu()));
   }
 
-  // ---------- moving through the page like one document ----------
-  const fields = () => [...page.querySelectorAll(".ed-doc-text")].filter((el) => el.offsetParent || el === document.activeElement);
-  const caretOffset = (el) => {
-    const sel = getSelection();
-    if (!sel.rangeCount || !el.contains(sel.anchorNode)) return null;
-    const r = sel.getRangeAt(0).cloneRange();
-    r.selectNodeContents(el);
-    r.setEnd(sel.anchorNode, sel.anchorOffset);
-    return r.toString().length;
+  // ---------- text in, text out ----------
+  const norm = (v) => (v == null || v === "" || (Array.isArray(v) && !v.length) ? null : JSON.stringify(v));
+  /** Reads every field back into the resume; one undo step per edit. */
+  function sync() {
+    const diffs = [];
+    for (const el of page.querySelectorAll(".ed-doc-text:not(li)")) {
+      const path = JSON.parse(el.dataset.path);
+      const raw = el.textContent;
+      const value = el.dataset.list === "inline" ? raw.split(",").map((x) => x.trim()).filter(Boolean) : raw.trim();
+      if (norm(value) !== norm(getPath(ed.resume, path))) diffs.push([path, value]);
+      el.classList.toggle("is-empty", !raw.trim());
+    }
+    for (const ul of page.querySelectorAll("ul.ed-doc-bullets")) {
+      const path = JSON.parse(ul.dataset.path);
+      const value = [...ul.children].map((li) => li.textContent.trim()).filter(Boolean);
+      if (norm(value) !== norm(getPath(ed.resume, path))) diffs.push([path, value]);
+      [...ul.children].forEach((li) => li.classList.toggle("is-empty", !li.textContent.trim()));
+      ul.classList.toggle("is-empty", !value.length);
+    }
+    if (diffs.length) {
+      typing = true;
+      for (const [path, value] of diffs) setPath(ed.resume, path, value);
+      changed({ key: diffs.length === 1 ? `resume:${diffs[0][0].join(".")}` : null });
+      typing = false;
+      later();
+    }
+    stats();
+  }
+
+  // ---------- where the caret is ----------
+  let pinned = null; // the field the caret was put in, while the browser reports a spot just outside it
+  const allFields = () => [...page.querySelectorAll(".ed-doc-text")];
+  const visibleFields = () => allFields().filter((el) => el.getClientRects().length || el === pinned);
+  const fieldOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(".ed-doc-text") || null;
+  const offsetIn = (el, node, off) => {
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEnd(node, off);
+    return Math.min(r.toString().length, el.textContent.length);
   };
-  const placeCaret = (el, at) => {
-    el.focus({ preventScroll: false });
+  /** A point in the page → { el, at } in the nearest field. */
+  function pointToField(node, off, side) {
+    const f = fieldOf(node);
+    if (f && page.contains(f)) return { el: f, at: offsetIn(f, node, off) };
+    if (pinned?.isConnected) return { el: pinned, at: pinned.textContent.length };
+    const cmp = (el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return r.comparePoint(node, off);
+    };
+    const list = visibleFields();
+    if (side === "start") {
+      const el = list.find((x) => cmp(x) <= 0);
+      return el ? { el, at: 0 } : null;
+    }
+    const el = list.findLast((x) => cmp(x) >= 0);
+    return el ? { el, at: el.textContent.length } : null;
+  }
+  function placeCaret(el, at = 0) {
+    if (!el) return;
+    page.focus({ preventScroll: true });
     const len = el.textContent.length;
     const want = Math.max(0, Math.min(at === "end" ? len : at, len));
-    const node = el.firstChild;
     const r = document.createRange();
-    if (node && node.nodeType === 3) r.setStart(node, want);
-    else r.selectNodeContents(el), r.collapse(want > 0 ? false : true);
+    const node = el.firstChild;
+    if (node?.nodeType === 3) r.setStart(node, want);
+    else r.setStart(el, 0);
     r.collapse(true);
-    getSelection().removeAllRanges();
-    getSelection().addRange(r);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    pinned = el;
+    (el.closest(".ed-doc-entry, .ed-doc-head") || el).scrollIntoView({ block: "nearest" });
+    onSelect();
+  }
+  const caret = () => {
+    const sel = getSelection();
+    return sel.rangeCount && page.contains(sel.anchorNode) ? pointToField(sel.anchorNode, sel.anchorOffset, "start") : null;
   };
   function saveCaret() {
-    const el = document.activeElement;
-    if (!el?.classList?.contains("ed-doc-text") || !page.contains(el)) return null;
-    return { path: el.dataset.path, at: caretOffset(el) ?? "end" };
+    if (document.activeElement !== page) return null;
+    const c = caret();
+    if (!c) return null;
+    const ul = c.el.closest("ul.ed-doc-bullets");
+    return ul ? { ul: ul.dataset.path, li: [...ul.children].indexOf(c.el), at: c.at } : { path: c.el.dataset.path, at: c.at };
   }
   function restoreCaret(c) {
     if (!c) return;
-    const el = page.querySelector(`.ed-doc-text[data-path="${CSS.escape(c.path)}"]`);
+    const el = c.ul
+      ? page.querySelector(`ul[data-path="${CSS.escape(c.ul)}"]`)?.children[c.li]
+      : page.querySelector(`.ed-doc-text[data-path="${CSS.escape(c.path)}"]`);
     if (el) placeCaret(el, c.at);
   }
-  // Is the caret on the first / last visual line of the field?
-  const lineEdge = (el, top) => {
-    const sel = getSelection();
-    if (!sel.rangeCount) return true;
-    const rects = sel.getRangeAt(0).getClientRects();
-    const box = el.getBoundingClientRect();
-    if (!rects.length) return true;
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
-    return top ? rects[0].top - box.top < lh * 0.8 : box.bottom - rects[rects.length - 1].bottom < lh * 0.8;
-  };
-  page.addEventListener("keydown", (e) => {
-    const el = e.target.closest?.(".ed-doc-text");
-    if (!el || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const all = fields();
-    const i = all.indexOf(el);
-    const at = caretOffset(el);
-    const len = el.textContent.length;
-    const go = (j, where) => {
-      const t = all[j];
-      if (!t) return;
-      e.preventDefault();
-      placeCaret(t, where);
-      t.scrollIntoView({ block: "nearest" });
-    };
-    if (e.key === "ArrowLeft" && at === 0) go(i - 1, "end");
-    else if (e.key === "ArrowRight" && at === len) go(i + 1, 0);
-    else if (e.key === "ArrowUp" && lineEdge(el, true)) go(i - 1, "end");
-    else if (e.key === "ArrowDown" && lineEdge(el, false)) go(i + 1, 0);
-    else if (e.key === "Backspace" && at === 0 && !len && !el.matches("li")) go(i - 1, "end");
-    else if (e.key === "Tab") go(i + (e.shiftKey ? -1 : 1), "end");
-  }, true);
+  const focusField = (selector) => requestAnimationFrame(() => placeCaret(page.querySelector(selector)));
 
-  // where you are: the entry lights up, the ribbon names the field
+  // ---------- editing ----------
+  const oneLine = (el, v) => (el.dataset.multi ? v : v.replace(/\s*\n+\s*/g, " "));
+  /** Replaces a range of the page, even one across several fields, with text. */
+  function replaceRange(range, insert) {
+    const a = pointToField(range.startContainer, range.startOffset, "start");
+    const b = range.collapsed ? a : pointToField(range.endContainer, range.endOffset, "end");
+    if (!a || !b) return;
+    insert = oneLine(a.el, insert);
+    if (a.el === b.el || allFields().indexOf(b.el) < allFields().indexOf(a.el)) {
+      const v = a.el.textContent;
+      const end = a.el === b.el ? Math.max(b.at, a.at) : a.at;
+      setText(a.el, v.slice(0, a.at) + insert + v.slice(end));
+    } else {
+      const fields = allFields();
+      const between = fields.slice(fields.indexOf(a.el) + 1, fields.indexOf(b.el));
+      const head = a.el.textContent.slice(0, a.at) + insert;
+      const tail = b.el.textContent.slice(b.at);
+      for (const m of between) (m.matches("li") ? m.remove() : setText(m, ""));
+      if (a.el.matches("li") && b.el.matches("li")) {
+        setText(a.el, head + tail);
+        b.el.remove();
+      } else {
+        setText(a.el, head);
+        setText(b.el, tail);
+      }
+      for (const ul of page.querySelectorAll("ul.ed-doc-bullets")) if (!ul.children.length) ul.appendChild(newLi(ul));
+    }
+    placeCaret(a.el, a.at + insert.length);
+    sync();
+  }
+  const selRange = () => (getSelection().rangeCount ? getSelection().getRangeAt(0) : null);
+  function enter(soft) {
+    const r = selRange();
+    if (!r) return;
+    if (!r.collapsed) replaceRange(r, "");
+    const c = caret();
+    if (!c) return;
+    const v = c.el.textContent;
+    if (c.el.matches("li")) {
+      setText(c.el, v.slice(0, c.at));
+      const n = newLi(c.el.parentElement, v.slice(c.at));
+      c.el.after(n);
+      placeCaret(n, 0);
+      return sync();
+    }
+    if (c.el.dataset.multi) return replaceRange(selRange(), "\n");
+    if (soft) return;
+    const list = visibleFields();
+    placeCaret(list[list.indexOf(c.el) + 1], 0);
+  }
+  function joinBack(el) {
+    const prev = el.matches("li") ? el.previousElementSibling : null;
+    if (prev) {
+      const at = prev.textContent.length;
+      setText(prev, prev.textContent + el.textContent);
+      el.remove();
+      placeCaret(prev, at);
+      return sync();
+    }
+    const list = visibleFields();
+    const i = list.indexOf(el);
+    if (i > 0) placeCaret(list[i - 1], "end");
+  }
+  function joinForward(el) {
+    const next = el.matches("li") ? el.nextElementSibling : null;
+    if (next) {
+      const at = el.textContent.length;
+      setText(el, el.textContent + next.textContent);
+      next.remove();
+      placeCaret(el, at);
+      return sync();
+    }
+    const list = visibleFields();
+    placeCaret(list[list.indexOf(el) + 1], 0);
+  }
+  function paste(textIn) {
+    const r = selRange();
+    if (!r) return;
+    const t = textIn.replace(/\r/g, "");
+    if (!r.collapsed) replaceRange(r, "");
+    const c = caret();
+    if (!c) return;
+    const lines = t.split("\n").map((x) => x.replace(/^\s*[-•*]\s+/, ""));
+    if (!c.el.matches("li") || lines.length < 2) return replaceRange(selRange(), t);
+    // several lines into a bullet: one bullet each
+    const v = c.el.textContent;
+    setText(c.el, v.slice(0, c.at) + lines[0]);
+    let last = c.el;
+    lines.slice(1).forEach((line, j) => {
+      const n = newLi(c.el.parentElement, line + (j === lines.length - 2 ? v.slice(c.at) : ""));
+      last.after(n);
+      last = n;
+    });
+    placeCaret(last, lines.at(-1).length);
+    sync();
+  }
+
+  page.addEventListener("beforeinput", (e) => {
+    const t = e.inputType;
+    if (t === "insertCompositionText") return; // typing with an IME: let it run, read it back on input
+    e.preventDefault();
+    if (t === "historyUndo") return undo();
+    if (t === "historyRedo") return redo();
+    const r = selRange();
+    if (!r) return;
+    if (t === "insertText") return replaceRange(r, e.data || "");
+    if (t === "insertReplacementText") return replaceRange(e.getTargetRanges()[0] || r, e.dataTransfer?.getData("text/plain") ?? e.data ?? "");
+    if (t === "insertFromPaste" || t === "insertFromPasteAsQuotation") return paste(e.dataTransfer?.getData("text/plain") || e.data || "");
+    if (t === "insertParagraph" || t === "insertLineBreak") return enter(t === "insertLineBreak");
+    if (t.startsWith("delete") && t !== "deleteByDrag") {
+      if (r.collapsed) {
+        const c = caret();
+        if (!c) return;
+        const back = t.includes("Backward");
+        if (back && c.at === 0) return joinBack(c.el);
+        if (!back && c.at === c.el.textContent.length) return joinForward(c.el);
+      }
+      return replaceRange(e.getTargetRanges()[0] || r, "");
+    }
+    // formatting and drops do nothing: a resume is plain text, the theme styles it
+  });
+  page.addEventListener("input", () => sync());
+  page.addEventListener("copy", (e) => {
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", getSelection().toString());
+  });
+  page.addEventListener("cut", (e) => {
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", getSelection().toString());
+    const r = selRange();
+    if (r && !r.collapsed) replaceRange(r, "");
+  });
+  page.addEventListener("dragstart", (e) => e.preventDefault());
+  page.addEventListener("drop", (e) => e.preventDefault());
+  // an empty field has only its placeholder: clicking it puts the caret inside
+  page.addEventListener("click", (e) => {
+    const f = e.target.closest?.(".ed-doc-text");
+    if (f?.classList.contains("is-empty")) placeCaret(f, 0);
+  });
+  page.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
+    const c = caret();
+    if (!c) return;
+    e.preventDefault();
+    const list = visibleFields();
+    placeCaret(list[list.indexOf(c.el) + (e.shiftKey ? -1 : 1)] || c.el, "end");
+  });
+
+  // where you are: the entry lights up, the ribbon names the field, a field you leave is checked
   const where = h("span.ed-doc-where", { "aria-live": "polite" });
-  const onSelect = () => {
-    const el = document.activeElement;
-    const inside = el?.classList?.contains("ed-doc-text") && page.contains(el);
-    page.querySelectorAll(".ed-doc-entry.is-active").forEach((x) => x !== el?.closest?.(".ed-doc-entry") && x.classList.remove("is-active"));
-    if (!inside) return void (where.textContent = "");
-    el.closest(".ed-doc-entry")?.classList.add("is-active");
-    const sec = el.closest(".ed-doc-section")?.querySelector(".ed-doc-h2")?.firstChild?.textContent || "Name & contact";
-    where.textContent = `${sec} · ${el.dataset.ph}`;
-  };
+  let current = null;
+  function onSelect() {
+    const sel = getSelection();
+    const inPage = sel.rangeCount && page.contains(sel.anchorNode);
+    let f = inPage ? fieldOf(sel.anchorNode) : null;
+    if (f && f !== pinned) pinned = null;
+    if (!f && inPage) f = pinned?.isConnected ? pinned : null;
+    if (f === current) return;
+    if (current?.isConnected) {
+      current.classList.remove("is-current");
+      const kind = current.dataset.kind;
+      const v = current.textContent.trim();
+      const err = kind && kind !== "text" && v ? validateField(kind, v) : "";
+      current.toggleAttribute("aria-invalid", !!err);
+      current.title = err || "";
+    }
+    current = f;
+    const block = f?.closest(".ed-doc-entry, .ed-doc-head");
+    page.querySelectorAll(".is-active").forEach((x) => x !== block && x.classList.remove("is-active"));
+    if (!f) return void (where.textContent = "");
+    f.classList.add("is-current");
+    block?.classList.add("is-active");
+    f.closest(".ed-doc-profile")?.classList.add("is-active");
+    const sec = f.closest(".ed-doc-section")?.dataset.label || "Name & contact";
+    where.textContent = `${sec} · ${f.dataset.ph || f.closest("ul")?.dataset.ph || ""}`;
+  }
   document.addEventListener("selectionchange", onSelect);
 
-  // status bar: words and pages, with a band where each printed page ends
+  // status bar: words, and pages as the chosen theme prints them (measured off-screen)
   const statusBar = h("footer.ed-doc-status", { role: "status" });
-  const PAGE_H = 1056;
+  const measure = h("iframe.ed-doc-measure", { "aria-hidden": "true", tabindex: "-1", sandbox: "allow-same-origin", title: "" });
+  let pages = null;
+  let measureTimer = null;
+  const showStats = () => {
+    const words = allFields().reduce((n, el) => n + (el.textContent.match(/\S+/g) || []).length, 0);
+    statusBar.textContent = `${words} words${pages ? ` · about ${pages} ${pages === 1 ? "page" : "pages"} printed` : ""}`;
+  };
   function stats() {
-    const words = (page.innerText.match(/\S+/g) || []).length;
-    requestAnimationFrame(() => {
-      const pages = Math.max(1, Math.ceil(page.scrollHeight / PAGE_H));
-      statusBar.textContent = `Page count ≈ ${pages} · ${words} words`;
-      page.style.setProperty("--pages", pages);
-    });
+    showStats();
+    clearTimeout(measureTimer);
+    measureTimer = setTimeout(() => {
+      renderResume(prune(structuredClone(ed.resume)), themeOf()).then((r) => {
+        measure.onload = () => {
+          try {
+            pages = Math.max(1, Math.ceil(measure.contentDocument.documentElement.scrollHeight / 1056));
+          } catch { pages = null; }
+          showStats();
+        };
+        measure.srcdoc = r.html;
+      }).catch(() => {});
+    }, 1200);
   }
 
   // ---------- ribbon ----------
@@ -315,7 +470,7 @@ export function openResumeEditor() {
         addItem(s.key, false);
         requestAnimationFrame(() => {
           page.querySelector(`#doc-${s.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-          page.querySelector(`#doc-${s.key} .ed-doc-text`)?.focus({ preventScroll: true });
+          placeCaret(page.querySelector(`#doc-${s.key} .ed-doc-text`));
         });
       } })) : [{ label: "Every section is in", onclick: () => {} }],
     });
@@ -388,7 +543,7 @@ export function openResumeEditor() {
   }
 
   const canvas = h("main.ed-doc-canvas", page, preview);
-  const dialog = h("dialog.ed-doc", { "aria-label": "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar);
+  const dialog = h("dialog.ed-doc", { "aria-label": "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
   const ro = new ResizeObserver(fit);
   ro.observe(canvas);
 
@@ -404,6 +559,7 @@ export function openResumeEditor() {
     clearTimeout(timer);
     ro.disconnect();
     document.removeEventListener("selectionchange", onSelect);
+    clearTimeout(measureTimer);
     hooks.onChange = prevChange;
     dialog.remove();
     open = null;
@@ -426,5 +582,5 @@ export function openResumeEditor() {
   draw();
   dialog.showModal();
   open = dialog;
-  requestAnimationFrame(() => page.querySelector(".ed-doc-name")?.focus());
+  requestAnimationFrame(() => placeCaret(page.querySelector(".ed-doc-name"), "end"));
 }
