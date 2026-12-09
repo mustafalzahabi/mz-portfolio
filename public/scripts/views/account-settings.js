@@ -41,7 +41,7 @@ export function openAccountSettings(group = "") {
   const slot = h("div.ed-account-settings");
   dialog = openOverlay({ title: "Account settings", content: slot, onClose: () => (dialog = null) });
   const draw = () => {
-    slot.replaceChildren(settingsLayout({ groups: groups(draw), query, onQuery: (q) => (query = q), placeholder: "Find a setting" }));
+    slot.replaceChildren(settingsLayout({ groups: groups(draw), query, onQuery: (q) => (query = q), group, onGroup: (id) => (group = id), placeholder: "Search settings" }));
   };
   draw();
   dialog.querySelector(".ed-search")?.focus();

@@ -24,6 +24,7 @@ import { getResumeFilename } from "../data.js";
 import { buildSlider } from "../components.js";
 import { closeSheet, sheetOpen } from "./sheet.js";
 import { editPopover, closePopover } from "./popover.js";
+import { openResumeEditor } from "./resume-editor.js";
 import { canEditReadme, openReadmeEditor, resumeReadmeEdit } from "./readme.js";
 import { editInPlace, focusLater } from "./inline.js";
 import { editPostOnPage } from "./post-page.js";
@@ -260,11 +261,7 @@ function scheduleRerender() {
     // re-render once they leave it
     const active = document.activeElement;
     if (active?.closest?.(".ed-inline, .ed-keep")) active.addEventListener("blur", scheduleRerender, { once: true });
-    else if (settingsDialog) {
-      // Settings open over the page: restyle it now, redraw the rest when they close
-      api.restyle(ed.resume);
-      staleSinceSettings = true;
-    } else rerenderNow();
+    else rerenderNow(); // settings sit beside the page, which stays live
   }, 220);
 }
 
@@ -323,7 +320,7 @@ const INERT = [
 
 function markInert() {
   for (const el of document.querySelectorAll(INERT)) {
-    if (el.closest(".ed-tools, .ed-strip, .ed-photo, .ed-chips, .account-menu, [data-contact], .profile-more")) continue;
+    if (el.closest(".ed-tools, .ed-strip, .ed-photo, .ed-chips, .account-menu, [data-contact], .profile-more") || el.matches(".profile-actions > .btn-primary")) continue;
     el.classList.add("ed-inert");
     el.setAttribute("aria-disabled", "true");
     el.tabIndex = -1;
@@ -382,6 +379,7 @@ function openSettings() {
   const dialog = openOverlay({
     title: "Site settings",
     content: slot,
+    drawer: true,
     onClose: () => {
       settingsDialog = null;
       if (ed.root === dialog) ed.root = null;
@@ -568,7 +566,7 @@ function followRenamedTab() {
 /** Adds "Keyboard shortcuts" to the account menu in the header while editing. */
 function shortcutsInAccountMenu() {
   for (const menu of document.querySelectorAll("#app .account-menu")) {
-    if (menu.querySelector(".ed-shortcuts-item") || !menu.querySelector(".account-item")) continue;
+    if (menu.closest(".profile-more") || menu.querySelector(".ed-shortcuts-item") || !menu.querySelector(".account-item")) continue;
     const item = h("button.account-item.ed-shortcuts-item", { role: "menuitem", type: "button", onclick: () => {
       menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       showShortcuts();
@@ -605,30 +603,43 @@ function decorateHeader() {
     })));
   }
 
-  // Contact details are edited where they show: tap one and a small box opens
-  // beside it. The ⋯ lists them all: where each shows, in what order, and new ones.
+  // Contact details are edited where they show: tap one (also inside the ⋯
+  // menu) and a small box opens. Drag them to reorder or to move between the
+  // buttons, the lines under your name and the ⋯ menu.
   const details = info.querySelector(".profile-details");
   if (!details || details.dataset.edContact) return;
   details.dataset.edContact = "1";
+  ensureMoreMenu(details);
   details.addEventListener("click", (e) => {
-    const item = e.target.closest("[data-contact]");
-    const more = e.target.closest(".profile-more > button, .ed-header-more");
-    if (!item && !more) return;
+    if (dragEndedAt && Date.now() - dragEndedAt < 300) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const resumeBtn = e.target.closest(".profile-actions > .btn-primary");
+    const el = e.target.closest("[data-contact], [data-extra], [data-hidden-key], [data-add]");
+    if (!el && !resumeBtn) return;
     e.preventDefault();
     e.stopPropagation();
-    if (more) headerManager(more);
-    else itemBox(item, item.dataset.contact);
+    if (resumeBtn) return openResumeEditor();
+    const inMenu = el.closest(".account-menu");
+    const anchor = inMenu ? details.querySelector(".profile-more > button") : el;
+    if (inMenu) inMenu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    if (el.dataset.contact) itemBox(anchor, el.dataset.contact);
+    else if (el.dataset.hiddenKey) (EXTRAS[el.dataset.hiddenKey] ? extraBox : itemBox)(anchor, el.dataset.hiddenKey);
+    else if (el.dataset.extra) extraBox(anchor, el.dataset.extra);
+    else if (el.dataset.add === "link") addLinkBox(anchor);
+    else itemBox(anchor, el.dataset.add);
   }, true);
-  if (!details.querySelector(".profile-more")) {
-    let actions = details.querySelector(".profile-actions");
-    if (!actions) details.appendChild((actions = h("div.profile-actions")));
-    let links = actions.querySelector(".profile-links");
-    if (!links) actions.appendChild((links = h("nav.profile-links", { "aria-label": "Profiles" })));
-    links.appendChild(h("button.profile-link.ed-header-more", { type: "button", title: "Contact details", "aria-label": "Contact details" }, svgIcon(ICONS.more)));
-  }
-  for (const el of details.querySelectorAll("[data-contact], .profile-more > button")) {
+  enableContactDrag(details);
+  for (const el of details.querySelectorAll("[data-contact]")) {
     el.classList.add("ed-contact-target");
-    el.title = el.dataset.contact ? "Edit" : "Contact details";
+    el.title = "Tap to edit, drag to move";
+  }
+  const resumeBtn = details.querySelector(".profile-actions > .btn-primary");
+  if (resumeBtn) {
+    resumeBtn.classList.add("ed-contact-target");
+    resumeBtn.title = "Edit your resume";
   }
 }
 
@@ -637,28 +648,18 @@ function decorateHeader() {
 const KNOWN_NETWORKS = { "linkedin.com": "LinkedIn", "github.com": "GitHub", "gitlab.com": "GitLab", "x.com": "X", "twitter.com": "X", "instagram.com": "Instagram", "youtube.com": "YouTube", "behance.net": "Behance", "dribbble.com": "Dribbble", "medium.com": "Medium", "facebook.com": "Facebook", "stackoverflow.com": "Stack Overflow" };
 const BASIC_KEYS = ["email", "phone", "url", "location"];
 const BASIC_NAMES = { email: "Email", phone: "Phone", url: "Website", location: "Location" };
-const PLACES = [["links", "Button"], ["lines", "Line"], ["menu", "In ⋯"], ["", "Off"]];
-const PLACE_TITLES = { links: "Buttons", lines: "Under your name", menu: "In the ⋯ menu", "": "Not shown" };
+const EXTRAS = { copyEmail: ["Copy email address", "copy"], vcard: ["Save contact", "contact"], share: ["Share", "share"] };
+const PLACE_NAMES = { links: "a button", lines: "a line under your name", menu: "in the ⋯ menu" };
 const profiles = () => (Array.isArray(ed.resume.basics?.profiles) ? ed.resume.basics.profiles : []);
 const lower = (k) => String(k || "").toLowerCase();
 const placeList = (place) => (cfg().header[place] || []).map(lower);
 const placeOf = (key) => ["links", "lines", "menu"].find((p) => placeList(p).includes(key)) || "";
-function setPlace(key, place) {
+function setPlace(key, place, index = -1) {
   for (const p of ["links", "lines", "menu"]) {
     const next = placeList(p).filter((k) => k !== key);
-    if (p === place) next.push(key);
+    if (p === place) next.splice(index < 0 ? next.length : Math.min(index, next.length), 0, key);
     setCfg(["header", p], next);
   }
-}
-function movePlace(key, dir) {
-  const p = placeOf(key);
-  if (!p) return;
-  const list = placeList(p);
-  const i = list.indexOf(key);
-  const j = i + dir;
-  if (j < 0 || j >= list.length) return;
-  [list[i], list[j]] = [list[j], list[i]];
-  setCfg(["header", p], list);
 }
 function itemValue(key) {
   const b = ed.resume.basics || {};
@@ -674,27 +675,40 @@ const boxField = (path, k, list, onCommit) => {
   el.classList.add("ed-pop-field");
   return el;
 };
-/** Button / Line / In ⋯ / Off, as a row of toggle buttons. */
-function placeControl(key, onChange = () => {}) {
-  const wrap = h("div.ed-place", { role: "radiogroup", "aria-label": `Show ${itemName(key)} as` });
-  const paint = () => {
-    for (const b of wrap.children) b.setAttribute("aria-checked", String(b.dataset.place === placeOf(key)));
-  };
-  for (const [place, label] of PLACES) {
-    wrap.appendChild(h("button.ed-place-opt", { type: "button", role: "radio", dataset: { place }, onclick: () => {
-      setPlace(key, place);
-      changed();
-      paint();
-      onChange();
-    } }, label));
-  }
-  paint();
-  return wrap;
-}
 /** A newly filled detail shows up somewhere sensible. */
-const placeIfNew = (key) => { if (!placeOf(key)) setPlace(key, key === "email" || !BASIC_KEYS.includes(key) ? "links" : "lines"); };
+const placeIfNew = (key) => { if (itemValue(key) && !placeOf(key)) setPlace(key, key === "email" || !BASIC_KEYS.includes(key) ? "links" : "lines"); };
 
-/** One detail: its value, where it shows, delete. */
+/**
+ * In edit mode the ⋯ menu also lists what's hidden and ways to add more,
+ * below what visitors see. Built when missing (nothing in it for visitors).
+ */
+function ensureMoreMenu(details) {
+  let more = details.querySelector(".profile-more");
+  if (!more) {
+    let actions = details.querySelector(".profile-actions");
+    if (!actions) details.appendChild((actions = h("div.profile-actions")));
+    let links = actions.querySelector(".profile-links");
+    if (!links) actions.appendChild((links = h("nav.profile-links", { "aria-label": "Profiles" })));
+    more = dropdown({ button: h("button.profile-link", { type: "button", title: "More" }, svgIcon(ICONS.more)), label: "More", className: ".profile-more", items: [] });
+    links.appendChild(more);
+  }
+  const menu = more.querySelector(".account-menu");
+  const item = (data, icon, label, cls = "") => h(`button.account-item${cls}`, { type: "button", role: "menuitem", dataset: data }, svgIcon(icon), h("span.account-label", label));
+  const hidden = [
+    ...filledKeys().filter((k) => !placeOf(k)).map((k) => item({ hiddenKey: k }, itemIcon(k), itemName(k), ".is-hidden-item")),
+    ...Object.entries(EXTRAS).filter(([k]) => !cfg().header[k] && (k !== "copyEmail" || ed.resume.basics?.email)).map(([k, [label, icon]]) => item({ hiddenKey: k }, ICONS[icon], label, ".is-hidden-item")),
+  ];
+  const adds = [
+    item({ add: "link" }, ICONS.link || ICONS.plus, "Add a link…"),
+    ...BASIC_KEYS.filter((k) => !itemValue(k)).map((k) => item({ add: k }, ICONS.plus, `Add ${BASIC_NAMES[k].toLowerCase()}`)),
+  ];
+  const sep = () => h("div.account-sep", { role: "separator" });
+  if (menu.querySelector(".account-item")) menu.append(sep());
+  if (hidden.length) menu.append(h("div.account-group-label", "Hidden"), ...hidden, sep());
+  menu.append(...adds);
+}
+
+/** One detail: its value; Hide (or where to show it, when hidden); Delete. */
 function itemBox(anchor, key) {
   let fields;
   let remove;
@@ -731,9 +745,10 @@ function itemBox(anchor, key) {
       input({ type: "text", "aria-label": "Name (picks the icon)", placeholder: "LinkedIn, GitHub…" }, p.network, (v) => {
         if (!v) return;
         const place = placeOf(key);
+        const index = place ? placeList(place).indexOf(key) : -1;
         update({ network: v });
         setPlace(key, "");
-        if (place) setPlace(lower(v), place);
+        if (place) setPlace(lower(v), place, index);
         changed();
       }),
     ];
@@ -743,46 +758,45 @@ function itemBox(anchor, key) {
       ed.resume.basics.profiles = next;
     };
   }
+  const place = placeOf(key);
+  const filled = !!itemValue(key);
+  const show = (p, label) => ({ label, icon: "eye", onclick: () => { setPlace(key, p); changed(); } });
   return editPopover(anchor, {
     title: itemName(key),
-    fields: [fields, h("div.ed-pop-field", h("span.ed-strip-label", "Show as"), placeControl(key))],
-    actions: [{ label: "Delete", icon: "trash", danger: true, onclick: () => {
-      remove();
-      setPlace(key, "");
-      changed();
-    } }],
+    fields,
+    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it on the page to move it.` : filled ? "Hidden from visitors." : "",
+    actions: [
+      place ? { label: "Hide", icon: "eyeOff", onclick: () => { setPlace(key, ""); changed(); } } : null,
+      !place && filled ? show("links", "Show as button") : null,
+      !place && filled ? show("lines", "Show as line") : null,
+      !place && filled ? show("menu", "Show in ⋯") : null,
+      filled ? { label: "Delete", icon: "trash", danger: true, onclick: () => { remove(); setPlace(key, ""); changed(); } } : null,
+    ],
   });
 }
 
-/** The ⋯ while editing: every detail by where it shows, reorder, add new. */
-function headerManager(anchor) {
-  const list = h("div.ed-hm-list");
-  const draw = () => {
-    const keys = filledKeys();
-    const groups = PLACES.map(([place]) => [place, place ? placeList(place).filter((k) => keys.includes(k)) : keys.filter((k) => !placeOf(k))]);
-    list.replaceChildren(...groups.filter(([, ks]) => ks.length).map(([place, ks]) => h("div.ed-hm-group",
-      h("div.ed-hm-title", PLACE_TITLES[place]),
-      ks.map((key, i) => h("div.ed-hm-row",
-        h("button.ed-hm-item", { type: "button", title: "Edit", onclick: () => { pop.close(); itemBox(document.querySelector(`.profile-details [data-contact="${key}"]`) || anchor, key); } },
-          svgIcon(itemIcon(key)),
-          h("span.ed-hm-text", h("span.ed-hm-name", itemName(key)), h("span.ed-hm-value", itemValue(key).replace(/^https?:\/\/(www\.)?/, "")))),
-        place ? h("span.ed-hm-move",
-          h("button.ed-tool", { type: "button", "aria-label": `Move ${itemName(key)} earlier`, disabled: i === 0, onclick: () => { movePlace(key, -1); changed(); draw(); } }, svgIcon(ICONS.chevronUp || ICONS.up)),
-          h("button.ed-tool", { type: "button", "aria-label": `Move ${itemName(key)} later`, disabled: i === ks.length - 1, onclick: () => { movePlace(key, 1); changed(); draw(); } }, svgIcon(ICONS.chevronDown || ICONS.down))) : null,
-        placeControl(key, draw))))));
-    if (!keys.length) list.appendChild(h("p.ed-pop-note", "No contact details yet. Add one below."));
-    addRow.replaceChildren(...addChips());
-  };
+/** Copy email / Save contact / Share in the ⋯ menu: show or hide. */
+function extraBox(anchor, k) {
+  const [label] = EXTRAS[k];
+  const on = !!cfg().header[k];
+  return editPopover(anchor, {
+    title: label,
+    fields: [],
+    note: on ? "Shown in the ⋯ menu for visitors." : "Hidden from visitors.",
+    actions: [{ label: on ? "Hide" : "Show in ⋯", icon: on ? "eyeOff" : "eye", onclick: () => { setCfg(["header", k], !on); changed(); } }],
+  });
+}
 
-  // adding: paste a link (its name is guessed), or fill in an empty detail
-  const url = h("input.ed-strip-input", { type: "url", placeholder: "Paste a link: linkedin.com/in/…", "aria-label": "New link", spellcheck: "false", size: 1 });
-  const addLink = () => {
+/** Paste a link: its name and icon come from the address. */
+function addLinkBox(anchor) {
+  const url = h("input.ed-strip-input", { type: "url", placeholder: "linkedin.com/in/…", "aria-label": "Link", spellcheck: "false", size: 1 });
+  const add = () => {
     let u = url.value.trim();
-    if (!u) return;
+    if (!u) return false;
     if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
     const err = validateField("url", u);
     url.setAttribute("aria-invalid", err ? "true" : "false");
-    if (err) return toast(err, "error");
+    if (err) return toast(err, "error"), false;
     const host = new URL(u).hostname.replace(/^www\./, "");
     let network = KNOWN_NETWORKS[host] || host.split(".")[0].replace(/^./, (c) => c.toUpperCase());
     if (profiles().some((p) => lower(p.network) === lower(network))) network = `${network} ${profiles().length + 1}`;
@@ -790,34 +804,122 @@ function headerManager(anchor) {
     ed.resume.basics.profiles = [...profiles(), { network, url: u }];
     setPlace(lower(network), "links");
     changed();
-    url.value = "";
-    draw();
+    return true;
   };
   url.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    addLink();
+    if (add()) pop.close();
   });
-  const addRow = h("div.ed-pop-chips");
-  const addChips = () => BASIC_KEYS.filter((k) => !itemValue(k)).map((k) =>
-    h("button.ed-pop-chip", { type: "button", onclick: () => { pop.close(); itemBox(anchor.isConnected ? anchor : document.querySelector(".profile-more > button, .ed-header-more"), k); } }, svgIcon(itemIcon(k)), BASIC_NAMES[k]));
-
-  // what else the ⋯ menu offers visitors
-  const extra = (k, label) => h("label.ed-hm-check", h("input", { type: "checkbox", checked: !!cfg().header[k], onchange: (e) => { setCfg(["header", k], e.target.checked); changed(); } }), h("span", label));
-
   const pop = editPopover(anchor, {
-    title: "Contact details",
-    wide: true,
-    fields: [
-      list,
-      h("div.ed-hm-add",
-        h("div.ed-hm-title", "Add"),
-        h("div.ed-hm-link", url, h("button.btn.btn-ghost", { type: "button", onclick: addLink }, svgIcon(ICONS.plus), "Add")),
-        addRow),
-      h("div.ed-hm-add", h("div.ed-hm-title", "The ⋯ menu also offers"), h("div.ed-hm-checks", extra("vcard", "Save contact"), extra("share", "Share"))),
-    ],
+    title: "Add a link",
+    fields: h("label.ed-strip-field.ed-pop-field", h("span.ed-strip-label", "Address"), url),
+    note: "LinkedIn, GitHub, X and others get their own icon. It's added as a button; drag it anywhere.",
+    actions: [{ label: "Add", icon: "plus", onclick: () => add() }],
   });
-  draw();
+}
+
+/* Drag a detail to reorder it, or to move it between the buttons, the lines
+   and the ⋯ menu. Mouse: drag. Touch: press and hold, then drag. */
+let dragEndedAt = 0;
+function enableContactDrag(details) {
+  let st = null;
+  const zoneOf = (el) => (el.closest(".account-menu") ? "menu" : el.closest(".profile-facts") ? "lines" : "links");
+  const clear = () => details.querySelectorAll(".ed-drop-before, .ed-drop-after, .ed-drop-into").forEach((x) => x.classList.remove("ed-drop-before", "ed-drop-after", "ed-drop-into"));
+  const target = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !details.contains(el)) return null;
+    const item = el.closest("[data-contact]");
+    if (item && item !== st.el) {
+      const zone = zoneOf(item);
+      const r = item.getBoundingClientRect();
+      const after = zone === "menu" ? y > r.top + r.height / 2 : x > r.left + r.width / 2;
+      return { zone, key: item.dataset.contact, after, el: item };
+    }
+    const more = el.closest(".profile-more");
+    if (more) return { zone: "menu", el: more };
+    const facts = el.closest(".profile-facts");
+    if (facts) return { zone: "lines", el: facts };
+    const links = el.closest(".profile-links, .profile-actions");
+    if (links) return { zone: "links", el: details.querySelector(".profile-links") || links };
+    return null;
+  };
+  const begin = () => {
+    st.active = true;
+    const r = st.el.getBoundingClientRect();
+    st.dx = st.x - r.left;
+    st.dy = st.y - r.top;
+    st.ghost = st.el.cloneNode(true);
+    st.ghost.classList.add("ed-drag-ghost");
+    Object.assign(st.ghost.style, { width: `${r.width}px`, height: `${r.height}px`, left: `${r.left}px`, top: `${r.top}px` });
+    document.body.appendChild(st.ghost);
+    st.el.classList.add("is-drag-source");
+    document.body.classList.add("ed-dragging");
+    // an empty spot for lines, so there's somewhere to drop one
+    if (!details.querySelector(".profile-facts")) {
+      const ul = h("ul.profile-facts.ed-drop-empty", { role: "list" }, h("li", "Drop here for a line under your name"));
+      (details.querySelector(".profile-actions") || details.lastChild).before(ul);
+    }
+    navigator.vibrate?.(10);
+  };
+  const end = (commit) => {
+    if (!st) return;
+    const s = st;
+    st = null;
+    clearTimeout(s.timer);
+    removeEventListener("pointermove", onMove);
+    removeEventListener("pointerup", onUp);
+    removeEventListener("pointercancel", onCancel);
+    removeEventListener("touchmove", noScroll);
+    if (!s.active) return;
+    dragEndedAt = Date.now();
+    s.ghost.remove();
+    s.el.classList.remove("is-drag-source");
+    document.body.classList.remove("ed-dragging");
+    details.querySelector(".ed-drop-empty")?.remove();
+    clear();
+    const t = commit && s.target;
+    if (!t) return;
+    const key = s.el.dataset.contact;
+    let index = -1;
+    if (t.key) {
+      const list = placeList(t.zone).filter((k) => k !== key);
+      const i = list.indexOf(t.key);
+      if (i >= 0) index = i + (t.after ? 1 : 0);
+    }
+    setPlace(key, t.zone, index);
+    changed();
+  };
+  const onMove = (e) => {
+    if (!st) return;
+    if (!st.active) {
+      const far = Math.hypot(e.clientX - st.x, e.clientY - st.y) > 6;
+      if (st.touch) { if (far) end(false); return; } // moved before the hold: it's a scroll
+      if (!far) return;
+      begin();
+    }
+    st.ghost.style.left = `${e.clientX - st.dx}px`;
+    st.ghost.style.top = `${e.clientY - st.dy}px`;
+    clear();
+    st.target = target(e.clientX, e.clientY);
+    if (st.target?.key) st.target.el.classList.add(st.target.after ? "ed-drop-after" : "ed-drop-before");
+    else st.target?.el.classList.add("ed-drop-into");
+  };
+  const onUp = () => end(true);
+  const onCancel = () => end(false);
+  const noScroll = (e) => st?.active && e.preventDefault();
+  details.addEventListener("pointerdown", (e) => {
+    const el = e.target.closest("[data-contact]");
+    if (!el || e.button > 0) return;
+    st = { el, x: e.clientX, y: e.clientY, touch: e.pointerType === "touch", active: false };
+    if (st.touch) st.timer = setTimeout(() => st && !st.active && begin(), 380);
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", onUp);
+    addEventListener("pointercancel", onCancel);
+    addEventListener("touchmove", noScroll, { passive: false });
+  });
+  details.addEventListener("contextmenu", (e) => e.target.closest("[data-contact]") && e.preventDefault());
+  details.addEventListener("dragstart", (e) => e.target.closest?.("[data-contact]") && e.preventDefault());
 }
 
 function decorateProfile() {

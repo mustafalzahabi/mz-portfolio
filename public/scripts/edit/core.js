@@ -972,6 +972,8 @@ function settingsPanel() {
     groups,
     query: ed.query.settings || "",
     onQuery: (q) => (ed.query.settings = q),
+    group: ed.query.settingsGroup || "",
+    onGroup: (id) => (ed.query.settingsGroup = id),
     notice: warnings.length ? warningsBox(warnings, `${warnings.length} setting(s) need attention`) : null,
   });
 }

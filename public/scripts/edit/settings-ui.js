@@ -9,96 +9,83 @@
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
 
+const GROUP_ICONS = { style: "palette", layout: "layers", content: "doc", resume: "file", sharing: "share", advanced: "code" };
+
 /**
+ * Settings as two levels: a short list of groups (each row says what's in it),
+ * then one group's cards with a back button. Search covers everything.
  * @param {object} o
- * @param {{ id, title, cards: { name, title, desc, body }[] }[]} o.groups
+ * @param {{ id, title, icon?, cards: { name, title, desc, body }[] }[]} o.groups
  * @param {string} [o.query]                 the search text to start with
  * @param {(q: string) => void} [o.onQuery]  remembers the search
- * @param {Node} [o.notice]                  shown above the cards (e.g. warnings)
+ * @param {string} [o.group]                 the group to open on
+ * @param {(id: string) => void} [o.onGroup] remembers the open group
+ * @param {Node} [o.notice]                  shown on the first page (e.g. warnings)
  * @param {string} [o.placeholder]
  */
-export function settingsLayout({ groups, query = "", onQuery = () => {}, notice = null, placeholder = "Find a setting" }) {
-  const main = h("div.ed-set-main");
-  const nav = h("nav.ed-set-nav", { "aria-label": "Setting groups" });
-  let pinnedUntil = 0;
-  const markCurrent = (id) => {
-    let active = null;
-    nav.querySelectorAll(".ed-set-link").forEach((a) => {
-      a.toggleAttribute("aria-current", a.dataset.group === id);
-      if (a.dataset.group === id) active = a;
-    });
-    // Phones: the chip row scrolls sideways to keep the current group in sight
-    if (active && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: active.offsetLeft - nav.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2, behavior: "smooth" });
-  };
-
-  for (const { id, title, cards } of groups) {
-    const built = cards.filter((c) => c && c.body).map((c) =>
-      h("section.ed-set-card", { id: `set-${c.name}`, dataset: { name: c.name } }, h("header.ed-set-head", h("h3", c.title), c.desc ? h("p", c.desc) : null), c.body));
-    if (!built.length) continue;
-    main.appendChild(h("section.ed-set-group", { id: `setg-${id}`, dataset: { group: id } }, h("h2.ed-set-title", title), ...built));
-    nav.appendChild(h("a.ed-set-link", { href: `#setg-${id}`, dataset: { group: id }, onclick: (e) => {
-      e.preventDefault();
-      // The chosen group stays marked while the scroll gets there (short last groups never reach the top)
-      markCurrent(id);
-      pinnedUntil = Date.now() + 1200;
-      main.querySelector(`#setg-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    } }, title));
+export function settingsLayout({ groups, query = "", onQuery = () => {}, group = "", onGroup = () => {}, notice = null, placeholder = "Search settings" }) {
+  const list = groups.map((g) => ({ ...g, cards: g.cards.filter((c) => c && c.body) })).filter((g) => g.cards.length);
+  const cards = new Map();
+  for (const g of list) for (const c of g.cards) {
+    cards.set(c.name, h("section.ed-set-card", { id: `set-${c.name}`, dataset: { name: c.name, group: g.id } },
+      h("header.ed-set-head", h("h3", c.title), c.desc ? h("p", c.desc) : null), c.body));
   }
-
+  const view = h("div.ed-set-view");
   const search = h("input.input.ed-search", { type: "search", placeholder, "aria-label": placeholder, value: query });
-  const empty = h("p.muted.ed-no-match", { hidden: true });
-  const filter = () => {
-    const q = search.value.trim().toLowerCase();
-    onQuery(search.value);
+  const top = () => view.closest(".ed-settings")?.scrollTo({ top: 0 });
+
+  const home = () => {
+    onGroup("");
+    view.replaceChildren(notice || "", h("nav.ed-set-home", { "aria-label": "Setting groups" }, list.map((g) =>
+      h("button.ed-set-home-item", { type: "button", dataset: { group: g.id }, onclick: () => open(g.id, true) },
+        h("span.ed-set-home-icon", svgIcon(ICONS[g.icon || GROUP_ICONS[g.id]] || ICONS.sliders)),
+        h("span.ed-set-home-text", h("strong", g.title), h("span", g.cards.map((c) => c.title).join(" · "))),
+        svgIcon(ICONS.chevronRight)))));
+  };
+  const open = (id, focus = false) => {
+    const g = list.find((x) => x.id === id);
+    if (!g) return home();
+    onGroup(id);
+    const back = h("button.ed-set-back", { type: "button", onclick: () => { home(); top(); view.querySelector(`[data-group="${id}"]`)?.focus(); } }, svgIcon(ICONS.chevronLeft || ICONS.chevronRight), "All settings");
+    for (const c of g.cards) { const el = cards.get(c.name); el.hidden = false; el.querySelectorAll(".ed-field").forEach((f) => (f.hidden = false)); }
+    view.replaceChildren(back, h("h2.ed-set-title", g.title), ...g.cards.map((c) => cards.get(c.name)));
+    if (focus) { top(); back.focus(); }
+  };
+  const results = (q) => {
     let any = 0;
-    for (const card of main.querySelectorAll(".ed-set-card")) {
-      const head = card.querySelector(".ed-set-head").textContent.toLowerCase();
-      const hitCard = !q || head.includes(q);
+    const shown = [];
+    for (const card of cards.values()) {
+      const hitCard = card.querySelector(".ed-set-head").textContent.toLowerCase().includes(q);
       let hits = 0;
       for (const f of card.querySelectorAll(".ed-field")) {
         const hit = hitCard || f.textContent.toLowerCase().includes(q);
         f.hidden = !hit;
         hits += hit;
       }
-      card.hidden = !(hitCard || hits);
-      any += !card.hidden;
+      card.hidden = false;
+      if (hitCard || hits) { shown.push(card); any++; }
     }
-    for (const g of main.querySelectorAll(".ed-set-group")) g.hidden = !g.querySelector(".ed-set-card:not([hidden])");
-    empty.hidden = !q || any > 0;
-    empty.textContent = `Nothing matches “${search.value}”.`;
+    view.replaceChildren(any ? h("p.ed-set-count", `${any} ${any === 1 ? "match" : "matches"}`) : h("p.muted.ed-no-match", `Nothing matches “${search.value}”.`), ...shown);
   };
-  search.addEventListener("input", filter);
-
-  // The side list follows the scroll of the overlay (it scrolls, not the page)
-  queueMicrotask(() => {
-    const scroller = main.closest(".ed-settings");
-    if (!scroller) return;
-    const follow = () => {
-      if (Date.now() < pinnedUntil) return;
-      const top = scroller.getBoundingClientRect().top;
-      const shown = [...main.querySelectorAll(".ed-set-group:not([hidden])")];
-      const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
-      let cur = shown[0];
-      for (const g of shown) if (g.getBoundingClientRect().top - top < scroller.clientHeight * 0.3) cur = g;
-      if (atEnd) cur = shown[shown.length - 1];
-      if (cur) markCurrent(cur.dataset.group);
-    };
-    scroller.addEventListener("scroll", () => requestAnimationFrame(follow), { passive: true });
-    follow();
-  });
-
-  const panel = h("div.ed-panel.ed-set-layout",
-    h("aside.ed-set-side", h("span.ed-search-wrap", svgIcon(ICONS.search), search), nav),
-    h("div.ed-set-content", notice, empty, main));
-  if (search.value) queueMicrotask(filter);
-  return panel;
+  const route = () => {
+    const q = search.value.trim().toLowerCase();
+    onQuery(search.value);
+    if (q) results(q);
+    else if (group) open(group);
+    else home();
+  };
+  search.addEventListener("input", route);
+  const origOnGroup = onGroup;
+  onGroup = (id) => { group = id; origOnGroup(id); };
+  route();
+  return h("div.ed-panel.ed-set-layout", h("div.ed-set-search", h("span.ed-search-wrap", svgIcon(ICONS.search), search)), view);
 }
 
 /**
  * The overlay. `content` is placed in its scrolling area (.ed-settings).
  * Returns the <dialog>; closing removes it and calls onClose.
  */
-export function openOverlay({ title, content, onClose = () => {}, className = "" }) {
+export function openOverlay({ title, content, onClose = () => {}, className = "", drawer = false }) {
   const id = `ov-${Math.random().toString(36).slice(2, 8)}`;
   const scroller = h("div.ed-settings", content);
   const dialog = h(`dialog.ed-settings-dialog${className}`, { "aria-labelledby": id },
@@ -112,7 +99,14 @@ export function openOverlay({ title, content, onClose = () => {}, className = ""
     onClose();
   });
   document.body.appendChild(dialog);
-  dialog.showModal();
+  if (drawer) {
+    // beside the page, which stays live: changes show as they are made
+    dialog.classList.add("is-drawer");
+    document.body.classList.add("has-drawer");
+    dialog.addEventListener("keydown", (e) => e.key === "Escape" && !e.target.closest?.(".ui-select.is-open") && dialog.close());
+    dialog.addEventListener("close", () => document.body.classList.remove("has-drawer"));
+    dialog.show();
+  } else dialog.showModal();
   scroller.querySelector(".ed-search")?.focus();
   return dialog;
 }

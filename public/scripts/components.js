@@ -148,9 +148,9 @@ export function buildHeader(vm, cfg, ctx) {
   const inMenu = cfg.header.menu.map((key) => contactItem(b, key, ctx)).filter(Boolean)
     .map((it) => ({ label: it.menuLabel, svg: it.icon, href: it.href, newTab: /^https?:/.test(it.href), contact: it.key }));
   const extra = [
-    b.email && { label: "Copy email address", icon: "copy", onclick: async () => toast((await copyText(b.email)) ? "Email address copied" : "Couldn't copy", "info") },
-    cfg.header.vcard && { label: "Save contact", icon: "contact", onclick: () => downloadVCard(vm) },
-    cfg.header.share && { label: "Share", icon: "share", onclick: () => sharePage(b) },
+    b.email && cfg.header.copyEmail && { extra: "copyEmail", label: "Copy email address", icon: "copy", onclick: async () => toast((await copyText(b.email)) ? "Email address copied" : "Couldn't copy", "info") },
+    cfg.header.vcard && { extra: "vcard", label: "Save contact", icon: "contact", onclick: () => downloadVCard(vm) },
+    cfg.header.share && { extra: "share", label: "Share", icon: "share", onclick: () => sharePage(b) },
   ].filter(Boolean);
   if (inMenu.length || extra.length) {
     links.appendChild(dropdown({

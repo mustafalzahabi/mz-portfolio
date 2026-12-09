@@ -100,6 +100,7 @@ export const CONFIG_SCHEMA = {
     links: list("Contact details shown as round buttons next to the Resume button, in order: email, phone, url, location or any basics.profiles network name.", ["email", "github", "linkedin"]),
     lines: list("Contact details shown as text lines under your name, in order (same names as links).", ["location", "url"]),
     menu: list("Contact details listed in the ⋯ menu, in order (same names as links).", []),
+    copyEmail: bool("Offer \"Copy email address\" in the ⋯ menu.", true),
     share: bool("Show a Share button.", true),
     vcard: bool("Show a Save contact (vCard) button.", true),
   },
