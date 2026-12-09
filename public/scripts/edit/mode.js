@@ -617,7 +617,17 @@ function decorateHeader() {
       return;
     }
     const resumeBtn = e.target.closest(".profile-actions > .btn-primary");
-    const el = e.target.closest("[data-contact], [data-extra], [data-hidden-key], [data-add]");
+    const toggle = e.target.closest(".ed-hidden-toggle");
+    if (toggle) {
+      // the Hidden list opens in place; the menu stays open
+      e.preventDefault();
+      e.stopPropagation();
+      const on = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(on));
+      toggle.parentElement.querySelectorAll(".is-hidden-item").forEach((x) => (x.hidden = !on));
+      return;
+    }
+    const el = e.target.closest("[data-contact], [data-hidden-key], [data-add]");
     if (!el && !resumeBtn) return;
     e.preventDefault();
     e.stopPropagation();
@@ -626,8 +636,7 @@ function decorateHeader() {
     const anchor = inMenu ? details.querySelector(".profile-more > button") : el;
     if (inMenu) inMenu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     if (el.dataset.contact) itemBox(anchor, el.dataset.contact);
-    else if (el.dataset.hiddenKey) (EXTRAS[el.dataset.hiddenKey] ? extraBox : itemBox)(anchor, el.dataset.hiddenKey);
-    else if (el.dataset.extra) extraBox(anchor, el.dataset.extra);
+    else if (el.dataset.hiddenKey) itemBox(anchor, el.dataset.hiddenKey);
     else if (el.dataset.add === "link") addLinkBox(anchor);
     else itemBox(anchor, el.dataset.add);
   }, true);
@@ -648,7 +657,7 @@ function decorateHeader() {
 const KNOWN_NETWORKS = { "linkedin.com": "LinkedIn", "github.com": "GitHub", "gitlab.com": "GitLab", "x.com": "X", "twitter.com": "X", "instagram.com": "Instagram", "youtube.com": "YouTube", "behance.net": "Behance", "dribbble.com": "Dribbble", "medium.com": "Medium", "facebook.com": "Facebook", "stackoverflow.com": "Stack Overflow" };
 const BASIC_KEYS = ["email", "phone", "url", "location"];
 const BASIC_NAMES = { email: "Email", phone: "Phone", url: "Website", location: "Location" };
-const EXTRAS = { copyEmail: ["Copy email address", "copy"], vcard: ["Save contact", "contact"], share: ["Share", "share"] };
+const ACTION_KEYS = { vcard: "Save contact", share: "Share" }; // things visitors can do, placed like the details
 const PLACE_NAMES = { links: "a button", lines: "a line under your name", menu: "in the ⋯ menu" };
 const profiles = () => (Array.isArray(ed.resume.basics?.profiles) ? ed.resume.basics.profiles : []);
 const lower = (k) => String(k || "").toLowerCase();
@@ -664,12 +673,13 @@ function setPlace(key, place, index = -1) {
 function itemValue(key) {
   const b = ed.resume.basics || {};
   if (key === "location") return [b.location?.city, b.location?.region, b.location?.countryCode].filter(Boolean).join(", ");
+  if (ACTION_KEYS[key]) return "on";
   if (BASIC_KEYS.includes(key)) return String(b[key] || "");
   return profiles().find((p) => lower(p.network) === key)?.url || "";
 }
-const itemName = (key) => BASIC_NAMES[key] || profiles().find((p) => lower(p.network) === key)?.network || key;
-const itemIcon = (key) => ({ email: ICONS.mail, phone: ICONS.phone, url: ICONS.globe, location: ICONS.pin })[key] || networkIcon(itemName(key));
-const filledKeys = () => [...BASIC_KEYS.filter((k) => itemValue(k)), ...profiles().filter((p) => p.url && p.network).map((p) => lower(p.network))];
+const itemName = (key) => BASIC_NAMES[key] || ACTION_KEYS[key] || profiles().find((p) => lower(p.network) === key)?.network || key;
+const itemIcon = (key) => ({ email: ICONS.mail, phone: ICONS.phone, url: ICONS.globe, location: ICONS.pin, share: ICONS.share, vcard: ICONS.contact })[key] || networkIcon(itemName(key));
+const filledKeys = () => [...BASIC_KEYS.filter((k) => itemValue(k)), ...profiles().filter((p) => p.url && p.network).map((p) => lower(p.network)), ...Object.keys(ACTION_KEYS)];
 const boxField = (path, k, list, onCommit) => {
   const el = stripInput(path, list.find(([key]) => key === k), { onCommit: () => { onCommit?.(); changed({ key: path.join(".") }); } });
   el.classList.add("ed-pop-field");
@@ -694,25 +704,29 @@ function ensureMoreMenu(details) {
   }
   const menu = more.querySelector(".account-menu");
   const item = (data, icon, label, cls = "") => h(`button.account-item${cls}`, { type: "button", role: "menuitem", dataset: data }, svgIcon(icon), h("span.account-label", label));
-  const hidden = [
-    ...filledKeys().filter((k) => !placeOf(k)).map((k) => item({ hiddenKey: k }, itemIcon(k), itemName(k), ".is-hidden-item")),
-    ...Object.entries(EXTRAS).filter(([k]) => !cfg().header[k] && (k !== "copyEmail" || ed.resume.basics?.email)).map(([k, [label, icon]]) => item({ hiddenKey: k }, ICONS[icon], label, ".is-hidden-item")),
-  ];
+  const hidden = filledKeys().filter((k) => !placeOf(k)).map((k) => {
+    const el = item({ hiddenKey: k }, itemIcon(k), itemName(k), ".is-hidden-item");
+    el.hidden = true;
+    return el;
+  });
   const adds = [
     item({ add: "link" }, ICONS.link || ICONS.plus, "Add a link…"),
     ...BASIC_KEYS.filter((k) => !itemValue(k)).map((k) => item({ add: k }, ICONS.plus, `Add ${BASIC_NAMES[k].toLowerCase()}`)),
   ];
   const sep = () => h("div.account-sep", { role: "separator" });
   if (menu.querySelector(".account-item")) menu.append(sep());
-  if (hidden.length) menu.append(h("div.account-group-label", "Hidden"), ...hidden, sep());
+  // folded until opened: hidden things stay out of the way
+  if (hidden.length) menu.append(h("button.account-item.ed-hidden-toggle", { type: "button", role: "menuitem", "aria-expanded": "false" }, svgIcon(ICONS.eyeOff), h("span.account-label", `Hidden (${hidden.length})`), svgIcon(ICONS.chevronDown)), ...hidden, sep());
   menu.append(...adds);
 }
 
 /** One detail: its value; Hide (or where to show it, when hidden); Delete. */
 function itemBox(anchor, key) {
   let fields;
-  let remove;
-  if (key === "location") {
+  let remove = null;
+  if (ACTION_KEYS[key]) {
+    fields = [];
+  } else if (key === "location") {
     const loc = (k) => boxField(["basics", "location", k], k, LOCATION_FIELDS, () => placeIfNew("location"));
     fields = h("div.ed-pop-row", loc("city"), loc("region"), loc("countryCode"));
     remove = () => { if (ed.resume.basics) delete ed.resume.basics.location; };
@@ -770,20 +784,8 @@ function itemBox(anchor, key) {
       !place && filled ? show("links", "Show as button") : null,
       !place && filled ? show("lines", "Show as line") : null,
       !place && filled ? show("menu", "Show in ⋯") : null,
-      filled ? { label: "Delete", icon: "trash", danger: true, onclick: () => { remove(); setPlace(key, ""); changed(); } } : null,
+      filled && remove ? { label: "Delete", icon: "trash", danger: true, onclick: () => { remove(); setPlace(key, ""); changed(); } } : null,
     ],
-  });
-}
-
-/** Copy email / Save contact / Share in the ⋯ menu: show or hide. */
-function extraBox(anchor, k) {
-  const [label] = EXTRAS[k];
-  const on = !!cfg().header[k];
-  return editPopover(anchor, {
-    title: label,
-    fields: [],
-    note: on ? "Shown in the ⋯ menu for visitors." : "Hidden from visitors.",
-    actions: [{ label: on ? "Hide" : "Show in ⋯", icon: on ? "eyeOff" : "eye", onclick: () => { setCfg(["header", k], !on); changed(); } }],
   });
 }
 

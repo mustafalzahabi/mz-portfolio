@@ -125,13 +125,17 @@ export function buildHeader(vm, cfg, ctx) {
   const tagline = cfg.text.tagline || b.label;
   if (tagline) details.appendChild(h("p.profile-title", { dataset: { path: cfg.text.tagline ? "@text.tagline" : "basics.label" } }, tagline));
 
-  // Contact details: each one is a button, a text line, an entry in the ⋯
-  // menu, or not shown (header.links / header.lines / header.menu, in order)
+  // Contact details and actions: each one is a button, a text line, an entry
+  // in the ⋯ menu, or not shown (header.links / header.lines / header.menu, in order)
+  const act = { share: () => sharePage(b), vcard: () => downloadVCard(vm) };
+  const item = (key) => contactItem(b, key, ctx, act);
   const facts = h("ul.profile-facts", { role: "list" });
   for (const key of cfg.header.lines) {
-    const it = contactItem(b, key, ctx);
+    const it = item(key);
     if (!it) continue;
-    facts.appendChild(h("li", { dataset: { contact: it.key } }, key === "location" ? iconLabel(it.icon, it.text) : h("a", { href: it.href }, iconLabel(it.icon, it.text))));
+    const inner = it.action ? h("button.link-btn", { type: "button", onclick: it.action }, iconLabel(it.icon, it.text))
+      : key === "location" ? iconLabel(it.icon, it.text) : h("a", { href: it.href }, iconLabel(it.icon, it.text));
+    facts.appendChild(h("li", { dataset: { contact: it.key } }, inner));
   }
   if (facts.children.length) details.appendChild(facts);
 
@@ -142,22 +146,19 @@ export function buildHeader(vm, cfg, ctx) {
   }
   const links = h("nav.profile-links", { "aria-label": "Profiles" });
   for (const key of cfg.header.links) {
-    const it = contactItem(b, key, ctx);
-    if (it) links.appendChild(h("a.profile-link", { href: it.href, "aria-label": it.label, title: it.label, dataset: { contact: it.key } }, svgIcon(it.icon)));
+    const it = item(key);
+    if (!it) continue;
+    const attrs = { "aria-label": it.label, title: it.label, dataset: { contact: it.key } };
+    links.appendChild(it.action ? h("button.profile-link", { ...attrs, type: "button", onclick: it.action }, svgIcon(it.icon)) : h("a.profile-link", { ...attrs, href: it.href }, svgIcon(it.icon)));
   }
-  const inMenu = cfg.header.menu.map((key) => contactItem(b, key, ctx)).filter(Boolean)
-    .map((it) => ({ label: it.menuLabel, svg: it.icon, href: it.href, newTab: /^https?:/.test(it.href), contact: it.key }));
-  const extra = [
-    b.email && cfg.header.copyEmail && { extra: "copyEmail", label: "Copy email address", icon: "copy", onclick: async () => toast((await copyText(b.email)) ? "Email address copied" : "Couldn't copy", "info") },
-    cfg.header.vcard && { extra: "vcard", label: "Save contact", icon: "contact", onclick: () => downloadVCard(vm) },
-    cfg.header.share && { extra: "share", label: "Share", icon: "share", onclick: () => sharePage(b) },
-  ].filter(Boolean);
-  if (inMenu.length || extra.length) {
+  const inMenu = cfg.header.menu.map(item).filter(Boolean)
+    .map((it) => (it.action ? { label: it.menuLabel, svg: it.icon, onclick: it.action, contact: it.key } : { label: it.menuLabel, svg: it.icon, href: it.href, newTab: /^https?:/.test(it.href), contact: it.key }));
+  if (inMenu.length) {
     links.appendChild(dropdown({
       button: h("button.profile-link", { type: "button", title: "More" }, svgIcon(ICONS.more)),
       label: "More",
       className: ".profile-more",
-      items: [...inMenu, inMenu.length && extra.length ? "sep" : null, ...extra],
+      items: inMenu,
     }));
   }
   if (links.children.length) actions.appendChild(links);
@@ -172,8 +173,10 @@ export function buildHeader(vm, cfg, ctx) {
  * One contact detail, ready to show: "email", "phone", "url" (website),
  * "location" or a profile network ("github", "linkedin"…). null when empty.
  */
-export function contactItem(b, key, ctx = {}) {
+export function contactItem(b, key, ctx = {}, actions = {}) {
   const k = String(key || "").toLowerCase();
+  if (k === "share") return { key: k, label: "Share", text: "Share", menuLabel: "Share", icon: ICONS.share, action: actions.share || (() => {}) };
+  if (k === "vcard") return { key: k, label: "Save contact", text: "Save contact", menuLabel: "Save contact", icon: ICONS.contact, action: actions.vcard || (() => {}) };
   const strip = (u) => String(u).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
   if (k === "email") return b.email ? { key: k, label: "Email", text: b.email, menuLabel: b.email, href: `mailto:${b.email}`, icon: ICONS.mail } : null;
   if (k === "phone") return b.phone ? { key: k, label: "Phone", text: b.phone, menuLabel: b.phone, href: `tel:${b.phone.replace(/[^\d+]/g, "")}`, icon: ICONS.phone } : null;

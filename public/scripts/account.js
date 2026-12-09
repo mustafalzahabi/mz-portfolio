@@ -202,7 +202,7 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
     if (i === "sep") return h("div.account-sep", { role: "separator" });
     const icon = i.svg ? svgIcon(i.svg) : i.icon ? svgIcon(ICONS[i.icon]) : null;
     if (i.href) return h("a.account-item", { role: "menuitem", href: i.href, target: i.newTab ? "_blank" : null, rel: i.newTab ? "noopener" : null, dataset: { external: i.external ? "" : null, contact: i.contact || null } }, icon, h("span.account-label", i.label));
-    return h(`button.account-item${i.danger ? ".is-danger" : ""}`, { role: "menuitem", type: "button", dataset: { extra: i.extra || null }, onclick: () => { close(); i.onclick(); } }, icon, i.label);
+    return h(`button.account-item${i.danger ? ".is-danger" : ""}`, { role: "menuitem", type: "button", dataset: { extra: i.extra || null, contact: i.contact || null }, onclick: () => { close(); i.onclick(); } }, icon, i.label);
   };
   const menu = h("div.account-menu", { role: "menu", hidden: true }, head, head ? entry("sep") : null, items.filter(Boolean).map(entry));
   const list = () => [...menu.querySelectorAll(".account-item")];

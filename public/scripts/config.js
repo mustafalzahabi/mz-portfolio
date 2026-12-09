@@ -99,10 +99,7 @@ export const CONFIG_SCHEMA = {
     resume: bool("Show the Resume button (opens the resume viewer).", true),
     links: list("Contact details shown as round buttons next to the Resume button, in order: email, phone, url, location or any basics.profiles network name.", ["email", "github", "linkedin"]),
     lines: list("Contact details shown as text lines under your name, in order (same names as links).", ["location", "url"]),
-    menu: list("Contact details listed in the ⋯ menu, in order (same names as links).", []),
-    copyEmail: bool("Offer \"Copy email address\" in the ⋯ menu.", true),
-    share: bool("Show a Share button.", true),
-    vcard: bool("Show a Save contact (vCard) button.", true),
+    menu: list("Contact details listed in the ⋯ menu, in order (same names as links, plus \"share\" and \"vcard\" for Save contact).", ["vcard", "share"]),
   },
   sections: {
     _desc: "Which sections appear, and in what order.",
@@ -224,6 +221,13 @@ export const DEFAULT_CONFIG = buildDefaults(CONFIG_SCHEMA);
 
 export function migrateLegacy(raw) {
   const cfg = JSON.parse(JSON.stringify(raw || {}));
+
+  // header.share / vcard / copyEmail switches → entries in header.menu
+  if (cfg.header && typeof cfg.header === "object" && ["share", "vcard", "copyEmail"].some((k) => k in cfg.header)) {
+    const { share, vcard, copyEmail, ...rest } = cfg.header;
+    if (!Array.isArray(rest.menu)) rest.menu = [vcard !== false && "vcard", share !== false && "share"].filter(Boolean);
+    cfg.header = rest;
+  }
 
   // header.showLocation / showPhone → header.lines (the website always showed)
   if (cfg.header && typeof cfg.header === "object" && ("showLocation" in cfg.header || "showPhone" in cfg.header)) {

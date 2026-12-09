@@ -350,7 +350,7 @@ function panelTools(kind, panel) {
     filterPanel(panel, search.value);
   });
   const setAll = (open) => panel.querySelectorAll(".ed-group").forEach((g) => (g.open = open));
-  return h("div.ed-tools",
+  return h("div.ed-tools.ed-panel-tools",
     h("span.ed-search-wrap", svgIcon(ICONS.search), search),
     h("button.link-btn", { type: "button", onclick: () => setAll(true) }, "Expand all"),
     h("button.link-btn", { type: "button", onclick: () => setAll(false) }, "Collapse all"),
@@ -481,24 +481,101 @@ function setCfg(path, value) {
 }
 
 const isLeaf = (n) => n && typeof n === "object" && "type" in n && "desc" in n;
-const LONG_TEXT = new Set(["bio", "contact_message", "text"]);
+// ---------- how each setting reads and looks (the schema stays technical) ----------
+// label, hint: plain words. options: names for enum values. control: "chips"
+// (pick several), "tags" (type your own), "select" (forced dropdown).
+// hidden: edited elsewhere. when(config): shown only when it matters.
+// redraw: other settings depend on it.
+const SETTING_UI = {
+  "theme.mode": { label: "First visit", hint: "What new visitors see. They can switch, and their choice is kept.", options: { auto: "Their device", light: "Light", dark: "Dark" } },
+  "typography.font": { label: "Typeface", options: { sans: "Sans", serif: "Serif", mono: "Mono" } },
+  "typography.scale": { label: "Text size", format: (v) => `${Math.round(v * 100)}%` },
+  "shape.radius": { label: "Corners", options: { none: "Square", small: "Slight", medium: "Rounded", large: "Round" } },
+  "text.tagline": { label: "Line under your name", hint: "Empty: your job title from the resume." },
+  "text.bio": { label: "About text", hint: "Empty: the summary from your resume." },
+  "text.contact_message": { label: "Contact message", hint: "A line above your contact links at the bottom." },
+  "text.locale": { label: "Date language", hint: "How dates are written, e.g. en-GB (7 March) or en-US (March 7).", placeholder: "en-US" },
+  "text.present": { label: "Word for ongoing", hint: "Shown instead of an end date, e.g. \"Present\" or \"Now\"." },
+  "text.sections": { label: "Section titles", hint: "Rename a section. Empty keeps the usual title." },
+  "text.tabs": { label: "Tab names", hint: "Empty keeps \"Profile\" and \"Blog\"." },
+  "profile.photo": { hidden: true },
+  "profile.photoShape": { label: "Shape", options: { circle: "Circle", rounded: "Rounded", square: "Square" } },
+  "banner.image": { hidden: true },
+  "banner.aspect": { label: "Height", options: { short: "Short", medium: "Medium", tall: "Tall" } },
+  "banner.overlay": { label: "Darken the image", hint: "Keeps your name readable on busy photos." },
+  "header.resume": { label: "Resume button", hint: "Opens your printable resume." },
+  "header.links": { hidden: true }, "header.lines": { hidden: true }, "header.menu": { hidden: true },
+  "navbar.enabled": { redraw: true, label: "Section menu", hint: "Dots at the side on computers, a bar at the bottom on phones." },
+  "navbar.labels": { label: "Names beside the dots", options: { hover: "On hover", always: "Always" }, when: (c) => c.navbar.enabled },
+  "projects.layout": { label: "Layout", options: { grid: "Grid", list: "List", horizontal: "Row" } },
+  "projects.imagePosition": { label: "Cover image", options: { top: "Top", left: "Left", right: "Right", bottom: "Bottom", none: "None" } },
+  "projects.sort": { label: "Order", options: { resume: "As in resume", stars: "Most stars", name: "A–Z", recent: "Recent" } },
+  "projects.github": { redraw: true, label: "GitHub repositories", options: { all: "All", matched: "In resume", none: "None" }, hint: "\"In resume\": only repos that match a project in your resume." },
+  "projects.exclude": { label: "Hide these projects", control: "tags", hint: "Type a name and press Enter." },
+  "projects.hideFromRepos": { hidden: true },
+  "projects.limit": { label: "Show at most", format: (v) => (v ? `${v}` : "All") },
+  "projects.showStars": { label: "Star counts" },
+  "projects.showForks": { label: "Forked repositories", when: (c) => c.projects.github !== "none" },
+  "skills.display": { label: "Style", options: { list: "List", tags: "Tags", progress: "Bars" }, hint: "Bars use each group's level." },
+  "skills.githubLanguages": { label: "Languages from GitHub", hint: "Adds a group with the languages in your repositories." },
+  "tags.languageColors": { label: "Language colors", hint: "Tags like \"JavaScript\" get GitHub's color for them." },
+  "blog.enabled": { redraw: true, label: "Blog tab", hint: "Shown once you have posts." },
+  "blog.perPage": { label: "Posts per page", when: (c) => c.blog.enabled },
+  "blog.showTags": { label: "Tags", when: (c) => c.blog.enabled },
+  "blog.search": { label: "Search box", when: (c) => c.blog.enabled },
+  "resume.theme": { hidden: true },
+  "resume.download": { label: "Download button", hint: "Lets visitors save resume.json." },
+  "resume.print": { label: "Print button", hint: "Print or save as PDF." },
+  "chat.enabled": { label: "AI chat", hint: "Answers visitors' questions from your portfolio. Runs on their device: no account or key." },
+  "animation.intro": { label: "Sections appear", control: "select", redraw: true, options: { none: "At once", fade: "Fade in", slide: "Slide up", stagger: "One by one", typewriter: "Typewriter", blueprint: "Blueprint", code: "Typed as code", dissolve: "Dissolve" } },
+  "animation.duration": { label: "Length", format: (v) => `${v}s`, when: (c) => c.animation.intro !== "none" },
+  "animation.speed": { label: "Speed", format: (v) => `${v}×`, when: (c) => ["code", "dissolve"].includes(c.animation.intro) },
+  "animation.easing": { label: "Motion", options: { smooth: "Smooth", linear: "Even", spring: "Bouncy" }, when: (c) => c.animation.intro !== "none" },
+  "animation.hover.lift": { label: "Lift" },
+  "animation.hover.shadow": { label: "Shadow" },
+  "animation.hover.glow": { label: "Glow" },
+  "animation.code.source": { label: "Typed code", options: { js: "JavaScript", html: "HTML" }, when: (c) => c.animation.intro === "code" },
+  "animation.code.speed": { label: "Typing speed", format: (v) => `${v}×`, when: (c) => c.animation.intro === "code" },
+  "animation.code.maxPerSection": { label: "Longest per section", format: (v) => `${v}s`, when: (c) => c.animation.intro === "code" },
+  "seo.title": { label: "Page title", hint: "In search results and browser tabs. Empty: your name and title." },
+  "seo.description": { label: "Description", hint: "Under the title in search results. Empty: your summary." },
+  "seo.image": { label: "Preview image", hint: "Shown when your link is shared. Empty: your photo.", placeholder: "https://…" },
+  "footer.text": { label: "Footer text", hint: "Empty: © year and your name." },
+  "footer.credit": { label: "\"Built with mz-portfolio\"" },
+  "footer.lastUpdated": { label: "Last updated date" },
+};
+const SUB_TITLES = { "animation.hover": "Cards on hover", "animation.code": "Typed-as-code intro" };
+const LONG_TEXT = new Set(["bio", "contact_message", "description"]);
 
 /** Label and hint on the left, the control on the right (wide screens). */
 const inline = (el) => (el.classList.add("ed-inline"), el);
 
-function cfgInput(path, node, current) {
+function cfgInput(path, node, current, config = null) {
   const key = path[path.length - 1];
-  const label = key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const ui = SETTING_UI[path.join(".")] || {};
+  if (ui.hidden) return null;
+  if (ui.when && config && !ui.when(config)) return null;
+  const label = ui.label || key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const hint = ui.hint ?? (node.type === "boolean" ? "" : node.desc);
   const fieldKey = `cfg.${path.join(".")}`;
   const set = (v) => {
     setCfg(path, v);
     changed({ key: fieldKey });
+    if (ui.redraw) queueMicrotask(() => ed.tab === "settings" && renderPanel({ keepFocus: true }));
   };
+  const name = (v) => ui.options?.[v] || humanize(v);
 
   switch (node.type) {
     case "enum": {
-      const sel = selectMenu({ options: node.values.map((v) => ({ value: v, label: humanize(v) })), value: current, onChange: set });
-      return inline(field(label, sel, node.desc));
+      if (node.values.length <= 5 && ui.control !== "select") {
+        const wrap = h("div.ed-seg.ed-seg-field", { role: "radiogroup", "aria-label": label });
+        const paint = (v) => wrap.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === v)));
+        for (const v of node.values) wrap.appendChild(h("button.ed-seg-btn", { type: "button", role: "radio", dataset: { v }, onclick: () => { paint(v); set(v); } }, name(v)));
+        paint(current);
+        return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, wrap);
+      }
+      const sel = selectMenu({ options: node.values.map((v) => ({ value: v, label: name(v) })), value: current, onChange: set });
+      return inline(field(label, sel, hint));
     }
     case "boolean": {
       // a switch on the right; the whole row toggles it
@@ -506,45 +583,84 @@ function cfgInput(path, node, current) {
       box.addEventListener("change", () => set(box.checked));
       const id = `f${++uid}`;
       box.id = id;
-      return h("div.ed-field.ed-switch-row", h("label.ed-switch-text", { for: id }, h("span.ed-switch-label", label), h("span.ed-hint", node.desc)), box);
+      return h("div.ed-field.ed-switch-row", h("label.ed-switch-text", { for: id }, h("span.ed-switch-label", label), hint ? h("span.ed-hint", hint) : null), box);
     }
     case "number": {
-      const n = h("input.input", { type: "number", min: node.min, max: node.max, step: node.max <= 10 ? "0.05" : "1", value: current, placeholder: String(node.default) });
-      n.addEventListener("change", () => {
-        if (n.value === "") return set(node.default);
-        const v = Math.min(node.max, Math.max(node.min, Number(n.value)));
-        n.value = String(v);
-        set(v);
-      });
-      return inline(field(label, n, `${node.desc} (${node.min}–${node.max})`));
+      // a slider with its value beside it
+      const step = node.max <= 10 ? (node.max <= 2 ? 0.05 : 0.25) : 1;
+      const out = h("output.ed-range-value");
+      const show = (v) => (out.textContent = ui.format ? ui.format(v) : String(v));
+      const r = h("input.ed-range", { type: "range", min: node.min, max: node.max, step, value: current ?? node.default, "aria-label": label });
+      r.addEventListener("input", () => show(Number(r.value)));
+      r.addEventListener("change", () => set(Number(r.value)));
+      show(Number(r.value));
+      return h("div.ed-field.ed-stack", h("div.ed-range-head", h("span.ed-label", label), out), hint ? h("p.ed-hint", hint) : null, r);
     }
     case "array": {
-      const t = h("textarea.input", { rows: "3", placeholder: node.values ? `One per line: ${node.values.join(", ")}` : "One per line" });
-      t.value = (current || []).join("\n");
-      t.addEventListener("input", () => set(t.value.split("\n").map((s) => s.trim()).filter(Boolean)));
-      return field(label, t, node.desc);
+      const list = [...(current || [])];
+      if (node.values) {
+        // pick several from a fixed list
+        const wrap = h("div.ed-chip-picks", { role: "group", "aria-label": label });
+        for (const v of node.values) {
+          wrap.appendChild(h("button.ed-chip-pick", { type: "button", "aria-pressed": String(list.includes(v)), onclick: (e) => {
+            const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+            e.currentTarget.setAttribute("aria-pressed", String(on));
+            const next = node.values.filter((x) => (x === v ? on : list.includes(x)));
+            list.splice(0, list.length, ...next);
+            set(next);
+          } }, name(v)));
+        }
+        return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, wrap);
+      }
+      // your own words, as removable tags
+      const tags = h("div.ed-tags-input");
+      const input = h("input.ed-tags-new", { type: "text", placeholder: "Add…", "aria-label": `Add to ${label}` });
+      const draw = () => tags.replaceChildren(...list.map((v, i) => h("span.ed-tag", v, h("button", { type: "button", "aria-label": `Remove ${v}`, onclick: () => { list.splice(i, 1); set([...list]); draw(); } }, svgIcon(ICONS.close)))), input);
+      input.addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === ",") && input.value.trim()) {
+          e.preventDefault();
+          list.push(input.value.trim());
+          input.value = "";
+          set([...list]);
+          draw();
+          input.focus();
+        } else if (e.key === "Backspace" && !input.value && list.length) {
+          list.pop();
+          set([...list]);
+          draw();
+          input.focus();
+        }
+      });
+      draw();
+      return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, tags);
     }
     case "map": {
-      const box = h("div.ed-grid");
+      // one row per key, its usual name as the placeholder
+      const box = h("div.ed-map-rows");
       for (const k of node.keys) {
-        const inp = h("input.input", { type: "text", placeholder: "Default", value: current?.[k] || "" });
+        const usual = path.join(".") === "text.sections" ? SECTIONS.find((s) => s.key === k)?.label || humanize(k) : humanize(k);
+        const inp = h("input.input", { type: "text", placeholder: usual, value: current?.[k] || "", "aria-label": `${usual}: new name` });
         inp.addEventListener("input", () => {
           const next = { ...(getPath(cfgRoot(), path) || {}) };
           if (inp.value.trim()) next[k] = inp.value;
           else delete next[k];
-          set(next);
+          setCfg(path, next);
+          changed({ key: fieldKey });
         });
-        box.appendChild(field(k, inp));
+        box.appendChild(h("label.ed-map-row", h("span", usual), inp));
       }
-      return h("div.ed-field", h("span.ed-label", label), h("p.ed-hint", node.desc), box);
+      return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, box);
     }
     default: {
       const long = LONG_TEXT.has(key);
-      const placeholder = node.default ? String(node.default) : long ? "Leave empty to use your resume text" : "Default";
+      const placeholder = ui.placeholder || (node.default ? String(node.default) : "");
       const t = long ? h("textarea.input", { rows: "3", placeholder }) : h("input.input", { type: "text", placeholder });
       t.value = current && current !== node.default ? current : "";
-      t.addEventListener("input", () => set(t.value));
-      return field(label, t, node.desc);
+      t.addEventListener("input", () => {
+        setCfg(path, t.value);
+        changed({ key: fieldKey });
+      });
+      return field(label, t, hint);
     }
   }
 }
@@ -944,17 +1060,22 @@ function settingsPanel() {
     else {
       const node = CONFIG_SCHEMA[name];
       if (!node) return null;
-      if (isLeaf(node)) body.appendChild(cfgInput([name], node, getPath(config, [name])));
+      if (isLeaf(node)) { const el = cfgInput([name], node, getPath(config, [name]), config); if (el) body.appendChild(el); }
       else {
         const walk = (n, path) => {
           for (const [k, child] of Object.entries(n)) {
             if (k.startsWith("_") || (name === "resume" && k === "theme")) continue;
             if ((name === "profile" && k === "photo") || (name === "banner" && k === "image")) continue; // edited on the page
             if (name === "header" && ["links", "lines", "menu"].includes(k)) continue; // the ⋯ in the header, while editing
-            if (isLeaf(child)) body.appendChild(cfgInput([...path, k], child, getPath(config, [...path, k])));
-            else {
-              body.appendChild(h("h4.ed-sub", humanize(k)));
+            if (isLeaf(child)) {
+              const el = cfgInput([...path, k], child, getPath(config, [...path, k]), config);
+              if (el) body.appendChild(el);
+            } else {
+              const sub = h("h4.ed-sub", SUB_TITLES[[...path, k].join(".")] || humanize(k));
+              const before = body.children.length;
+              body.appendChild(sub);
               walk(child, [...path, k]);
+              if (body.children.length === before + 1) sub.remove();
             }
           }
         };
@@ -1512,7 +1633,8 @@ export function cfgFields(groupName, keys = null) {
   const node = CONFIG_SCHEMA[groupName];
   return Object.entries(node)
     .filter(([k, child]) => !k.startsWith("_") && isLeaf(child) && (!keys || keys.includes(k)))
-    .map(([k, child]) => cfgInput([groupName, k], child, getPath(config, [groupName, k])));
+    .map(([k, child]) => cfgInput([groupName, k], child, getPath(config, [groupName, k]), config))
+    .filter(Boolean);
 }
 
 export { cfgRoot, boundInput, itemList, imageSource, tabsGroup, colorsGroup, sectionsGroup, humanize, uploadImage };
