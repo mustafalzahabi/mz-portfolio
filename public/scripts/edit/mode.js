@@ -43,6 +43,11 @@ function syncResumeEditor() {
     closeResumeEditor();
   }
 }
+/** The resume viewer offers Edit on your own resume. */
+export const canEditResume = () => !!editKind();
+export function editResume() {
+  goToResumeEditor();
+}
 function goToResumeEditor() {
   resumeFromPage = true;
   navigate(`${api.state.base}/resume/edit`);

@@ -2622,3 +2622,20 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-rb-group { padding: 0 0.35rem; }
   .ed-doc-status .ed-doc-where { display: none; }
 }
+
+/* ---------- resume window: the bar, the ribbon and the page each have their own tone ---------- */
+.ed-doc-ribbon { background: var(--color-b); border-bottom: 1px solid var(--line-soft); }
+.ed-rb-bar { background: color-mix(in oklab, var(--color-s) 70%, var(--color-b)); padding-bottom: 0; }
+.ed-rb-tab { border: 1px solid transparent; border-bottom: 0; margin-bottom: -1px; color: var(--color-c); opacity: 0.8; }
+.ed-rb-tab:hover { opacity: 1; background: color-mix(in oklab, var(--color-b) 55%, transparent); }
+.ed-rb-tab[aria-selected="true"] { opacity: 1; background: var(--color-b); border-color: var(--line-soft); color: var(--ink-a); }
+.ed-rb-body { background: var(--color-b); border-top: 1px solid var(--line-soft); }
+.ed-doc.is-ribbon-collapsed .ed-rb-bar { padding-bottom: 0.35rem; }
+.ed-doc.is-ribbon-collapsed .ed-rb-tab[aria-selected="true"] { background: none; border-color: transparent; }
+.ed-rb-group .ed-doc-btn .icon { color: var(--ink-a); }
+.ed-rb-group .ed-doc-btn.is-danger .icon { color: var(--fatal); }
+.ed-rb-caption { color: color-mix(in oklab, var(--color-c) 55%, var(--color-b)); }
+.ed-doc-nav { background: color-mix(in oklab, var(--color-s) 35%, var(--color-b)); }
+.ed-doc-status { background: color-mix(in oklab, var(--color-s) 70%, var(--color-b)); border-top-color: var(--line-soft); }
+.ed-doc-edit { min-height: 34px; padding-block: 0; gap: 0.35rem; }
+.ed-doc.is-viewer .ed-doc-ribbon { position: relative; }

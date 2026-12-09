@@ -19,6 +19,8 @@ const SECTION_ICONS = { work: "folder", projects: "layers", education: "doc", sk
 const PAGE_WIDTH = 816;
 const INLINE_LISTS = new Set(["keywords", "roles", "courses"]);
 
+let viewer = null; // the same window, read-only, for visitors at {portfolio}/resume
+
 /** Is the resume editor showing? */
 export const resumeEditorOpen = () => !!open;
 /** Closes it without asking the route to move (the route already moved). */
@@ -29,13 +31,31 @@ export function closeResumeEditor() {
   d.close();
 }
 
+/**
+ * The resume viewer: the editor's window without the editing, showing the
+ * resume in its theme. Returns close(quiet).
+ * @param {{ resume, theme, allowDownload, allowPrint, canEdit, onEdit, onThemeChange, onClose }} o
+ */
+export function openResumeViewer(o) {
+  if (open || viewer) return null;
+  openResumeEditor({ ...o, readOnly: true });
+  const d = viewer;
+  return (quiet = true) => {
+    if (!d?.isConnected) return;
+    if (quiet) d.dataset.quiet = "1";
+    d.close();
+  };
+}
+
 /** onClose: runs when the person closes the editor (the close button, Escape). */
-export function openResumeEditor({ onClose = () => {} } = {}) {
-  if (open) return;
+export function openResumeEditor({ onClose = () => {}, readOnly = false, resume = null, theme = null, allowDownload = true, allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
+  if (open || (readOnly && viewer)) return;
+  const doc = () => (readOnly ? resume : ed.resume);
+  let viewTheme = theme;
   const prevChange = hooks.onChange;
-  const themeOf = () => ed.resume.meta?.theme || normalizeConfig(ed.resume.meta || {}).config.resume.theme || "even";
+  const themeOf = () => (readOnly && viewTheme) || doc().meta?.theme || normalizeConfig(doc().meta || {}).config.resume.theme || "even";
   let typing = false;
-  let mode = "edit";
+  let mode = readOnly ? "preview" : "edit";
 
   // ---------- the page is one editable document ----------
   // Every piece of text is a field (.ed-doc-text) bound to a path in the resume;
@@ -52,7 +72,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
       spellcheck: kind === "text" ? "true" : "false",
       dataset: { ph: placeholder, path: JSON.stringify(path), kind, multi: multiline ? "1" : null },
     });
-    setText(el, String(getPath(ed.resume, path) ?? ""));
+    setText(el, String(getPath(doc(), path) ?? ""));
     if (optional) el.classList.add("is-opt");
     return el;
   }
@@ -64,7 +84,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   // bullets: Enter splits one in two, Backspace at the start joins it to the one above
   function bullets(path, placeholder) {
     const ul = h("ul.ed-doc-bullets", { dataset: { path: JSON.stringify(path), ph: placeholder } });
-    const items = [...(getPath(ed.resume, path) || [])];
+    const items = [...(getPath(doc(), path) || [])];
     for (const v of items.length ? items : [""]) ul.appendChild(newLi(ul, String(v)));
     if (!items.length) ul.classList.add("is-opt", "is-empty");
     return ul;
@@ -72,7 +92,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   // keywords, roles, courses: one line, separated by commas
   function inlineList(path, placeholder) {
     const el = h("span.ed-doc-text.is-opt", { spellcheck: "true", dataset: { ph: placeholder, path: JSON.stringify(path), kind: "text", list: "inline" } });
-    setText(el, (getPath(ed.resume, path) || []).join(", "));
+    setText(el, (getPath(doc(), path) || []).join(", "));
     return el;
   }
   const sep = () => h("span.ed-doc-sep", { "aria-hidden": "true", contenteditable: "false" });
@@ -107,32 +127,32 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
       tool("chevronUp", "Move up", i > 0, () => move(s.key, i, i - 1)),
       tool("chevronDown", "Move down", i < count - 1, () => move(s.key, i, i + 1)),
       tool("copy", "Duplicate", true, () => {
-        const items = ed.resume[s.key];
+        const items = doc()[s.key];
         items.splice(i + 1, 0, structuredClone(items[i]));
         changed();
       }),
       tool("trash", `Delete ${s.noun}`, true, () => {
-        ed.resume[s.key].splice(i, 1);
+        doc()[s.key].splice(i, 1);
         changed();
       }, ".is-danger"));
     return h("div.ed-doc-entry", { dataset: { section: s.key, index: String(i) } }, tools, head, metaLine, ...body);
   }
   const tool = (icon, label, enabled, onclick, cls = "") => h(`button.ed-doc-tool${cls}`, { type: "button", contenteditable: "false", "aria-label": label, title: label, disabled: !enabled, onclick }, svgIcon(ICONS[icon]));
   const move = (key, from, to) => {
-    const items = ed.resume[key];
+    const items = doc()[key];
     const [x] = items.splice(from, 1);
     items.splice(to, 0, x);
     changed();
   };
   const addItem = (key, focus = true) => {
-    if (!Array.isArray(ed.resume[key])) ed.resume[key] = [];
-    ed.resume[key].push({});
+    if (!Array.isArray(doc()[key])) doc()[key] = [];
+    doc()[key].push({});
     changed();
     if (focus) focusField(`.ed-doc-entry[data-section="${key}"]:last-of-type .ed-doc-text`);
   };
 
   function draw() {
-    const b = ed.resume.basics || {};
+    const b = doc().basics || {};
     const loc = (k) => text(["basics", "location", k], LOCATION_FIELDS.find(([x]) => x === k)[1]);
     const basic = (k, opts = {}) => {
       const [, label, kind, ph] = BASICS_FIELDS.find(([x]) => x === k);
@@ -150,11 +170,11 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
       h("p.ed-doc-contact.ed-doc-profiles", ...profiles),
       basic("summary", { tag: "p", cls: ".ed-doc-para.ed-doc-summary", multiline: true, optional: false }));
 
-    const shown = SECTIONS.filter((s) => (ed.resume[s.key] || []).length);
+    const shown = SECTIONS.filter((s) => (doc()[s.key] || []).length);
     const sections = shown.map((s) => {
-      const items = ed.resume[s.key];
+      const items = doc()[s.key];
       return h("section.ed-doc-section", { id: `doc-${s.key}`, dataset: { label: s.label } },
-        h("h2.ed-doc-h2", { contenteditable: "false" }, s.label, h("button.ed-doc-tool.ed-doc-remove", { type: "button", title: `Remove ${s.label}`, "aria-label": `Remove ${s.label}`, onclick: () => { delete ed.resume[s.key]; changed(); } }, svgIcon(ICONS.trash))),
+        h("h2.ed-doc-h2", { contenteditable: "false" }, s.label, h("button.ed-doc-tool.ed-doc-remove", { type: "button", title: `Remove ${s.label}`, "aria-label": `Remove ${s.label}`, onclick: () => { delete doc()[s.key]; changed(); } }, svgIcon(ICONS.trash))),
         items.map((_, i) => entry(s, i, items.length)));
     });
     const y = canvas.scrollTop;
@@ -167,7 +187,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     nav.replaceChildren(h("div.ed-doc-nav-head", h("p.ed-doc-nav-title", "Navigation"),
       h("button.ed-doc-btn.is-icon", { type: "button", title: "Hide navigation", "aria-label": "Hide navigation", onclick: () => toggleNav(false) }, svgIcon(ICONS.chevronLeft))), ...
       [["basics", "Name & contact"], ...shown.map((s) => [s.key, s.label])].map(([k, label]) =>
-        h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: (e) => { e.preventDefault(); page.querySelector(`#doc-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, label)));
+        h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: (e) => { e.preventDefault(); goTo(k, label); } }, label)));
     refreshInsert();
   }
 
@@ -180,19 +200,19 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
       const path = JSON.parse(el.dataset.path);
       const raw = el.textContent;
       const value = el.dataset.list === "inline" ? raw.split(",").map((x) => x.trim()).filter(Boolean) : raw.trim();
-      if (norm(value) !== norm(getPath(ed.resume, path))) diffs.push([path, value]);
+      if (norm(value) !== norm(getPath(doc(), path))) diffs.push([path, value]);
       el.classList.toggle("is-empty", !raw.trim());
     }
     for (const ul of page.querySelectorAll("ul.ed-doc-bullets")) {
       const path = JSON.parse(ul.dataset.path);
       const value = [...ul.children].map((li) => li.textContent.trim()).filter(Boolean);
-      if (norm(value) !== norm(getPath(ed.resume, path))) diffs.push([path, value]);
+      if (norm(value) !== norm(getPath(doc(), path))) diffs.push([path, value]);
       [...ul.children].forEach((li) => li.classList.toggle("is-empty", !li.textContent.trim()));
       ul.classList.toggle("is-empty", !value.length);
     }
     if (diffs.length) {
       typing = true;
-      for (const [path, value] of diffs) setPath(ed.resume, path, value);
+      for (const [path, value] of diffs) setPath(doc(), path, value);
       changed({ key: diffs.length === 1 ? `resume:${diffs[0][0].join(".")}` : null });
       typing = false;
       later();
@@ -335,13 +355,13 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   function newEntry(block) {
     if (block.matches(".ed-doc-profile")) {
       const i = Number(block.dataset.index);
-      ed.resume.basics ||= {};
-      (ed.resume.basics.profiles ||= []).splice(i + 1, 0, {});
+      doc().basics ||= {};
+      (doc().basics.profiles ||= []).splice(i + 1, 0, {});
       changed();
       return placeCaret(page.querySelector(`.ed-doc-profile[data-index="${i + 1}"] .ed-doc-text`));
     }
     const { section: key, index } = block.dataset;
-    ed.resume[key].splice(Number(index) + 1, 0, {});
+    doc()[key].splice(Number(index) + 1, 0, {});
     changed();
     placeCaret(page.querySelector(`.ed-doc-entry[data-section="${key}"][data-index="${Number(index) + 1}"] .ed-doc-text`));
   }
@@ -356,7 +376,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
       ? (next.dataset.path || next.closest("ul")?.dataset.path)
       : null;
     if (block.matches(".ed-doc-profile")) {
-      const list = ed.resume.basics?.profiles;
+      const list = doc().basics?.profiles;
       if (list?.length) {
         list.splice(Number(block.dataset.index), 1);
         changed();
@@ -365,7 +385,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     }
     const key = block.dataset.section;
     const sameSection = nextEntry && nextEntry.dataset.section === key;
-    ed.resume[key].splice(Number(block.dataset.index), 1);
+    doc()[key].splice(Number(block.dataset.index), 1);
     changed();
     let target = sameSection
       ? page.querySelector(`.ed-doc-entry[data-section="${key}"][data-index="${block.dataset.index}"] .ed-doc-text`)
@@ -403,10 +423,10 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   }
   function removeBlock(block) {
     if (block.matches(".ed-doc-profile")) {
-      const list = ed.resume.basics?.profiles;
+      const list = doc().basics?.profiles;
       if (!list?.length) return;
       list.splice(Number(block.dataset.index), 1);
-    } else ed.resume[block.dataset.section].splice(Number(block.dataset.index), 1);
+    } else doc()[block.dataset.section].splice(Number(block.dataset.index), 1);
     changed();
   }
   function joinForward(el) {
@@ -542,7 +562,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     showStats();
     clearTimeout(measureTimer);
     measureTimer = setTimeout(() => {
-      renderResume(prune(structuredClone(ed.resume)), themeOf()).then((r) => {
+      renderResume(prune(structuredClone(doc())), themeOf()).then((r) => {
         measure.onload = () => {
           try {
             pages = Math.max(1, Math.ceil(measure.contentDocument.documentElement.scrollHeight / 1056));
@@ -555,6 +575,19 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   }
 
   // ---------- ribbon ----------
+  function goTo(k, label) {
+    if (mode === "edit") return page.querySelector(`#doc-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    let y = 0;
+    try {
+      const d = frame.contentDocument;
+      const want = label.toLowerCase();
+      const el = k === "basics" ? null : [...d.querySelectorAll("h1, h2, h3, h4")].find((x) => x.textContent.trim().toLowerCase().includes(want));
+      const scale = paper.getBoundingClientRect().width / PAGE_WIDTH || 1;
+      if (el) y = el.getBoundingClientRect().top * scale;
+    } catch { /* a registry theme: its page can't be read, so go to the top */ }
+    canvas.scrollTo({ top: Math.max(0, paper.offsetTop + y - 16), behavior: "smooth" });
+  }
+
   // ---------- ribbon: tabs like a word processor ----------
   const remember = (k, v) => {
     try {
@@ -576,7 +609,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   const insertGroup = h("div.ed-rb-items");
   function refreshInsert() {
     insertGroup.replaceChildren(...SECTIONS.map((x) => {
-      const has = (ed.resume[x.key] || []).length;
+      const has = (doc()[x.key] || []).length;
       return btn(SECTION_ICONS[x.key] || "plus", x.label, () => {
         sync();
         addItem(x.key, false);
@@ -591,8 +624,13 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   const themes = CURATED_THEMES.some((t) => t.name === themeOf()) ? CURATED_THEMES : [...CURATED_THEMES, { name: themeOf(), label: themeOf() }];
   const themeBtns = themes.map((t) => {
     const el = btn("palette", t.label, () => {
-      setPath(ed.resume, ["meta", "theme"], t.name);
-      changed();
+      if (readOnly) {
+        viewTheme = t.name;
+        onThemeChange(t.name);
+      } else {
+        setPath(doc(), ["meta", "theme"], t.name);
+        changed();
+      }
       themeBtns.forEach((x) => x.setAttribute("aria-pressed", String(x === el)));
       if (mode === "preview") renderPreview();
       else stats();
@@ -644,7 +682,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   const downBtn = entryBtn("chevronDown", "Move down", (b) => b && shift(b, 1));
   const dupBtn = entryBtn("copy", "Duplicate", (b) => {
     if (!b?.matches(".ed-doc-entry")) return;
-    const items = ed.resume[b.dataset.section];
+    const items = doc()[b.dataset.section];
     const i = Number(b.dataset.index);
     items.splice(i + 1, 0, structuredClone(items[i]));
     changed();
@@ -658,7 +696,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     if (back) restoreCaret(back);
   }, ".is-danger");
   function shift(b, d) {
-    const list = b.matches(".ed-doc-profile") ? ed.resume.basics?.profiles : ed.resume[b.dataset.section];
+    const list = b.matches(".ed-doc-profile") ? doc().basics?.profiles : doc()[b.dataset.section];
     const i = Number(b.dataset.index);
     const j = i + d;
     if (!list || j < 0 || j >= list.length) return;
@@ -671,7 +709,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     if (f) lastField = f;
     const b = blockOf();
     const isLink = b?.matches(".ed-doc-profile");
-    const real = isLink ? (ed.resume.basics?.profiles?.length || 0) : (ed.resume[b?.dataset.section]?.length || 0);
+    const real = isLink ? (doc().basics?.profiles?.length || 0) : (doc()[b?.dataset.section]?.length || 0);
     const i = Number(b?.dataset.index);
     const noun = isLink ? "link" : sectionOf(b)?.noun || "entry";
     entryLabel.textContent = b ? (isLink ? "Link" : sectionOf(b)?.label || "Entry") : "Entry";
@@ -693,7 +731,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     ["insert", "Insert", [
       group("Sections", insertGroup),
       group("Header", btn("link", "Link", () => {
-        const b = ed.resume.basics?.profiles?.length ? page.querySelector(".ed-doc-profile:last-of-type") : null;
+        const b = doc().basics?.profiles?.length ? page.querySelector(".ed-doc-profile:last-of-type") : null;
         if (b) return (sync(), newEntry(b));
         const virtual = page.querySelector(".ed-doc-profile .ed-doc-text");
         virtual?.closest(".ed-doc-head")?.classList.add("is-active");
@@ -707,7 +745,23 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     ]],
     ["print", "Print", [group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false }), viewBtn("preview", "eye", "Print preview"))]],
   ];
-  let tab = remember("mz-doc-tab") || "home";
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(resume, null, 2)], { type: "application/json" }));
+    const a = h("a", { href: url, download: "resume.json", rel: "noopener" });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  if (readOnly) {
+    TABS.splice(0, TABS.length,
+      ["home", "Home", [
+        group("Theme", ...themeBtns),
+        group("Print", ...[allowPrint ? btn("print", "Print / Save as PDF", printNow, { big: true, keep: false }) : null, allowDownload ? btn("download", "resume.json", download, { big: true, keep: false, title: "Download resume.json" }) : null].filter(Boolean)),
+      ].filter((g) => g.querySelector("button"))],
+      ["view", "View", [group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false }))]]);
+  }
+  let tab = remember(readOnly ? "mz-doc-view-tab" : "mz-doc-tab") || "home";
   if (!TABS.some(([k]) => k === tab)) tab = "home";
   const tabBtns = TABS.map(([k, label]) => h("button.ed-rb-tab", {
     type: "button", role: "tab", id: `ed-rb-tab-${k}`, "aria-controls": `ed-rb-panel-${k}`, "aria-selected": String(k === tab),
@@ -718,7 +772,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   panels.forEach((x) => x.addEventListener("mousedown", (e) => e.target.closest("button") && e.preventDefault()));
   function selectTab(k) {
     tab = k;
-    remember("mz-doc-tab", k);
+    remember(readOnly ? "mz-doc-view-tab" : "mz-doc-tab", k);
     tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(TABS[i][0] === k)));
     panels.forEach((p, i) => (p.hidden = TABS[i][0] !== k));
     if (dialog.classList.contains("is-ribbon-collapsed")) toggleRibbon(true);
@@ -731,9 +785,11 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     selectTab(TABS[j][0]);
     tabBtns[j].focus();
   });
-  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: "Close the resume editor", "aria-label": "Close the resume editor", onclick: () => dialog.close() }, svgIcon(ICONS.close));
+  const closeLabel = readOnly ? "Close the resume" : "Close the resume editor";
+  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: closeLabel, "aria-label": closeLabel, onclick: () => dialog.close() }, svgIcon(ICONS.close));
+  const editBtn = readOnly && canEdit ? h("button.btn.btn-primary.ed-doc-edit", { type: "button", onclick: () => onEdit() }, svgIcon(ICONS.pencil), "Edit") : null;
   const ribbon = h("header.ed-doc-ribbon",
-    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), tablist, h("span.ed-rb-spacer"), ribbonToggle, closeBtn),
+    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), tablist, h("span.ed-rb-spacer"), editBtn, ribbonToggle, closeBtn),
     h("div.ed-rb-body", ...panels));
   function toggleRibbon(show) {
     const collapsed = show === undefined ? !dialog.classList.contains("is-ribbon-collapsed") : !show;
@@ -769,7 +825,7 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   function renderPreview() {
     const mine = ++token;
     status.textContent = "Updating…";
-    return renderResume(prune(structuredClone(ed.resume)), themeOf()).then((r) => new Promise((done) => {
+    return renderResume(prune(structuredClone(doc())), themeOf()).then((r) => new Promise((done) => {
       if (mine !== token) return done();
       frame.setAttribute("sandbox", r.native ? "allow-same-origin allow-modals" : "allow-modals");
       frame.onload = () => { fit(); done(); };
@@ -793,12 +849,12 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   }
 
   const canvas = h("main.ed-doc-canvas", navOpen, page, preview);
-  const dialog = h("dialog.ed-doc", { "aria-label": "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
+  const dialog = h("dialog.ed-doc", { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
   const ro = new ResizeObserver(fit);
   ro.observe(canvas);
 
   // undo/redo and edits made elsewhere redraw the page; typing here doesn't
-  hooks.onChange = () => {
+  if (!readOnly) hooks.onChange = () => {
     prevChange();
     if (!typing) {
       draw();
@@ -810,13 +866,21 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
     ro.disconnect();
     document.removeEventListener("selectionchange", onSelect);
     clearTimeout(measureTimer);
-    hooks.onChange = prevChange;
+    if (!readOnly) hooks.onChange = prevChange;
     dialog.remove();
-    open = null;
-    if (!dialog.dataset.quiet) onClose();
+    if (readOnly) viewer = null;
+    else open = null;
+    if (readOnly) onClose({ quiet: !!dialog.dataset.quiet });
+    else if (!dialog.dataset.quiet) onClose();
   });
   dialog.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;
+    if (readOnly && mod && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      if (allowPrint) printNow();
+      return;
+    }
+    if (readOnly) return;
     if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
       e.shiftKey ? redo() : undo();
@@ -834,6 +898,19 @@ export function openResumeEditor({ onClose = () => {} } = {}) {
   toggleNav(remember("mz-doc-nav") !== "hidden");
   draw();
   dialog.showModal();
+  if (readOnly) {
+    viewer = dialog;
+    dialog.classList.add("is-viewer");
+    page.setAttribute("contenteditable", "false");
+    page.removeAttribute("role");
+    setMode("preview");
+    return;
+  }
   open = dialog;
+  // the viewer stays up until the editor is ready, then gives way
+  if (viewer) {
+    viewer.dataset.quiet = "1";
+    viewer.close();
+  }
   requestAnimationFrame(() => placeCaret(page.querySelector(".ed-doc-name"), "end"));
 }

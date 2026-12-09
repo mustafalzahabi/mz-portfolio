@@ -33,11 +33,11 @@ import {
 } from "./components.js";
 import { loadLanguageColors } from "./languages.js";
 import { setupAnimations, teardownAnimations } from "./animations/index.js";
-import { openResumeOverlay } from "./resume/index.js";
 import { renderLanding } from "./views/landing.js";
 import { setChatSource } from "./ai/chat.js";
 import { renderDocs } from "./views/docs.js";
-import { setupEditing, afterRender, routeEdit, leaveEditing, setResumeTheme, isEditing } from "./edit/mode.js";
+import { setupEditing, afterRender, routeEdit, leaveEditing, setResumeTheme, isEditing, canEditResume, editResume } from "./edit/mode.js";
+import { openResumeViewer, resumeEditorOpen } from "./edit/resume-editor.js";
 import { renderPreviewEditor, getPreviewJson, analyzeResume } from "./views/preview.js";
 import {
   showLoading,
@@ -530,15 +530,20 @@ function setActiveTab(name) {
 // ============================================================================
 
 function openResume() {
-  if (state.resumeOverlay || !state.vm?.hasResume) return;
+  if (state.resumeOverlay || !state.vm?.hasResume || resumeEditorOpen()) return;
   const { config, vm } = state;
-  state.resumeOverlay = openResumeOverlay(vm.resume, {
+  // The same window as the resume editor, without the editing; Edit on your own resume
+  state.resumeOverlay = openResumeViewer({
+    resume: vm.resume,
     theme: config.resume.theme,
     allowDownload: config.resume.download,
     allowPrint: config.resume.print,
+    canEdit: canEditResume(),
+    onEdit: editResume,
     onThemeChange: setResumeTheme,
-    onClose: () => {
+    onClose: ({ quiet } = {}) => {
       state.resumeOverlay = null;
+      if (quiet) return; // the editor took its place, or the route moved on
       if (parsePath().sub?.name === "resume") {
         history.replaceState(null, "", state.base + location.search);
         lastRoutedHref = location.href;
