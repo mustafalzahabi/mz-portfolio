@@ -8,7 +8,8 @@
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { renderResume, CURATED_THEMES } from "../resume/index.js";
+import { renderResume, CURATED_THEMES, OWN_THEME } from "../resume/index.js";
+import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-themes.js";
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo } from "./core.js";
 import { normalizeConfig } from "../config.js";
@@ -34,7 +35,8 @@ export function closeResumeEditor() {
 /**
  * The resume viewer: the editor's window without the editing, showing the
  * resume in its theme. Returns close(quiet).
- * @param {{ resume, theme, allowDownload, allowPrint, canEdit, onEdit, onThemeChange, onClose }} o
+ * @param {{ resume, theme, login, allowPrint, canEdit, onEdit, onThemeChange, onClose }} o
+ *   login: the GitHub user whose published resume this is (official themes render it)
  */
 export function openResumeViewer(o) {
   if (open || viewer) return null;
@@ -48,7 +50,7 @@ export function openResumeViewer(o) {
 }
 
 /** onClose: runs when the person closes the editor (the close button, Escape). */
-export function openResumeEditor({ onClose = () => {}, readOnly = false, resume = null, theme = null, allowDownload = true, allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
+export function openResumeEditor({ onClose = () => {}, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
   if (open || (readOnly && viewer)) return;
   const doc = () => (readOnly ? resume : ed.resume);
   let viewTheme = theme;
@@ -616,23 +618,70 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
       }, { title: has ? `Add a ${x.noun} to ${x.label}` : `Add ${x.label}` });
     }));
   }
-  const themes = CURATED_THEMES.some((t) => t.name === themeOf()) ? CURATED_THEMES : [...CURATED_THEMES, { name: themeOf(), label: themeOf() }];
-  const themeBtns = themes.map((t) => {
-    const el = btn("palette", t.label, () => {
-      if (readOnly) {
-        viewTheme = t.name;
-        onThemeChange(t.name);
-      } else {
-        setPath(doc(), ["meta", "theme"], t.name);
-        changed();
+  // ---------- themes: this site's look, or any official JSON Resume theme ----------
+  const labelOf = (n) => (n === OWN_THEME.name ? OWN_THEME.label : CURATED_THEMES.find((t) => t.name === n)?.label || themeLabel(n));
+  const themeNow = h("span.ed-theme-now-name");
+  const showTheme = () => (themeNow.textContent = labelOf(themeOf()));
+  function chooseTheme(name) {
+    if (readOnly) {
+      viewTheme = name;
+      onThemeChange(name);
+    } else {
+      setPath(doc(), ["meta", "theme"], name);
+      changed();
+    }
+    showTheme();
+    if (mode === "preview") renderPreview();
+    else stats();
+  }
+  function openThemes() {
+    const current = themeOf();
+    const search = h("input.input.ed-theme-search", { type: "search", placeholder: `Search ${OFFICIAL_THEMES.length + 1} themes`, "aria-label": "Search themes", autocomplete: "off" });
+    const thumb = (name) => h("img", { src: themeThumbnail(name), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.replaceWith(h("span.ed-theme-noimg", svgIcon(ICONS.doc))) });
+    const card = (name, label, pic) => h("button.ed-theme-card", {
+      type: "button", "aria-pressed": String(name === current), dataset: { name, q: `${name} ${label}`.toLowerCase() },
+      onclick: () => { chooseTheme(name); close(); },
+    }, pic, h("span.ed-theme-name", label));
+    const extra = current !== OWN_THEME.name && !OFFICIAL_THEMES.includes(current) ? [card(current, labelOf(current), h("span.ed-theme-noimg", svgIcon(ICONS.doc)))] : [];
+    const grid = h("div.ed-theme-grid", { role: "list" },
+      card(OWN_THEME.name, OWN_THEME.label, h("span.ed-theme-noimg.is-own", svgIcon(ICONS.doc))),
+      ...extra,
+      ...OFFICIAL_THEMES.map((n) => card(n, labelOf(n), thumb(n))));
+    const empty = h("p.ed-theme-empty", { hidden: true }, "No theme by that name.");
+    search.addEventListener("input", () => {
+      const q = search.value.trim().toLowerCase();
+      let shown = 0;
+      for (const c of grid.children) {
+        c.hidden = !!q && !c.dataset.q.includes(q);
+        if (!c.hidden) shown++;
       }
-      themeBtns.forEach((x) => x.setAttribute("aria-pressed", String(x === el)));
-      if (mode === "preview") renderPreview();
-      else stats();
-    }, { keep: false });
-    el.setAttribute("aria-pressed", String(t.name === themeOf()));
-    return el;
-  });
+      empty.hidden = shown > 0;
+    });
+    const note = readOnly
+      ? "Official themes are drawn by jsonresume.org."
+      : "Official themes are drawn by jsonresume.org from your published resume; Print preview shows your draft in the closest look we have.";
+    const panel = h("div.ed-theme-gallery", { role: "dialog", "aria-label": "Choose a theme" },
+      h("div.ed-theme-head", h("strong", "Themes"), search,
+        h("button.ed-doc-btn.is-icon", { type: "button", "aria-label": "Close themes", title: "Close", onclick: () => close() }, svgIcon(ICONS.close))),
+      h("p.ed-theme-note", note), grid, empty);
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    function close() {
+      panel.remove();
+      dialog.removeEventListener("keydown", onKey, true);
+      themesBtn.focus();
+    }
+    dialog.addEventListener("keydown", onKey, true);
+    dialog.appendChild(panel);
+    search.focus();
+    grid.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center" });
+  }
+  const themesBtn = btn("palette", "Themes", openThemes, { big: true, keep: false, title: "Choose a theme" });
+  const themeGroup = group("Theme", h("div.ed-theme-now", h("span.ed-theme-now-label", "Theme"), themeNow), themesBtn);
   const viewBtn = (v, icon, label) => {
     const el = btn(icon, label, () => setMode(v), { big: true, keep: false });
     el.dataset.v = v;
@@ -745,15 +794,19 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
         placeCaret(virtual, 0);
       })),
     ]],
-    ["design", "Design", [group("Theme", ...themeBtns), group("See it", btn("eye", "Print preview", () => setMode("preview"), { keep: false }))]],
+    ["design", "Design", [themeGroup, group("See it", btn("eye", "Print preview", () => setMode("preview"), { keep: false }))]],
     ["view", "View", [
       group("Views", viewBtn("edit", "pencil", "Edit"), viewBtn("preview", "eye", "Print preview")),
       group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
     ]],
-    ["print", "Print", [group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false }), viewBtn("preview", "eye", "Print preview"))]],
+    ["print", "Print", [
+      group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false }), viewBtn("preview", "eye", "Print preview")),
+      group("Export", btn("download", "resume.json", () => download(), { big: true, keep: false, title: "Download your resume as resume.json" })),
+    ]],
   ];
+  // resume.json is offered only to its owner, in the editor
   const download = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(resume, null, 2)], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([`${JSON.stringify(prune(structuredClone(doc())), null, 2)}\n`], { type: "application/json" }));
     const a = h("a", { href: url, download: "resume.json", rel: "noopener" });
     document.body.appendChild(a);
     a.click();
@@ -763,9 +816,9 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   if (readOnly) {
     TABS.splice(0, TABS.length,
       ["home", "Home", [
-        group("Theme", ...themeBtns),
-        group("Print", ...[allowPrint ? btn("print", "Print / Save as PDF", printNow, { big: true, keep: false }) : null, allowDownload ? btn("download", "resume.json", download, { big: true, keep: false, title: "Download resume.json" }) : null].filter(Boolean)),
-      ].filter((g) => g.querySelector("button"))],
+        themeGroup,
+        allowPrint ? group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false })) : null,
+      ].filter(Boolean)],
       ["view", "View", [group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false }))]]);
   }
   let tab = remember(readOnly ? "mz-doc-view-tab" : "mz-doc-tab") || "home";
@@ -833,7 +886,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   function renderPreview() {
     const mine = ++token;
     status.textContent = "Updating…";
-    return renderResume(prune(structuredClone(doc())), themeOf()).then((r) => new Promise((done) => {
+    return renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => new Promise((done) => {
       if (mine !== token) return done();
       frame.setAttribute("sandbox", r.native ? "allow-same-origin allow-modals" : "allow-modals");
       frame.onload = () => { fit(); done(); };
@@ -905,6 +958,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   toggleRibbon(remember("mz-doc-ribbon") !== "collapsed");
   toggleNav(matchMedia("(max-width: 899px)").matches ? false : remember("mz-doc-nav") !== "hidden");
   draw();
+  showTheme();
   dialog.showModal();
   if (readOnly) {
     viewer = dialog;

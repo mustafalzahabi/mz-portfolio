@@ -524,7 +524,7 @@ const SETTING_UI = {
   "blog.showTags": { label: "Tags", when: (c) => c.blog.enabled },
   "blog.search": { label: "Search box", when: (c) => c.blog.enabled },
   "resume.theme": { hidden: true },
-  "resume.download": { label: "Download button", hint: "Lets visitors save resume.json.", when: (c) => c.header.resume },
+  "resume.download": { hidden: true }, // resume.json is offered only in the editor now
   "resume.print": { label: "Print button", hint: "Print or save as PDF.", when: (c) => c.header.resume },
   "chat.enabled": { label: "AI chat", hint: "Answers visitors' questions from your portfolio. Runs on their device: no account or key." },
   "animation.intro": { label: "Sections appear", control: "select", redraw: true, options: { none: "At once", fade: "Fade in", slide: "Slide up", stagger: "One by one", typewriter: "Typewriter", blueprint: "Blueprint", code: "Typed as code", dissolve: "Dissolve" } },

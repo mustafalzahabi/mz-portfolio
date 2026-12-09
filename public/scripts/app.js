@@ -537,7 +537,7 @@ function openResume() {
   state.resumeOverlay = openResumeViewer({
     resume: vm.resume,
     theme: config.resume.theme,
-    allowDownload: config.resume.download,
+    login: vm.source?.type === "gh" && (!vm.source.resumeFile || vm.source.resumeFile === "resume.json") ? vm.source.id : "",
     allowPrint: config.resume.print,
     canEdit: canEditResume(),
     onEdit: editResume,

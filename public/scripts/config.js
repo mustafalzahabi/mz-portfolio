@@ -171,7 +171,7 @@ export const CONFIG_SCHEMA = {
   resume: {
     _desc: "Built-in resume viewer. The theme comes from meta.theme (JSON Resume standard).",
     theme: str("Resume theme. Same as meta.theme; meta.theme wins if both are set."),
-    download: bool("Show a Download resume.json button.", true),
+    download: bool("No longer used: resume.json is offered only to you, in the resume editor.", true),
     print: bool("Show a Print / PDF button.", true),
   },
   chat: {

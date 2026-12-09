@@ -178,3 +178,21 @@ describe("markdownLite", () => {
     assert.equal(markdownLite("a\n\nb"), "<p>a</p>\n<p>b</p>");
   });
 });
+
+test("themes: own look, ported official themes, and a clear notice otherwise", async () => {
+  const { renderResume } = await import("../public/scripts/resume/index.js");
+  const resume = { basics: { name: "Ada Lovelace", label: "Analyst" }, work: [{ name: "Engines Ltd", position: "Programmer", startDate: "1843", highlights: ["First program"] }] };
+  const own = await renderResume(resume, "portfolio");
+  assert.equal(own.theme, "portfolio");
+  assert.match(own.html, /Ada Lovelace/);
+  assert.match(own.html, /<li>First program<\/li>/);
+  assert.equal(own.notice, "");
+  const ported = await renderResume(resume, "flat");
+  assert.equal(ported.theme, "flat");
+  const unpublished = await renderResume(resume, "harvard-classic");
+  assert.equal(unpublished.theme, "portfolio");
+  assert.match(unpublished.notice, /published on GitHub/);
+  const unknown = await renderResume(resume, "no-such-theme");
+  assert.equal(unknown.theme, "portfolio");
+  assert.match(unknown.notice, /no theme called/);
+});
