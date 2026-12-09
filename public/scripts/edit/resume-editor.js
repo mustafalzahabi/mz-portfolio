@@ -128,16 +128,16 @@ export function openResumeEditor() {
       const [, label, kind, ph] = BASICS_FIELDS.find(([x]) => x === k);
       return text(["basics", k], ph || label, { kind: ["email", "url"].includes(kind) ? kind : "text", ...opts });
     };
-    const profiles = (b.profiles || []).map((p, i) => h("span.ed-doc-profile",
+    const plist = b.profiles?.length ? b.profiles : [{}];
+    const profiles = plist.map((p, i) => h(`span.ed-doc-profile${b.profiles?.length ? "" : ".is-opt.is-empty"}`, { dataset: { index: String(i) } },
       text(["basics", "profiles", i, "network"], "Network", { optional: false }), fixed("span.ed-doc-dash", ": "),
       text(["basics", "profiles", i, "url"], "https://…", { kind: "url", optional: false, cls: ".ed-doc-link" }),
-      tool("close", "Remove link", true, () => { b.profiles.splice(i, 1); changed(); })));
+      b.profiles?.length ? tool("close", "Remove link", true, () => { b.profiles.splice(i, 1); changed(); }) : null));
     const header = h("header.ed-doc-head", { id: "doc-basics" },
       text(["basics", "name"], "Your name", { tag: "h1", cls: ".ed-doc-name", optional: false }),
       basic("label", { tag: "p", cls: ".ed-doc-title", optional: false }),
       h("p.ed-doc-contact", [basic("email"), basic("phone"), basic("url", { cls: ".ed-doc-link" }), h("span.ed-doc-loc", loc("city"), fixed("span.ed-doc-dash", ", "), loc("region"), fixed("span.ed-doc-dash", ", "), loc("countryCode"))].flatMap((m, j) => (j ? [sep(), m] : [m]))),
-      h("p.ed-doc-contact.ed-doc-profiles", ...profiles,
-        h("button.ed-doc-add.is-inline", { type: "button", contenteditable: "false", onclick: () => { ed.resume.basics ||= {}; (ed.resume.basics.profiles ||= []).push({}); changed(); focusField(".ed-doc-profile:last-of-type .ed-doc-text"); } }, svgIcon(ICONS.plus), "Link")),
+      h("p.ed-doc-contact.ed-doc-profiles", ...profiles),
       basic("summary", { tag: "p", cls: ".ed-doc-para.ed-doc-summary", multiline: true, optional: false }));
 
     const shown = SECTIONS.filter((s) => (ed.resume[s.key] || []).length);
@@ -145,8 +145,7 @@ export function openResumeEditor() {
       const items = ed.resume[s.key];
       return h("section.ed-doc-section", { id: `doc-${s.key}`, dataset: { label: s.label } },
         h("h2.ed-doc-h2", { contenteditable: "false" }, s.label, h("button.ed-doc-tool.ed-doc-remove", { type: "button", title: `Remove ${s.label}`, "aria-label": `Remove ${s.label}`, onclick: () => { delete ed.resume[s.key]; changed(); } }, svgIcon(ICONS.trash))),
-        items.map((_, i) => entry(s, i, items.length)),
-        h("button.ed-doc-add", { type: "button", contenteditable: "false", onclick: () => addItem(s.key) }, svgIcon(ICONS.plus), `Add ${s.noun}`));
+        items.map((_, i) => entry(s, i, items.length)));
     });
     const y = canvas.scrollTop;
     const caret = saveCaret();
@@ -294,6 +293,14 @@ export function openResumeEditor() {
     const c = caret();
     if (!c) return;
     const v = c.el.textContent;
+    const block = c.el.closest(".ed-doc-entry, .ed-doc-profile");
+    const empty = (el) => [...el.querySelectorAll(".ed-doc-text")].every((x) => !x.textContent.trim());
+    if (c.el.matches("li") && !v.trim() && block?.matches(".ed-doc-entry")) {
+      // Enter on an empty bullet leaves the list: the next entry starts
+      if (c.el.parentElement.children.length > 1) c.el.remove();
+      sync();
+      return newEntry(block);
+    }
     if (c.el.matches("li")) {
       setText(c.el, v.slice(0, c.at));
       const n = newLi(c.el.parentElement, v.slice(c.at));
@@ -301,10 +308,59 @@ export function openResumeEditor() {
       placeCaret(n, 0);
       return sync();
     }
-    if (c.el.dataset.multi) return replaceRange(selRange(), "\n");
-    if (soft) return;
+    if (c.el.dataset.multi) {
+      // a second Enter on an empty line leaves the paragraph
+      if (soft || !(c.at === v.length && v.endsWith("\n"))) return replaceRange(selRange(), "\n");
+      setText(c.el, v.replace(/\n+$/, ""));
+      sync();
+    } else if (soft) return;
     const list = visibleFields();
-    placeCaret(list[list.indexOf(c.el) + 1], 0);
+    const next = list[list.indexOf(c.el) + 1];
+    if (block && empty(block)) return leave(block); // Enter on an empty entry: out of the list
+    if (block && !(next && block.contains(next))) return newEntry(block); // end of an entry: a new one
+    placeCaret(next, 0);
+  }
+  /** A new entry (or link) right after this one, caret in it. */
+  function newEntry(block) {
+    if (block.matches(".ed-doc-profile")) {
+      const i = Number(block.dataset.index);
+      ed.resume.basics ||= {};
+      (ed.resume.basics.profiles ||= []).splice(i + 1, 0, {});
+      changed();
+      return placeCaret(page.querySelector(`.ed-doc-profile[data-index="${i + 1}"] .ed-doc-text`));
+    }
+    const { section: key, index } = block.dataset;
+    ed.resume[key].splice(Number(index) + 1, 0, {});
+    changed();
+    placeCaret(page.querySelector(`.ed-doc-entry[data-section="${key}"][data-index="${Number(index) + 1}"] .ed-doc-text`));
+  }
+  /** Drops an empty entry and moves on to what follows it. */
+  function leave(block) {
+    const fields = allFields();
+    const inside = [...block.querySelectorAll(".ed-doc-text")];
+    const next = fields[fields.indexOf(inside.at(-1)) + 1];
+    const nextEntry = next?.closest(".ed-doc-entry");
+    // what follows, found again after the redraw (entries after this one move up by one)
+    const find = next && !next.closest(`.ed-doc-section`)?.isSameNode(block.closest(".ed-doc-section"))
+      ? (next.dataset.path || next.closest("ul")?.dataset.path)
+      : null;
+    if (block.matches(".ed-doc-profile")) {
+      const list = ed.resume.basics?.profiles;
+      if (list?.length) {
+        list.splice(Number(block.dataset.index), 1);
+        changed();
+      }
+      return placeCaret(page.querySelector(".ed-doc-summary"), 0);
+    }
+    const key = block.dataset.section;
+    const sameSection = nextEntry && nextEntry.dataset.section === key;
+    ed.resume[key].splice(Number(block.dataset.index), 1);
+    changed();
+    let target = sameSection
+      ? page.querySelector(`.ed-doc-entry[data-section="${key}"][data-index="${block.dataset.index}"] .ed-doc-text`)
+      : find ? page.querySelector(`[data-path="${CSS.escape(find)}"]`) : null;
+    if (target?.matches("ul")) target = target.firstElementChild;
+    placeCaret(target || allFields().at(-1), 0);
   }
   function joinBack(el) {
     const prev = el.matches("li") ? el.previousElementSibling : null;
