@@ -373,7 +373,30 @@ export function openResumeEditor() {
     }
     const list = visibleFields();
     const i = list.indexOf(el);
+    const block = el.closest(".ed-doc-entry, .ed-doc-profile");
+    const inside = block ? [...block.querySelectorAll(".ed-doc-text")] : [];
+    if (block && inside.every((x) => !x.textContent.trim())) {
+      // Backspace in an empty entry (or link) removes it, back to the end of what came before
+      const prev = allFields()[allFields().indexOf(inside[0]) - 1];
+      const back = prev && (prev.matches("li")
+        ? { ul: prev.parentElement.dataset.path, li: [...prev.parentElement.children].indexOf(prev), at: "end" }
+        : { path: prev.dataset.path, at: "end" });
+      removeBlock(block);
+      return back ? restoreCaret(back) : null;
+    }
+    if (block?.matches(".ed-doc-entry") && el.matches("li") && el === inside.find((x) => x.matches("li")) && !el.textContent && el.parentElement.children.length === 1) {
+      // the only, empty bullet: back to the end of the text above it
+      return placeCaret(list[i - 1], "end");
+    }
     if (i > 0) placeCaret(list[i - 1], "end");
+  }
+  function removeBlock(block) {
+    if (block.matches(".ed-doc-profile")) {
+      const list = ed.resume.basics?.profiles;
+      if (!list?.length) return;
+      list.splice(Number(block.dataset.index), 1);
+    } else ed.resume[block.dataset.section].splice(Number(block.dataset.index), 1);
+    changed();
   }
   function joinForward(el) {
     const next = el.matches("li") ? el.nextElementSibling : null;
@@ -481,7 +504,8 @@ export function openResumeEditor() {
     current = f;
     const block = f?.closest(".ed-doc-entry, .ed-doc-head");
     page.querySelectorAll(".is-active").forEach((x) => x !== block && x.classList.remove("is-active"));
-    if (!f) return void (where.textContent = "");
+    if (!f) return void (where.textContent = "", inPage && refreshEntryBar(null));
+    refreshEntryBar(f);
     f.classList.add("is-current");
     const id = f.closest(".ed-doc-section")?.id || "doc-basics";
     nav.querySelectorAll(".ed-doc-nav-link").forEach((l) => (l.getAttribute("href") === `#${id}` ? l.setAttribute("aria-current", "true") : l.removeAttribute("aria-current")));
@@ -548,10 +572,74 @@ export function openResumeEditor() {
   const views = h("div.ed-doc-views", { role: "radiogroup", "aria-label": "View" }, [["edit", "Edit"], ["preview", "Print preview"]].map(([v, label]) =>
     h("button.ed-doc-view", { type: "button", role: "radio", "aria-checked": String(v === "edit"), dataset: { v }, onclick: () => setMode(v) }, label)));
   const btn = (icon, label, onclick, cls = "") => h(`button.ed-doc-btn${cls}`, { type: "button", title: label, "aria-label": label, onclick }, svgIcon(ICONS[icon]), h("span", label));
+  let lastField = null;
+  const blockOf = () => (lastField?.isConnected ? lastField.closest(".ed-doc-entry, .ed-doc-profile") : null);
+  const sectionOf = (block) => SECTIONS.find((x) => x.key === block?.dataset.section);
+  const entryBtn = (icon, label, run, cls = "") => h(`button.ed-doc-btn.is-icon${cls}`, { type: "button", title: label, "aria-label": label, disabled: true, onclick: () => run(blockOf()) }, svgIcon(ICONS[icon]), h("span", label));
+  const entryLabel = h("span.ed-doc-entry-label", "Entry");
+  const newBtn = h("button.ed-doc-btn", { type: "button", disabled: true, onclick: () => { const b = blockOf(); if (b) { sync(); newEntry(b); } } }, svgIcon(ICONS.plus), h("span", "New entry"));
+  const bulletBtn = entryBtn("list", "New bullet", (b) => {
+    const ul = b?.querySelector("ul.ed-doc-bullets");
+    if (!ul) return;
+    const li = lastField?.matches("li") && ul.contains(lastField) ? lastField : ul.lastElementChild;
+    const n = li.textContent.trim() ? newLi(ul) : li;
+    if (n !== li) li.after(n);
+    ul.classList.remove("is-empty");
+    placeCaret(n, 0);
+  });
+  const upBtn = entryBtn("chevronUp", "Move up", (b) => b && shift(b, -1));
+  const downBtn = entryBtn("chevronDown", "Move down", (b) => b && shift(b, 1));
+  const dupBtn = entryBtn("copy", "Duplicate", (b) => {
+    if (!b?.matches(".ed-doc-entry")) return;
+    const items = ed.resume[b.dataset.section];
+    const i = Number(b.dataset.index);
+    items.splice(i + 1, 0, structuredClone(items[i]));
+    changed();
+    placeCaret(page.querySelector(`.ed-doc-entry[data-section="${b.dataset.section}"][data-index="${i + 1}"] .ed-doc-text`), "end");
+  });
+  const delBtn = entryBtn("trash", "Delete entry", (b) => {
+    if (!b) return;
+    const prev = allFields()[allFields().indexOf(b.querySelector(".ed-doc-text")) - 1];
+    const back = prev && !prev.matches("li") ? { path: prev.dataset.path, at: "end" } : null;
+    removeBlock(b);
+    if (back) restoreCaret(back);
+  }, ".is-danger");
+  function shift(b, d) {
+    const list = b.matches(".ed-doc-profile") ? ed.resume.basics?.profiles : ed.resume[b.dataset.section];
+    const i = Number(b.dataset.index);
+    const j = i + d;
+    if (!list || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    changed();
+    const sel = b.matches(".ed-doc-profile") ? `.ed-doc-profile[data-index="${j}"]` : `.ed-doc-entry[data-section="${b.dataset.section}"][data-index="${j}"]`;
+    placeCaret(page.querySelector(`${sel} .ed-doc-text`), "end");
+  }
+  function refreshEntryBar(f) {
+    if (f) lastField = f;
+    const b = blockOf();
+    const isLink = b?.matches(".ed-doc-profile");
+    const real = isLink ? (ed.resume.basics?.profiles?.length || 0) : (ed.resume[b?.dataset.section]?.length || 0);
+    const i = Number(b?.dataset.index);
+    const noun = isLink ? "link" : sectionOf(b)?.noun || "entry";
+    entryLabel.textContent = b ? (isLink ? "Link" : sectionOf(b)?.label || "Entry") : "Entry";
+    newBtn.lastChild.textContent = `New ${noun}`;
+    newBtn.disabled = !b;
+    bulletBtn.disabled = !b?.querySelector("ul.ed-doc-bullets");
+    upBtn.disabled = !b || i <= 0 || i >= real;
+    downBtn.disabled = !b || i >= real - 1;
+    dupBtn.disabled = !b || isLink || i >= real;
+    delBtn.disabled = !b || i >= real;
+    delBtn.title = delBtn.ariaLabel = `Delete ${noun}`;
+  }
+  const entryBar = h("div.ed-doc-ribbon-group.ed-doc-entry-bar", { role: "toolbar", "aria-label": "Entry" }, entryLabel, newBtn, bulletBtn, upBtn, downBtn, dupBtn, delBtn);
+  // keep the caret in the page while using the ribbon
+  entryBar.addEventListener("mousedown", (e) => e.preventDefault());
+
   const ribbon = h("header.ed-doc-ribbon",
     h("div.ed-doc-ribbon-group", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"),
       btn("undo", "Undo", () => undo(), ".is-icon"), btn("redo", "Redo", () => redo(), ".is-icon")),
-    h("div.ed-doc-ribbon-group", insert, h("span.ed-doc-theme", theme), where),
+    h("div.ed-doc-ribbon-group", insert, h("span.ed-doc-theme", theme)),
+    entryBar, where,
     h("div.ed-doc-ribbon-group.is-end", views,
       btn("print", "Print / PDF", async () => {
         if (mode !== "preview") await setMode("preview");

@@ -2572,3 +2572,8 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-doc-nav { overflow-x: hidden; }
 .ed-doc-nav-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-doc-nav-link[aria-current] { background: var(--tint-a); color: var(--ink-a); font-weight: 600; }
+.ed-doc-entry-bar { gap: 0.15rem; }
+.ed-doc-entry-label { margin-inline-end: 0.35rem; font-size: 0.8rem; font-weight: 650; color: var(--ink-muted); white-space: nowrap; }
+.ed-doc-btn:disabled { opacity: 0.4; cursor: default; background: none; }
+.ed-doc-btn.is-danger:not(:disabled):hover { color: var(--fatal); }
+@media (max-width: 899px) { .ed-doc-entry-label, .ed-doc-entry-bar .ed-doc-btn:not(.is-icon) span { display: none; } }
