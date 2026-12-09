@@ -1570,6 +1570,7 @@ let undoBtn = null;
 let redoBtn = null;
 
 function updateStatus(note) {
+  hooks.onStatus();
   if (undoBtn) undoBtn.disabled = !ed.history?.canUndo;
   if (redoBtn) redoBtn.disabled = !ed.history?.canRedo;
   if (saveBtn) {

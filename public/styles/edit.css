@@ -2695,3 +2695,37 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-doc-btn[hidden] { display: none; }
 .ed-theme-card { position: relative; }
 .ed-theme-badge { position: absolute; top: 0.7rem; left: 0.7rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--color-a); color: var(--on-a); font-size: 0.7rem; font-weight: 650; }
+
+/* ---------- ribbon, compact like a word processor: one big button, small ones stacked beside it ---------- */
+.ed-rb-body { padding: 0.3rem 0.5rem 0.15rem; }
+.ed-rb-panel { align-items: stretch; gap: 0; }
+.ed-rb-group { padding: 0 0.5rem; justify-content: space-between; }
+.ed-rb-items {
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 30px); grid-auto-columns: max-content;
+  align-items: center; gap: 2px 2px; max-width: none; flex: 1;
+}
+.ed-rb-panel .ed-doc-btn { min-height: 30px; height: 30px; padding: 0 0.5rem; gap: 0.35rem; font-size: 0.82rem; justify-content: flex-start; }
+.ed-rb-panel .ed-doc-btn .icon svg { width: 16px; height: 16px; }
+.ed-rb-panel .ed-doc-btn.is-big {
+  grid-row: span 2; height: 62px; min-width: 3.6rem; flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0.25rem 0.5rem; font-size: 0.78rem;
+}
+.ed-rb-panel .ed-doc-btn.is-big .icon svg { width: 22px; height: 22px; }
+.ed-rb-panel .account { grid-row: span 2; display: flex; }
+.ed-rb-caption { margin-top: 0.15rem; font-size: 0.7rem; text-align: center; }
+.ed-rb-empty { grid-row: span 2; align-self: center; font-size: 0.8rem; color: var(--ink-muted); padding: 0 0.4rem; }
+.ed-theme-now { grid-row: span 2; }
+
+/* the save state and Publish, top right */
+.ed-doc-save { font-size: 0.8rem; color: var(--ink-muted); white-space: nowrap; }
+.ed-doc-save[data-tone="warn"] { color: var(--ink-a); }
+.ed-doc-save[data-tone="ok"]::before { content: "✓ "; color: var(--color-o); }
+.ed-doc-publish { min-height: 32px; padding: 0 0.9rem; font-size: 0.85rem; }
+
+/* navigation: one bookmarks button on the rail; the names, with their icons, beside it */
+.ed-doc-rail { width: 44px; }
+.ed-doc-nav-panel .ed-doc-nav-link { display: flex; align-items: center; gap: 0.55rem; }
+.ed-doc-nav-panel .ed-doc-nav-link .icon { flex: none; color: var(--ink-muted); }
+.ed-doc-nav-panel .ed-doc-nav-link .icon svg { width: 16px; height: 16px; }
+.ed-doc-nav-panel .ed-doc-nav-link[aria-current] .icon { color: var(--ink-a); }
+.ed-doc-nav-panel .ed-doc-nav-link span:not(.icon) { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 899px) { .ed-doc-save { display: none; } }

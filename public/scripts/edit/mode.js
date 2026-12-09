@@ -31,10 +31,12 @@ const onResumeRoute = () => {
   const sub = parsePath().sub;
   return sub?.name === "resume" && !!sub.edit;
 };
-let resumeFromPage = false; // opened from the portfolio here, so closing goes Back
+let resumeFromPage = false; // opened from the portfolio's edit page, so closing goes Back there
 function syncResumeEditor() {
   if (onResumeRoute() && !resumeEditorOpen()) {
     openResumeEditor({
+      onPublish: () => publish(),
+      // closing leaves the resume altogether: back to the portfolio, still editing
       onClose: () => {
         if (resumeFromPage) history.back();
         else navigate(`${api.state.base}/edit`, { replace: true });
@@ -49,7 +51,9 @@ function syncResumeEditor() {
 /** The resume viewer offers Edit on your own resume. */
 export const canEditResume = () => !!editKind();
 export function editResume() {
-  goToResumeEditor();
+  // from the viewer: the editor takes its place, and closing it goes to the portfolio
+  resumeFromPage = false;
+  navigate(`${api.state.base}/resume/edit`, { replace: true });
 }
 function goToResumeEditor() {
   resumeFromPage = true;

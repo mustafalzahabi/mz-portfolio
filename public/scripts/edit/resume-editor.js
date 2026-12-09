@@ -12,6 +12,7 @@ import { renderResume, CURATED_THEMES, OWN_THEME } from "../resume/index.js";
 import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-themes.js";
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo } from "./core.js";
+import { dropdown } from "../account.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
@@ -50,7 +51,7 @@ export function openResumeViewer(o) {
 }
 
 /** onClose: runs when the person closes the editor (the close button, Escape). */
-export function openResumeEditor({ onClose = () => {}, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
+export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
   if (open || (readOnly && viewer)) return;
   const doc = () => (readOnly ? resume : ed.resume);
   const themeParam = () => new URLSearchParams(location.search).get("theme");
@@ -187,11 +188,9 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
       goTo(k, label);
     };
     nav.replaceChildren(
-      h("div.ed-doc-rail", { role: "toolbar", "aria-orientation": "vertical", "aria-label": "Sections" },
-        navToggleRail,
-        ...marks.map(([k, label, icon]) => h("a.ed-doc-nav-link.is-mark", { href: `#doc-${k}`, title: label, "aria-label": label, onclick: go(k, label) }, svgIcon(ICONS[icon] || ICONS.doc)))),
+      h("div.ed-doc-rail", navToggleRail),
       h("div.ed-doc-nav-panel", { id: "ed-doc-nav-panel" }, h("p.ed-doc-nav-title", "Sections"),
-        ...marks.map(([k, label]) => h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: go(k, label) }, label))));
+        ...marks.map(([k, label, icon]) => h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: go(k, label) }, svgIcon(ICONS[icon] || ICONS.doc), h("span", label)))));
     refreshInsert();
   }
 
@@ -619,6 +618,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   // Insert: every section, always there; a section you have gets one more entry
   const insertGroup = h("div.ed-rb-items");
   function refreshInsert() {
+    if (!insertGroup.isConnected) return;
     insertGroup.replaceChildren(...SECTIONS.map((x) => {
       const has = (doc()[x.key] || []).length;
       return btn(SECTION_ICONS[x.key] || "plus", x.label, () => {
@@ -733,7 +733,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   let lastField = null;
   const blockOf = () => (lastField?.isConnected ? lastField.closest(".ed-doc-entry, .ed-doc-profile") : null);
   const sectionOf = (block) => SECTIONS.find((x) => x.key === block?.dataset.section);
-  const entryBtn = (icon, label, run, cls = "") => h(`button.ed-doc-btn.is-icon${cls}`, { type: "button", title: label, "aria-label": label, disabled: true, onclick: () => run(blockOf()) }, svgIcon(ICONS[icon]), h("span", label));
+  const entryBtn = (icon, label, run, cls = "") => h(`button.ed-doc-btn${cls}`, { type: "button", title: label, "aria-label": label, disabled: true, onclick: () => run(blockOf()) }, svgIcon(ICONS[icon]), h("span", label));
   const entryLabel = h("span.ed-rb-caption.ed-doc-entry-label", "Entry");
   const newBtn = h("button.ed-doc-btn", { type: "button", disabled: true, onclick: () => { const b = blockOf(); if (b) { sync(); newEntry(b); } } }, svgIcon(ICONS.plus), h("span", "New entry"));
   const bulletBtn = entryBtn("list", "New bullet", (b) => {
@@ -789,6 +789,8 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     entryLabel.textContent = b ? (isLink ? "Link" : sectionOf(b)?.label || "Entry") : "Entry";
     newBtn.lastChild.textContent = `New ${noun}`;
     newBtn.disabled = !b;
+    insertNew.lastChild.textContent = `New ${noun}`;
+    insertNew.disabled = !b;
     bulletBtn.disabled = !b?.querySelector("ul.ed-doc-bullets");
     upBtn.disabled = !b || i <= 0 || i >= real;
     downBtn.disabled = !b || i >= real - 1;
@@ -800,11 +802,18 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     sectionDelBtn.lastChild.textContent = sectionDelBtn.title = sec ? `Remove ${sec.label}` : "Remove section";
     refreshParts();
   }
-  // parts of the entry (or the header) the caret is in: click one to type in it
-  const partsGroupItems = h("div.ed-rb-items");
-  const partsCaption = h("span.ed-rb-caption", "In this entry");
-  const partsGroup = h("div.ed-rb-group", { role: "group", "aria-label": "Parts" }, partsGroupItems, partsCaption);
-  const PART_ICONS = { url: "link", date: "clock", textarea: "doc", list: "list", text: "pencil", email: "mail" };
+  // Insert: the parts this entry (or the header) doesn't have yet; filled ones are on the page already
+  const partsItems = h("div.ed-rb-items");
+  const partsCaption = h("span.ed-rb-caption", "Add to this entry");
+  const partsGroup = h("div.ed-rb-group", { role: "group", "aria-label": "Add to this entry" }, partsItems, partsCaption);
+  const PART_ICONS = { url: "link", date: "clock", list: "list", email: "mail", textarea: "doc" };
+  const newProfile = () => {
+    const b = doc().basics?.profiles?.length ? page.querySelector(".ed-doc-profile:last-of-type") : null;
+    if (b) return (sync(), newEntry(b));
+    const virtual = page.querySelector(".ed-doc-profile .ed-doc-text");
+    virtual?.closest(".ed-doc-head")?.classList.add("is-active");
+    placeCaret(virtual, 0);
+  };
   /** A field's name (its label in the resume schema), not its placeholder. */
   function partLabel(el) {
     const path = JSON.parse(el.dataset.path || "[]");
@@ -819,16 +828,21 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   }
   function refreshParts() {
     const b = blockOf();
-    const head = !b || b.matches(".ed-doc-profile") ? page.querySelector(".ed-doc-head") : null;
-    const scope = b?.matches(".ed-doc-entry") ? b : head;
-    const s = sectionOf(b);
-    partsCaption.textContent = s ? `In this ${s.noun}` : "In the header";
-    const fieldsHere = scope ? [...scope.querySelectorAll(".ed-doc-text:not(li), ul.ed-doc-bullets")] : [];
-    partsGroupItems.replaceChildren(...fieldsHere.map((el) => {
+    const entryEl = b?.matches(".ed-doc-entry") ? b : null;
+    const scope = entryEl || page.querySelector(".ed-doc-head");
+    const s = sectionOf(entryEl);
+    partsCaption.textContent = s ? `Add to this ${s.noun}` : "Add to the header";
+    const seen = new Set();
+    const items = [];
+    for (const el of scope ? scope.querySelectorAll(".ed-doc-text.is-opt.is-empty:not(li), ul.ed-doc-bullets") : []) {
+      if (el.closest(".ed-doc-profile")) continue;
       const isList = el.matches("ul");
-      const kind = isList ? "list" : el.dataset.list ? "list" : el.dataset.kind === "text" && el.dataset.multi ? "textarea" : el.dataset.kind || "text";
-      const label = isList ? "Bullet" : partLabel(el);
-      return btn(PART_ICONS[kind] || "pencil", label.length > 22 ? `${label.slice(0, 21)}…` : label, () => {
+      const path = JSON.parse(el.dataset.path || "[]");
+      const label = isList ? "Bullet point" : path[1] === "location" ? "Location" : partLabel(el);
+      if (seen.has(label)) continue;
+      seen.add(label);
+      const kind = isList || el.dataset.list ? "list" : el.dataset.multi ? "textarea" : el.dataset.kind;
+      items.push(btn(PART_ICONS[kind] || "plus", label, () => {
         if (isList) {
           const last = el.lastElementChild;
           if (last?.textContent.trim()) {
@@ -841,35 +855,48 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
         }
         scope.classList.add("is-active");
         placeCaret(el, "end");
-      }, { title: isList ? "Add a bullet point" : `Type the ${label.toLowerCase()}` });
-    }));
+      }));
+    }
+    if (!entryEl) items.push(btn("link", "Profile link", newProfile, { title: "Add a link such as LinkedIn or GitHub" }));
+    partsItems.replaceChildren(...(items.length ? items : [h("span.ed-rb-empty", "Everything is filled in")]));
   }
+  const insertNew = h("button.ed-doc-btn.is-big", { type: "button", disabled: true, onclick: () => { const b = blockOf(); if (b) { sync(); newEntry(b); } } }, svgIcon(ICONS.plus), h("span", "New entry"));
+  const sectionMenu = dropdown({
+    button: h("button.ed-doc-btn.is-big", { type: "button" }, svgIcon(ICONS.layers), h("span", "Section ▾")),
+    label: "Add a section or an entry to one",
+    className: ".ed-doc-section-menu",
+    items: SECTIONS.map((x) => ({ label: x.label, icon: SECTION_ICONS[x.key] || "plus", onclick: () => {
+      sync();
+      addItem(x.key, false);
+      requestAnimationFrame(() => {
+        const last = [...page.querySelectorAll(`.ed-doc-entry[data-section="${x.key}"]`)].at(-1);
+        last?.scrollIntoView({ behavior: "smooth", block: "center" });
+        placeCaret(last?.querySelector(".ed-doc-text"));
+      });
+    } })),
+  });
 
+  const big = { big: true };
+  newBtn.classList.add("is-big");
   const TABS = [
     ["home", "Home", [
-      group("Undo", btn("undo", "Undo", () => undo(), { cls: ".is-icon" }), btn("redo", "Redo", () => redo(), { cls: ".is-icon" })),
-      group("Clipboard", btn("cut", "Cut", clip.cut), btn("copy", "Copy", clip.copy), btn("paste", "Paste", clip.paste)),
+      group("Clipboard", btn("paste", "Paste", clip.paste, big), btn("cut", "Cut", clip.cut), btn("copy", "Copy", clip.copy)),
+      group("Undo", btn("undo", "Undo", () => undo()), btn("redo", "Redo", () => redo())),
       group(entryLabel, newBtn, bulletBtn, upBtn, downBtn, dupBtn, delBtn),
       group("Section", sectionDelBtn),
     ]],
     ["insert", "Insert", [
+      group("Entry", insertNew),
       partsGroup,
-      group("Sections", insertGroup),
-      group("Header", btn("link", "Link", () => {
-        const b = doc().basics?.profiles?.length ? page.querySelector(".ed-doc-profile:last-of-type") : null;
-        if (b) return (sync(), newEntry(b));
-        const virtual = page.querySelector(".ed-doc-profile .ed-doc-text");
-        virtual?.closest(".ed-doc-head")?.classList.add("is-active");
-        placeCaret(virtual, 0);
-      })),
+      group("Sections", sectionMenu),
     ]],
-    ["design", "Design", [themeGroup, group("See it", btn("eye", "Print preview", () => setMode("preview"), { keep: false }))]],
+    ["design", "Design", [themeGroup, group("Check", btn("eye", "Print preview", () => setMode("preview"), { big: true, keep: false }))]],
     ["view", "View", [
       group("Views", viewBtn("edit", "pencil", "Edit"), viewBtn("preview", "eye", "Print preview")),
       group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
     ]],
     ["print", "Print", [
-      group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false }), viewBtn("preview", "eye", "Print preview")),
+      group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false }), viewBtn("preview", "eye", "Preview")),
       group("Export", btn("download", "resume.json", () => download(), { big: true, keep: false, title: "Download your resume as resume.json" })),
     ]],
   ];
@@ -914,11 +941,33 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     selectTab(TABS[j][0]);
     tabBtns[j].focus();
   });
+  // the same save state as the portfolio editor: every change is kept as a draft; Publish puts it online
+  const saveState = h("span.ed-doc-save", { role: "status", "aria-live": "polite" });
+  const publishBtn = !readOnly && onPublish ? h("button.btn.btn-primary.ed-doc-publish", { type: "button", onclick: async () => {
+    sync();
+    await onPublish();
+    showSave();
+  } }, "Publish") : null;
+  function showSave() {
+    if (readOnly) return;
+    const [text, tone] = ed.saving ? ["Publishing…", "busy"] : ed.dirty ? ["Draft saved · not published", "warn"] : ["Published", "ok"];
+    saveState.textContent = text;
+    saveState.dataset.tone = tone;
+    if (publishBtn) {
+      publishBtn.disabled = !!ed.saving || (!ed.dirty && !!ed.user);
+      publishBtn.textContent = ed.saving ? "Publishing…" : !ed.user ? "Sign in to publish" : "Publish";
+    }
+  }
+  const prevStatus = hooks.onStatus;
+  if (!readOnly) hooks.onStatus = () => {
+    prevStatus();
+    queueMicrotask(showSave);
+  };
   const closeLabel = readOnly ? "Close the resume" : "Close the resume editor";
   const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: closeLabel, "aria-label": closeLabel, onclick: () => dialog.close() }, svgIcon(ICONS.close));
   const editBtn = readOnly && canEdit ? h("button.btn.btn-primary.ed-doc-edit", { type: "button", onclick: () => onEdit() }, svgIcon(ICONS.pencil), "Edit") : null;
   const ribbon = h("header.ed-doc-ribbon",
-    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), tablist, h("span.ed-rb-spacer"), editBtn, ribbonToggle, closeBtn),
+    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), tablist, h("span.ed-rb-spacer"), readOnly ? null : saveState, publishBtn, editBtn, ribbonToggle, closeBtn),
     h("div.ed-rb-body", ...panels));
   function toggleRibbon(show) {
     const collapsed = show === undefined ? !dialog.classList.contains("is-ribbon-collapsed") : !show;
@@ -997,6 +1046,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     document.removeEventListener("selectionchange", onSelect);
     clearTimeout(measureTimer);
     if (!readOnly) hooks.onChange = prevChange;
+    if (!readOnly) hooks.onStatus = prevStatus;
     dialog.remove();
     if (readOnly) viewer = null;
     else open = null;
@@ -1029,6 +1079,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   toggleNav(matchMedia("(max-width: 899px)").matches ? false : remember("mz-doc-nav") !== "hidden");
   draw();
   showTheme();
+  showSave();
   dialog.showModal();
   if (readOnly) {
     viewer = dialog;
