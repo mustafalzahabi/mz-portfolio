@@ -78,6 +78,8 @@ export function parsePath(pathname = location.pathname, base = BASE_PATH) {
   const first = parts[0].toLowerCase();
   if (first === "docs" && parts.length === 1) return { view: "docs" };
   if (first === "edit" && parts.length === 1) return { view: "edit" };
+  // /resume/edit: your own resume in the resume editor
+  if (first === "resume" && parts.length === 2 && parts[1].toLowerCase() === "edit") return { view: "edit", target: "resume" };
   if (first === "preview") {
     if (parts[1] !== "view") return { view: "preview" };
     return { view: "portfolio", preview: true, source: "preview", id: "preview", base: `${base}preview/view`, sub: parseSub(parts.slice(2)) };
@@ -106,6 +108,7 @@ function parseSub(parts) {
   if (kind === "project" && slug) return { name: "project", param: slug };
   if (kind === "tab" && slug) return { name: "tab", param: slug };
   if (kind === "resume" && !slug) return { name: "resume" };
+  if (kind === "resume" && slug.toLowerCase() === "edit") return { name: "resume", edit: true };
   return { name: "missing" };
 }
 

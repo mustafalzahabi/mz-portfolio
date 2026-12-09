@@ -116,7 +116,7 @@ async function route() {
     closeResume();
     resetPortfolio();
     if (path.view === "docs") renderDocs();
-    else if (path.view === "edit") return routeEdit(navigate);
+    else if (path.view === "edit") return routeEdit(navigate, path.target);
     else if (path.view === "preview") renderPreviewEditor((_, { edit }) => navigate(`${BASE_PATH}preview/view${edit ? "?edit" : ""}`));
     else renderLanding();
     focusMain();
@@ -311,7 +311,7 @@ function ctx() {
     // GitHub-backed portfolios have an RSS feed (functions/_post-meta.js)
     feedHref: /^(gh|auto):/.test(state.key || "") ? `${state.base}/feed.xml` : "",
     embedded: EMBEDDED,
-    openResume: () => navigate(`${state.base}/resume${isEditing() ? "?edit" : ""}`),
+    openResume: () => navigate(`${state.base}/resume${isEditing() ? "/edit" : ""}`),
   };
 }
 

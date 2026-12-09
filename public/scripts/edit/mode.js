@@ -24,7 +24,29 @@ import { getResumeFilename } from "../data.js";
 import { buildSlider } from "../components.js";
 import { closeSheet, sheetOpen } from "./sheet.js";
 import { editPopover, closePopover } from "./popover.js";
-import { openResumeEditor } from "./resume-editor.js";
+import { openResumeEditor, closeResumeEditor, resumeEditorOpen } from "./resume-editor.js";
+
+/** {base}/resume/edit: the resume editor, over the resume page, in edit mode. */
+const onResumeRoute = () => !!parsePath().sub?.edit;
+let resumeFromPage = false; // opened from the portfolio here, so closing goes Back
+function syncResumeEditor() {
+  if (onResumeRoute() && !resumeEditorOpen()) {
+    openResumeEditor({
+      onClose: () => {
+        if (resumeFromPage) history.back();
+        else navigate(`${api.state.base}?edit`, { replace: true });
+        resumeFromPage = false;
+      },
+    });
+  } else if (!onResumeRoute() && resumeEditorOpen()) {
+    resumeFromPage = false;
+    closeResumeEditor();
+  }
+}
+function goToResumeEditor() {
+  resumeFromPage = true;
+  navigate(`${api.state.base}/resume/edit`);
+}
 import { canEditReadme, openReadmeEditor, resumeReadmeEdit } from "./readme.js";
 import { editInPlace, focusLater } from "./inline.js";
 import { editPostOnPage } from "./post-page.js";
@@ -65,7 +87,7 @@ export function setupEditing(appApi) {
   addEventListener("beforeunload", beforeUnload);
   // Back to the page as it was before editing: leave edit mode (runs before the app routes)
   addEventListener("popstate", () => {
-    if (editing && !new URLSearchParams(location.search).has("edit")) stopEditing();
+    if (editing && !new URLSearchParams(location.search).has("edit") && !onResumeRoute()) stopEditing();
   });
 }
 
@@ -96,12 +118,13 @@ export function afterRender() {
     if (editing) leaveEditing();
     return;
   }
-  const wantsEdit = new URLSearchParams(location.search).has("edit");
+  const wantsEdit = new URLSearchParams(location.search).has("edit") || onResumeRoute();
   if (editing) {
     // Back to a page without ?edit: that's leaving edit mode
     if (!wantsEdit) return stopEditing();
     if (followRenamedProject() || followRenamedTab()) return;
     decorate();
+    syncResumeEditor();
     return;
   }
   if (wantsEdit) {
@@ -240,6 +263,7 @@ function leaveUi() {
 
 /** ?edit in the address. Entering from a normal page adds a history entry, so Back leaves. */
 function setEditParam(on, { push = false } = {}) {
+  if (onResumeRoute()) return; // the address already says edit
   const url = new URL(location.href);
   if (on === url.searchParams.has("edit")) return;
   if (on) url.searchParams.set("edit", "");
@@ -650,7 +674,7 @@ function decorateHeader() {
     if (!el && !resumeBtn) return;
     e.preventDefault();
     e.stopPropagation();
-    if (resumeBtn) return openResumeEditor();
+    if (resumeBtn) return goToResumeEditor();
     const inMenu = el.closest(".account-menu");
     const anchor = inMenu ? details.querySelector(".profile-more > button") : el;
     if (inMenu) inMenu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
@@ -1627,14 +1651,15 @@ async function publish() {
 }
 
 /** /edit: your own portfolio in edit mode, or a preview with every section when signed out. */
-export async function routeEdit(go) {
+export async function routeEdit(go, target) {
+  const edit = target === "resume" ? "/resume/edit" : "?edit";
   const s = session();
   if (s?.account) {
-    go(`${myPortfolioPath()}?edit`, { replace: true });
+    go(`${myPortfolioPath()}${edit}`, { replace: true });
     return;
   }
   if (s?.provider === "github") {
-    go(`${BASE_PATH}${encodeURIComponent(s.user.login)}?edit`, { replace: true });
+    go(`${BASE_PATH}${encodeURIComponent(s.user.login)}${edit}`, { replace: true });
     return;
   }
   if (s?.provider === "google") {
@@ -1647,7 +1672,7 @@ export async function routeEdit(go) {
         const resume = { ...blankScaffold(), basics: { name: s.user.name || "" } };
         await backend.writeResume(null, `${JSON.stringify(prune(resume), null, 2)}\n`, getResumeFilename());
       }
-      go(`${backend.homePath(own?.source)}?edit`, { replace: true });
+      go(`${backend.homePath(own?.source)}${edit}`, { replace: true });
     } catch (e) {
       toast(e.message, "error");
       go(BASE_PATH, { replace: true });
@@ -1661,5 +1686,5 @@ export async function routeEdit(go) {
   } catch {
     /* storage full — the preview page explains */
   }
-  go(`${BASE_PATH}preview/view?edit`, { replace: true });
+  go(`${BASE_PATH}preview/view${edit}`, { replace: true });
 }

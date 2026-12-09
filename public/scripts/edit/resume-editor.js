@@ -8,19 +8,29 @@
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { selectMenu } from "../ui.js";
 import { renderResume, CURATED_THEMES } from "../resume/index.js";
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo } from "./core.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
-import { dropdown } from "../account.js";
 
 let open = null;
+const SECTION_ICONS = { work: "folder", projects: "layers", education: "doc", skills: "zap", volunteer: "user", awards: "star", certificates: "check", publications: "file", languages: "globe", interests: "tag", references: "quote" };
 const PAGE_WIDTH = 816;
 const INLINE_LISTS = new Set(["keywords", "roles", "courses"]);
 
-export function openResumeEditor() {
+/** Is the resume editor showing? */
+export const resumeEditorOpen = () => !!open;
+/** Closes it without asking the route to move (the route already moved). */
+export function closeResumeEditor() {
+  if (!open) return;
+  const d = open;
+  d.dataset.quiet = "1";
+  d.close();
+}
+
+/** onClose: runs when the person closes the editor (the close button, Escape). */
+export function openResumeEditor({ onClose = () => {} } = {}) {
   if (open) return;
   const prevChange = hooks.onChange;
   const themeOf = () => ed.resume.meta?.theme || normalizeConfig(ed.resume.meta || {}).config.resume.theme || "even";
@@ -154,10 +164,11 @@ export function openResumeEditor() {
     restoreCaret(caret);
     stats();
 
-    nav.replaceChildren(h("p.ed-doc-nav-title", "Navigation"), ...
+    nav.replaceChildren(h("div.ed-doc-nav-head", h("p.ed-doc-nav-title", "Navigation"),
+      h("button.ed-doc-btn.is-icon", { type: "button", title: "Hide navigation", "aria-label": "Hide navigation", onclick: () => toggleNav(false) }, svgIcon(ICONS.chevronLeft))), ...
       [["basics", "Name & contact"], ...shown.map((s) => [s.key, s.label])].map(([k, label]) =>
         h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: (e) => { e.preventDefault(); page.querySelector(`#doc-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, label)));
-    insert.replaceWith((insert = insertMenu()));
+    refreshInsert();
   }
 
   // ---------- text in, text out ----------
@@ -517,13 +528,15 @@ export function openResumeEditor() {
   document.addEventListener("selectionchange", onSelect);
 
   // status bar: words, and pages as the chosen theme prints them (measured off-screen)
-  const statusBar = h("footer.ed-doc-status", { role: "status" });
+  const statusWords = h("span.ed-doc-words");
+  const statusNote = h("span.ed-doc-note", { role: "status", "aria-live": "polite" });
+  const statusBar = h("footer.ed-doc-status", where, statusNote, statusWords);
   const measure = h("iframe.ed-doc-measure", { "aria-hidden": "true", tabindex: "-1", sandbox: "allow-same-origin", title: "" });
   let pages = null;
   let measureTimer = null;
   const showStats = () => {
     const words = allFields().reduce((n, el) => n + (el.textContent.match(/\S+/g) || []).length, 0);
-    statusBar.textContent = `${words} words${pages ? ` · about ${pages} ${pages === 1 ? "page" : "pages"} printed` : ""}`;
+    statusWords.textContent = `${words} words${pages ? ` · about ${pages} ${pages === 1 ? "page" : "pages"} printed` : ""}`;
   };
   function stats() {
     showStats();
@@ -542,41 +555,81 @@ export function openResumeEditor() {
   }
 
   // ---------- ribbon ----------
-  const insertMenu = () => {
-    const missing = SECTIONS.filter((s) => !(ed.resume[s.key] || []).length);
-    return dropdown({
-      button: h("button.ed-doc-btn", { type: "button" }, svgIcon(ICONS.plus), h("span", "Insert")),
-      label: "Insert a section",
-      className: ".ed-doc-insert",
-      items: missing.length ? missing.map((s) => ({ label: s.label, onclick: () => {
-        addItem(s.key, false);
-        requestAnimationFrame(() => {
-          page.querySelector(`#doc-${s.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-          placeCaret(page.querySelector(`#doc-${s.key} .ed-doc-text`));
-        });
-      } })) : [{ label: "Every section is in", onclick: () => {} }],
-    });
+  // ---------- ribbon: tabs like a word processor ----------
+  const remember = (k, v) => {
+    try {
+      if (v !== undefined) localStorage.setItem(k, v);
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
   };
-  let insert = h("span");
+  const btn = (icon, label, onclick, { big = false, cls = "", title = label, keep = true } = {}) => {
+    const el = h(`button.ed-doc-btn${big ? ".is-big" : ""}${cls}`, { type: "button", title, onclick }, svgIcon(ICONS[icon] || ICONS.doc), h("span", label));
+    if (keep) el.addEventListener("mousedown", (e) => e.preventDefault()); // the caret stays in the page
+    return el;
+  };
+  const group = (caption, ...kids) => h("div.ed-rb-group", { role: "group", "aria-label": typeof caption === "string" ? caption : "Entry" },
+    h("div.ed-rb-items", ...kids), typeof caption === "string" ? h("span.ed-rb-caption", caption) : caption);
+
+  // Insert: every section, always there; a section you have gets one more entry
+  const insertGroup = h("div.ed-rb-items");
+  function refreshInsert() {
+    insertGroup.replaceChildren(...SECTIONS.map((x) => {
+      const has = (ed.resume[x.key] || []).length;
+      return btn(SECTION_ICONS[x.key] || "plus", x.label, () => {
+        sync();
+        addItem(x.key, false);
+        requestAnimationFrame(() => {
+          const last = [...page.querySelectorAll(`.ed-doc-entry[data-section="${x.key}"]`)].at(-1);
+          last?.scrollIntoView({ behavior: "smooth", block: "center" });
+          placeCaret(last?.querySelector(".ed-doc-text"));
+        });
+      }, { title: has ? `Add a ${x.noun} to ${x.label}` : `Add ${x.label}` });
+    }));
+  }
   const themes = CURATED_THEMES.some((t) => t.name === themeOf()) ? CURATED_THEMES : [...CURATED_THEMES, { name: themeOf(), label: themeOf() }];
-  const theme = selectMenu({
-    options: themes.map((t) => ({ value: t.name, label: t.label })),
-    value: themeOf(),
-    onChange: (v) => {
-      setPath(ed.resume, ["meta", "theme"], v);
+  const themeBtns = themes.map((t) => {
+    const el = btn("palette", t.label, () => {
+      setPath(ed.resume, ["meta", "theme"], t.name);
       changed();
+      themeBtns.forEach((x) => x.setAttribute("aria-pressed", String(x === el)));
       if (mode === "preview") renderPreview();
-    },
+      else stats();
+    }, { keep: false });
+    el.setAttribute("aria-pressed", String(t.name === themeOf()));
+    return el;
   });
-  theme.control.setAttribute("aria-label", "Theme");
-  const views = h("div.ed-doc-views", { role: "radiogroup", "aria-label": "View" }, [["edit", "Edit"], ["preview", "Print preview"]].map(([v, label]) =>
-    h("button.ed-doc-view", { type: "button", role: "radio", "aria-checked": String(v === "edit"), dataset: { v }, onclick: () => setMode(v) }, label)));
-  const btn = (icon, label, onclick, cls = "") => h(`button.ed-doc-btn${cls}`, { type: "button", title: label, "aria-label": label, onclick }, svgIcon(ICONS[icon]), h("span", label));
+  const viewBtn = (v, icon, label) => {
+    const el = btn(icon, label, () => setMode(v), { big: true, keep: false });
+    el.dataset.v = v;
+    el.setAttribute("aria-pressed", String(v === mode));
+    return el;
+  };
+  const navToggle = btn("sidebar", "Navigation", () => toggleNav(), { keep: false });
+  const ribbonToggle = btn("chevronUp", "Collapse ribbon", () => toggleRibbon(), { keep: false, cls: ".is-icon" });
+  const printNow = async () => {
+    if (mode !== "preview") await setMode("preview");
+    frame.contentWindow?.print();
+  };
+  const clip = {
+    cut: () => document.execCommand("cut"),
+    copy: () => document.execCommand("copy"),
+    paste: async () => {
+      try {
+        paste(await navigator.clipboard.readText());
+      } catch {
+        toastLike("Your browser keeps the clipboard private here: press Ctrl+V (⌘V) to paste.");
+      }
+    },
+  };
+  const toastLike = (msg) => { statusNote.textContent = msg; setTimeout(() => (statusNote.textContent = ""), 5000); };
+
   let lastField = null;
   const blockOf = () => (lastField?.isConnected ? lastField.closest(".ed-doc-entry, .ed-doc-profile") : null);
   const sectionOf = (block) => SECTIONS.find((x) => x.key === block?.dataset.section);
   const entryBtn = (icon, label, run, cls = "") => h(`button.ed-doc-btn.is-icon${cls}`, { type: "button", title: label, "aria-label": label, disabled: true, onclick: () => run(blockOf()) }, svgIcon(ICONS[icon]), h("span", label));
-  const entryLabel = h("span.ed-doc-entry-label", "Entry");
+  const entryLabel = h("span.ed-rb-caption.ed-doc-entry-label", "Entry");
   const newBtn = h("button.ed-doc-btn", { type: "button", disabled: true, onclick: () => { const b = blockOf(); if (b) { sync(); newEntry(b); } } }, svgIcon(ICONS.plus), h("span", "New entry"));
   const bulletBtn = entryBtn("list", "New bullet", (b) => {
     const ul = b?.querySelector("ul.ed-doc-bullets");
@@ -631,21 +684,72 @@ export function openResumeEditor() {
     delBtn.disabled = !b || i >= real;
     delBtn.title = delBtn.ariaLabel = `Delete ${noun}`;
   }
-  const entryBar = h("div.ed-doc-ribbon-group.ed-doc-entry-bar", { role: "toolbar", "aria-label": "Entry" }, entryLabel, newBtn, bulletBtn, upBtn, downBtn, dupBtn, delBtn);
-  // keep the caret in the page while using the ribbon
-  entryBar.addEventListener("mousedown", (e) => e.preventDefault());
-
+  const TABS = [
+    ["home", "Home", [
+      group("Undo", btn("undo", "Undo", () => undo(), { cls: ".is-icon" }), btn("redo", "Redo", () => redo(), { cls: ".is-icon" })),
+      group("Clipboard", btn("cut", "Cut", clip.cut), btn("copy", "Copy", clip.copy), btn("paste", "Paste", clip.paste)),
+      group(entryLabel, newBtn, bulletBtn, upBtn, downBtn, dupBtn, delBtn),
+    ]],
+    ["insert", "Insert", [
+      group("Sections", insertGroup),
+      group("Header", btn("link", "Link", () => {
+        const b = ed.resume.basics?.profiles?.length ? page.querySelector(".ed-doc-profile:last-of-type") : null;
+        if (b) return (sync(), newEntry(b));
+        const virtual = page.querySelector(".ed-doc-profile .ed-doc-text");
+        virtual?.closest(".ed-doc-head")?.classList.add("is-active");
+        placeCaret(virtual, 0);
+      })),
+    ]],
+    ["design", "Design", [group("Theme", ...themeBtns), group("See it", btn("eye", "Print preview", () => setMode("preview"), { keep: false }))]],
+    ["view", "View", [
+      group("Views", viewBtn("edit", "pencil", "Edit"), viewBtn("preview", "eye", "Print preview")),
+      group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
+    ]],
+    ["print", "Print", [group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false }), viewBtn("preview", "eye", "Print preview"))]],
+  ];
+  let tab = remember("mz-doc-tab") || "home";
+  if (!TABS.some(([k]) => k === tab)) tab = "home";
+  const tabBtns = TABS.map(([k, label]) => h("button.ed-rb-tab", {
+    type: "button", role: "tab", id: `ed-rb-tab-${k}`, "aria-controls": `ed-rb-panel-${k}`, "aria-selected": String(k === tab),
+    onclick: () => selectTab(k), ondblclick: () => toggleRibbon(),
+  }, label));
+  const panels = TABS.map(([k, , groups]) => h("div.ed-rb-panel", { role: "tabpanel", id: `ed-rb-panel-${k}`, "aria-labelledby": `ed-rb-tab-${k}`, hidden: k !== tab }, ...groups));
+  // buttons in the ribbon don't take the caret out of the page
+  panels.forEach((x) => x.addEventListener("mousedown", (e) => e.target.closest("button") && e.preventDefault()));
+  function selectTab(k) {
+    tab = k;
+    remember("mz-doc-tab", k);
+    tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(TABS[i][0] === k)));
+    panels.forEach((p, i) => (p.hidden = TABS[i][0] !== k));
+    if (dialog.classList.contains("is-ribbon-collapsed")) toggleRibbon(true);
+  }
+  const tablist = h("div.ed-rb-tabs", { role: "tablist", "aria-label": "Ribbon" }, ...tabBtns);
+  tablist.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = TABS.findIndex(([k]) => k === tab);
+    const j = (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+    selectTab(TABS[j][0]);
+    tabBtns[j].focus();
+  });
+  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: "Close the resume editor", "aria-label": "Close the resume editor", onclick: () => dialog.close() }, svgIcon(ICONS.close));
   const ribbon = h("header.ed-doc-ribbon",
-    h("div.ed-doc-ribbon-group", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"),
-      btn("undo", "Undo", () => undo(), ".is-icon"), btn("redo", "Redo", () => redo(), ".is-icon")),
-    h("div.ed-doc-ribbon-group", insert, h("span.ed-doc-theme", theme)),
-    entryBar, where,
-    h("div.ed-doc-ribbon-group.is-end", views,
-      btn("print", "Print / PDF", async () => {
-        if (mode !== "preview") await setMode("preview");
-        frame.contentWindow?.print();
-      }),
-      h("button.btn.btn-primary.ed-doc-done", { type: "button", onclick: () => dialog.close() }, "Done")));
+    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), tablist, h("span.ed-rb-spacer"), ribbonToggle, closeBtn),
+    h("div.ed-rb-body", ...panels));
+  function toggleRibbon(show) {
+    const collapsed = show === undefined ? !dialog.classList.contains("is-ribbon-collapsed") : !show;
+    dialog.classList.toggle("is-ribbon-collapsed", collapsed);
+    remember("mz-doc-ribbon", collapsed ? "collapsed" : "open");
+    ribbonToggle.replaceChildren(svgIcon(ICONS[collapsed ? "chevronDown" : "chevronUp"]), h("span", collapsed ? "Show ribbon" : "Collapse ribbon"));
+    ribbonToggle.title = collapsed ? "Show ribbon" : "Collapse ribbon";
+  }
+  function toggleNav(show) {
+    const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
+    dialog.classList.toggle("is-nav-hidden", hidden);
+    remember("mz-doc-nav", hidden ? "hidden" : "shown");
+    navToggle.setAttribute("aria-pressed", String(!hidden));
+    navOpen.hidden = !hidden;
+  }
+  const navOpen = h("button.ed-doc-btn.ed-doc-nav-open", { type: "button", title: "Show navigation", hidden: true, onclick: () => toggleNav(true) }, svgIcon(ICONS.chevronRight), h("span", "Navigation"));
 
   // ---------- print preview ----------
   const frame = h("iframe.ed-re-frame", { title: "Print preview", sandbox: "allow-same-origin allow-modals" });
@@ -681,14 +785,14 @@ export function openResumeEditor() {
   };
   function setMode(v) {
     mode = v;
-    views.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === v)));
+    dialog.querySelectorAll(".ed-rb-panel [data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
     page.hidden = v !== "edit";
     preview.hidden = v !== "preview";
     dialog.dataset.mode = v;
     return v === "preview" ? renderPreview() : Promise.resolve();
   }
 
-  const canvas = h("main.ed-doc-canvas", page, preview);
+  const canvas = h("main.ed-doc-canvas", navOpen, page, preview);
   const dialog = h("dialog.ed-doc", { "aria-label": "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
   const ro = new ResizeObserver(fit);
   ro.observe(canvas);
@@ -709,6 +813,7 @@ export function openResumeEditor() {
     hooks.onChange = prevChange;
     dialog.remove();
     open = null;
+    if (!dialog.dataset.quiet) onClose();
   });
   dialog.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;
@@ -725,6 +830,8 @@ export function openResumeEditor() {
   });
 
   document.body.appendChild(dialog);
+  toggleRibbon(remember("mz-doc-ribbon") !== "collapsed");
+  toggleNav(remember("mz-doc-nav") !== "hidden");
   draw();
   dialog.showModal();
   open = dialog;
