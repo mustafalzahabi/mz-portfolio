@@ -98,6 +98,11 @@ export function parsePath(pathname = location.pathname, base = BASE_PATH) {
 }
 
 function parseSub(parts) {
+  // <page>/edit: that page in edit mode
+  if (parts.length && parts.at(-1).trim().toLowerCase() === "edit") {
+    const page = parseSub(parts.slice(0, -1));
+    return page.name === "missing" ? page : { ...page, edit: true };
+  }
   const [kind, slug, ...rest] = parts.map((p) => p.trim());
   if (!kind) return { name: "profile" };
   // blog/<series>/<post>: a part of a series
@@ -108,7 +113,6 @@ function parseSub(parts) {
   if (kind === "project" && slug) return { name: "project", param: slug };
   if (kind === "tab" && slug) return { name: "tab", param: slug };
   if (kind === "resume" && !slug) return { name: "resume" };
-  if (kind === "resume" && slug.toLowerCase() === "edit") return { name: "resume", edit: true };
   return { name: "missing" };
 }
 
@@ -145,6 +149,20 @@ export function navigate(path, { replace = false } = {}) {
 }
 
 /** Two paths of the same portfolio (same first segment, or both under preview/view). */
+/** Is this address a page in edit mode? (<page>/edit; ?edit from older links counts too) */
+export function isEditUrl(pathname = location.pathname, search = location.search) {
+  return !!parsePath(pathname).sub?.edit || new URLSearchParams(search).has("edit");
+}
+
+/** The same address with /edit added (on) or taken off; an old ?edit is dropped. */
+export function editPath(href, on = true) {
+  const u = new URL(href, location.origin);
+  u.searchParams.delete("edit");
+  let path = u.pathname.replace(/\/edit\/?$/i, "");
+  if (on) path = `${path.replace(/\/$/, "")}/edit`;
+  return path + u.search.replace(/=(&|$)/, "$1") + u.hash;
+}
+
 function sameSite(a, b) {
   const head = (p) => p.slice(BASE_PATH.length).split("/").slice(0, p.slice(BASE_PATH.length).startsWith("preview/") ? 2 : 1).join("/");
   return head(a) !== "" && head(a) === head(b);
@@ -160,8 +178,10 @@ export function interceptLinks(root = document) {
     if (url.origin !== location.origin || !url.pathname.startsWith(BASE_PATH)) return;
     if (url.pathname.startsWith("/api/") || /^\/privacy(\.html)?$/.test(url.pathname)) return; // server routes and static pages → real navigation
     // While editing, pages of the same portfolio open in edit mode too
-    if (new URLSearchParams(location.search).has("edit") && !url.searchParams.has("edit") && sameSite(url.pathname, location.pathname)) {
-      url.search = url.search ? `${url.search}&edit` : "?edit";
+    if (isEditUrl() && !isEditUrl(url.pathname, url.search) && sameSite(url.pathname, location.pathname)) {
+      const to = new URL(editPath(url.pathname + url.search + url.hash), location.origin);
+      url.pathname = to.pathname;
+      url.search = to.search;
     }
     const samePage = url.pathname === location.pathname && url.search === location.search;
     if (samePage && url.hash) return; // in-page anchor → native

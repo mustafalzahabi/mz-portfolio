@@ -302,3 +302,15 @@ test("latex: environments, roots, scripts and safety", async () => {
   assert.doesNotMatch(latexToMathml(String.raw`\text{<script>}`), /<script>/);
   assert.deepEqual(unknownCommands(String.raw`\foo + \alpha`), ["foo"]);
 });
+
+test("router: <page>/edit is that page in edit mode", () => {
+  const sub = (path) => parsePath(path, "/").sub;
+  assert.deepEqual(sub("/octocat/edit"), { name: "profile", edit: true });
+  assert.deepEqual(sub("/octocat/resume/edit"), { name: "resume", edit: true });
+  assert.deepEqual(sub("/octocat/blog/edit"), { name: "blog", edit: true });
+  assert.deepEqual(sub("/octocat/tab/notes/edit"), { name: "tab", param: "notes", edit: true });
+  assert.deepEqual(sub("/octocat/blog/series/part-1/edit"), { name: "post", param: "part-1", series: "series", edit: true });
+  assert.deepEqual(sub("/preview/view/edit"), { name: "profile", edit: true });
+  assert.deepEqual(parsePath("/resume/edit", "/"), { view: "edit", target: "resume" });
+  assert.deepEqual(parsePath("/edit", "/"), { view: "edit" });
+});

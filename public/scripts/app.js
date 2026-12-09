@@ -8,7 +8,7 @@ import { completeSignIn, isSignInReturn } from "./account.js";
 import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion } from "./utils.js";
 import { ICONS } from "./icons.js";
 import { debug } from "./log.js";
-import { BASE_PATH, parsePath, rescueRedirect, interceptLinks, navigate } from "./router.js";
+import { BASE_PATH, parsePath, rescueRedirect, interceptLinks, navigate, isEditUrl } from "./router.js";
 import { repairSession } from "./github.js";
 import { initTheme, setOwnerDefault } from "./theme.js";
 import { normalizeConfig, applyStyleConfig, resetStyleConfig } from "./config.js";
@@ -117,7 +117,7 @@ async function route() {
     resetPortfolio();
     if (path.view === "docs") renderDocs();
     else if (path.view === "edit") return routeEdit(navigate, path.target);
-    else if (path.view === "preview") renderPreviewEditor((_, { edit }) => navigate(`${BASE_PATH}preview/view${edit ? "?edit" : ""}`));
+    else if (path.view === "preview") renderPreviewEditor((_, { edit }) => navigate(`${BASE_PATH}preview/view${edit ? "/edit" : ""}`));
     else renderLanding();
     focusMain();
     return;
@@ -392,8 +392,9 @@ function renderSub(sub) {
       return;
     }
     // Every post answers at its own address: series parts live under their series
-    if (post && `${state.base}/blog/${postPath(post)}` !== location.pathname) {
-      history.replaceState(history.state, "", `${state.base}/blog/${postPath(post)}${location.search}${location.hash}`);
+    const postHere = `${state.base}/blog/${postPath(post)}${isEditUrl() ? "/edit" : ""}`;
+    if (post && postHere !== location.pathname) {
+      history.replaceState(history.state, "", `${postHere}${location.search}${location.hash}`);
     }
     if (state.page === "blog" || state.page?.startsWith("series:")) state.blogScroll = scrollY; // back to the same spot in the list
     ensureShell("post");

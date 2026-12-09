@@ -1,6 +1,6 @@
 // ============================================================================
 // EDIT MODE — edit a portfolio right on its pages. Your own portfolio and
-// preview pages get a pencil button. Edit mode is a page of its own (?edit):
+// preview pages get a pencil button. Edit mode is a page of its own (<page>/edit):
 // entering it adds a history entry, so Back (or Done) leaves it, and links
 // inside the portfolio stay in it. Text is typed in place; projects, posts and
 // custom pages are edited on their own pages; site settings have their own
@@ -10,7 +10,7 @@
 
 import { h, svgIcon, toast, copyText, downloadFile } from "../utils.js";
 import { ICONS, networkIcon } from "../icons.js";
-import { BASE_PATH, parsePath, navigate } from "../router.js";
+import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
 import { markdownToHtml } from "../markdown.js";
 import { markdownEditor } from "./markdown-editor.js";
@@ -27,14 +27,17 @@ import { editPopover, closePopover } from "./popover.js";
 import { openResumeEditor, closeResumeEditor, resumeEditorOpen } from "./resume-editor.js";
 
 /** {base}/resume/edit: the resume editor, over the resume page, in edit mode. */
-const onResumeRoute = () => !!parsePath().sub?.edit;
+const onResumeRoute = () => {
+  const sub = parsePath().sub;
+  return sub?.name === "resume" && !!sub.edit;
+};
 let resumeFromPage = false; // opened from the portfolio here, so closing goes Back
 function syncResumeEditor() {
   if (onResumeRoute() && !resumeEditorOpen()) {
     openResumeEditor({
       onClose: () => {
         if (resumeFromPage) history.back();
-        else navigate(`${api.state.base}?edit`, { replace: true });
+        else navigate(`${api.state.base}/edit`, { replace: true });
         resumeFromPage = false;
       },
     });
@@ -92,7 +95,7 @@ export function setupEditing(appApi) {
   addEventListener("beforeunload", beforeUnload);
   // Back to the page as it was before editing: leave edit mode (runs before the app routes)
   addEventListener("popstate", () => {
-    if (editing && !new URLSearchParams(location.search).has("edit") && !onResumeRoute()) stopEditing();
+    if (editing && !isEditUrl()) stopEditing();
   });
 }
 
@@ -123,9 +126,11 @@ export function afterRender() {
     if (editing) leaveEditing();
     return;
   }
-  const wantsEdit = new URLSearchParams(location.search).has("edit") || onResumeRoute();
+  // an older ?edit link becomes <page>/edit
+  if (new URLSearchParams(location.search).has("edit")) history.replaceState(history.state, "", editPath(location.href));
+  const wantsEdit = isEditUrl();
   if (editing) {
-    // Back to a page without ?edit: that's leaving edit mode
+    // Back to a page without /edit: that's leaving edit mode
     if (!wantsEdit) return stopEditing();
     if (followRenamedProject() || followRenamedTab()) return;
     decorate();
@@ -266,14 +271,10 @@ function leaveUi() {
   bindControls({});
 }
 
-/** ?edit in the address. Entering from a normal page adds a history entry, so Back leaves. */
+/** <page>/edit in the address. Entering from a normal page adds a history entry, so Back leaves. */
 function setEditParam(on, { push = false } = {}) {
-  if (onResumeRoute()) return; // the address already says edit
-  const url = new URL(location.href);
-  if (on === url.searchParams.has("edit")) return;
-  if (on) url.searchParams.set("edit", "");
-  else url.searchParams.delete("edit");
-  const href = url.pathname + url.search.replace(/=(&|$)/, "$1") + url.hash;
+  if (on === isEditUrl()) return;
+  const href = editPath(location.href, on);
   if (on && push) history.pushState({ mzEdit: true }, "", href);
   else history.replaceState(history.state, "", href);
 }
@@ -323,7 +324,7 @@ function followRenamedProject() {
   if (wanted == null || sub?.name !== "project") return false;
   const p = vm.projects.find((x) => x.fromResume !== false && x.order === wanted);
   if (!p || sub.param === p.slug) return false;
-  history.replaceState(history.state, "", `${base}/project/${encodeURIComponent(p.slug)}${location.search}`);
+  history.replaceState(history.state, "", `${base}/project/${encodeURIComponent(p.slug)}/edit/edit${location.search}`);
   api.rerender(ed.resume);
   return true;
 }
@@ -458,7 +459,7 @@ async function addTab() {
   changed();
   await rerenderNow();
   const t = cfg().tabs.find((x) => x.index === ed.tabIndex);
-  if (t) navigate(`${api.state.base}/tab/${encodeURIComponent(t.slug)}?edit`);
+  if (t) navigate(`${api.state.base}/tab/${encodeURIComponent(t.slug)}/edit`);
   focusLater("#view .tab-page #tab-title", { atEnd: false });
 }
 
@@ -468,7 +469,7 @@ function decorateTabsNav() {
   if (!inner || inner.querySelector(".ed-tab-add")) return;
   for (const t of cfg().tabs.filter((x) => x.type === "link")) {
     const a = inner.querySelector(`a.tab[data-tab="${CSS.escape(t.slug)}"]`);
-    if (a) a.href = `${api.state.base}/tab/${encodeURIComponent(t.slug)}?edit`;
+    if (a) a.href = `${api.state.base}/tab/${encodeURIComponent(t.slug)}/edit`;
   }
   inner.appendChild(h("button.tab.ed-tab-add", { type: "button", "aria-label": "Add a page", title: "Add a page", onclick: addTab }, svgIcon(ICONS.plus)));
 }
@@ -526,7 +527,7 @@ function decorateTab(slug) {
     tabsList().splice(i, 1);
     ed.tabIndex = null;
     changed();
-    navigate(`${api.state.base}?edit`);
+    navigate(`${api.state.base}/edit`);
   };
   const draw = () => {
     const t = raw();
@@ -1444,9 +1445,9 @@ async function mountPostEditor(target, post) {
     backHref: `${base}/blog`,
     // A new or renamed post has a new address: load it fresh there
     onSaved: (p) => {
-      if (!post || p.slug !== post.slug) location.assign(`${base}/blog/${encodeURIComponent(p.slug)}?edit`);
+      if (!post || p.slug !== post.slug) location.assign(`${base}/blog/${encodeURIComponent(p.slug)}/edit`);
     },
-    onDeleted: () => location.assign(`${base}/blog?edit`),
+    onDeleted: () => location.assign(`${base}/blog/edit`),
   });
 }
 
@@ -1498,7 +1499,7 @@ function editProject(p) {
   const sub = parsePath().sub;
   if (sub?.name === "project" && sub.param === p.slug) return;
   ed.projectIndex = p.fromResume === false ? null : p.order;
-  navigate(`${api.state.base}/project/${encodeURIComponent(p.slug)}?edit`);
+  navigate(`${api.state.base}/project/${encodeURIComponent(p.slug)}/edit`);
 }
 
 
@@ -1524,7 +1525,7 @@ function addProject() {
 function editPost(post) {
   const sub = parsePath().sub;
   if (sub?.name === "post" && sub.param === post.slug) return;
-  navigate(`${api.state.base}/blog/${encodeURIComponent(post.slug)}?edit`);
+  navigate(`${api.state.base}/blog/${encodeURIComponent(post.slug)}/edit`);
 }
 
 
@@ -1657,7 +1658,7 @@ async function publish() {
 
 /** /edit: your own portfolio in edit mode, or a preview with every section when signed out. */
 export async function routeEdit(go, target) {
-  const edit = target === "resume" ? "/resume/edit" : "?edit";
+  const edit = target === "resume" ? "/resume/edit" : "/edit";
   const s = session();
   if (s?.account) {
     go(`${myPortfolioPath()}${edit}`, { replace: true });
