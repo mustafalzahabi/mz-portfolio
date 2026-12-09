@@ -108,9 +108,10 @@ export const isEditing = () => editing;
 /** The resume viewer's theme picker: in edit mode the choice becomes the portfolio's theme. */
 export function setResumeTheme(name) {
   if (!editing) return;
-  setPath(ed.resume, ["meta", "theme"], name);
+  // this site's look (mz-config resume.theme); meta.theme stays the registry's theme
+  setCfg(["resume", "theme"], name === (ed.resume.meta?.theme || "portfolio") ? "" : name);
   changed();
-  toast(`Resume theme set to ${name}. Publish to keep it.`);
+  toast(`This site's resume theme is now ${name}. Publish to keep it.`);
 }
 
 /** Who may edit what's on screen: "own", "preview" or null. */

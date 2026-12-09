@@ -11,7 +11,7 @@ import { ICONS } from "../icons.js";
 import { renderResume, CURATED_THEMES, OWN_THEME } from "../resume/index.js";
 import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-themes.js";
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
-import { ed, hooks, changed, undo, redo } from "./core.js";
+import { ed, hooks, changed, undo, redo, setCfg } from "./core.js";
 import { dropdown } from "../account.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
@@ -63,7 +63,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   };
   const prevChange = hooks.onChange;
-  const themeOf = () => (readOnly && viewTheme) || doc().meta?.theme || normalizeConfig(doc().meta || {}).config.resume.theme || "even";
+  const themeOf = () => (readOnly && viewTheme) || normalizeConfig(doc().meta || {}).config.resume.theme;
   let typing = false;
   let mode = readOnly ? "preview" : "edit";
 
@@ -645,7 +645,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       setThemeParam(name);
       onThemeChange(name);
     } else {
-      setPath(doc(), ["meta", "theme"], name);
+      // this site's look lives in the mz-config; meta.theme stays the registry's choice
+      setCfg(["resume", "theme"], name === (doc().meta?.theme || OWN_THEME.name) ? "" : name);
       changed();
     }
     showTheme();
@@ -665,27 +666,35 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     }, pic, h("span.ed-theme-name", label), name === defaultTheme() ? h("span.ed-theme-badge", "Default") : null);
     const odd = [...new Set([current, defaultTheme()])].filter((n) => n && n !== OWN_THEME.name && !OFFICIAL_THEMES.includes(n));
     const extra = odd.map((n) => card(n, labelOf(n), h("span.ed-theme-noimg", svgIcon(ICONS.doc))));
+    const ownPic = h("img", { src: "/assets/themes/mz-portfolio-default.webp", alt: "", decoding: "async" });
+    const ownGrid = h("div.ed-theme-grid.is-own", { role: "list" }, card(OWN_THEME.name, OWN_THEME.label, ownPic));
     const grid = h("div.ed-theme-grid", { role: "list" },
-      card(OWN_THEME.name, OWN_THEME.label, h("span.ed-theme-noimg.is-own", svgIcon(ICONS.doc))),
       ...extra,
       ...OFFICIAL_THEMES.map((n) => card(n, labelOf(n), thumb(n))));
+    const extHead = h("h3.ed-theme-heading", "External themes");
     const empty = h("p.ed-theme-empty", { hidden: true }, "No theme by that name.");
     search.addEventListener("input", () => {
       const q = search.value.trim().toLowerCase();
       let shown = 0;
-      for (const c of grid.children) {
-        c.hidden = !!q && !c.dataset.q.includes(q);
-        if (!c.hidden) shown++;
+      for (const g of [ownGrid, grid]) {
+        let inGroup = 0;
+        for (const c of g.children) {
+          c.hidden = !!q && !c.dataset.q.includes(q);
+          if (!c.hidden) inGroup++;
+        }
+        g.hidden = !inGroup;
+        shown += inGroup;
       }
+      extHead.hidden = grid.hidden;
       empty.hidden = shown > 0;
     });
     const note = readOnly
-      ? "Official themes are drawn by jsonresume.org."
-      : "Official themes are drawn by jsonresume.org from your published resume; Print preview shows your draft in the closest look we have.";
+      ? "External themes are drawn by jsonresume.org."
+      : "Your pick is this site's theme; meta.theme (used by jsonresume.org) stays as it is. External themes are drawn by jsonresume.org from your published resume; Print preview shows your draft in the closest look we have.";
     const panel = h("div.ed-theme-gallery", { role: "dialog", "aria-label": "Choose a theme" },
       h("div.ed-theme-head", h("strong", "Themes"), search,
         h("button.ed-doc-btn.is-icon", { type: "button", "aria-label": "Close themes", title: "Close", onclick: () => close() }, svgIcon(ICONS.close))),
-      h("p.ed-theme-note", note), grid, empty);
+      h("p.ed-theme-note", note), ownGrid, extHead, grid, empty);
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       e.preventDefault();

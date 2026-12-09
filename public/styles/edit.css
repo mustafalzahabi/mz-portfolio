@@ -2729,3 +2729,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-doc-nav-panel .ed-doc-nav-link[aria-current] .icon { color: var(--ink-a); }
 .ed-doc-nav-panel .ed-doc-nav-link span:not(.icon) { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 899px) { .ed-doc-save { display: none; } }
+
+/* theme gallery: our own theme on its own, then the external ones */
+.ed-theme-grid.is-own { flex: none; overflow: visible; }
+.ed-theme-heading { margin: 0.25rem 0 0; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }

@@ -89,4 +89,4 @@ ${sections}
 </body></html>`;
 }
 
-export default { name: "portfolio", label: "Portfolio (this site)", render };
+export default { name: "portfolio", label: "mz-portfolio Default", render };

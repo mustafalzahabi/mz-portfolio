@@ -24,7 +24,7 @@ export const CURATED_THEMES = [
 ];
 
 /** This site's own look: the page the resume editor shows. */
-export const OWN_THEME = { name: "portfolio", label: "Portfolio (this site)" };
+export const OWN_THEME = { name: "portfolio", label: "mz-portfolio Default" };
 
 const PORTED = new Set(CURATED_THEMES.map((theme) => theme.name));
 const CURATED_NAMES = PORTED;

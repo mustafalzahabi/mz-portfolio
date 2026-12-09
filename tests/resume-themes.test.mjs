@@ -118,12 +118,12 @@ describe("normalizeThemeName", () => {
     assert.equal(normalizeThemeName(" JSONResume-Theme-Kendall "), "kendall");
   });
 
-  test("empty values map to even", () => {
-    assert.equal(normalizeThemeName(""), "even");
-    assert.equal(normalizeThemeName("   "), "even");
-    assert.equal(normalizeThemeName(undefined), "even");
-    assert.equal(normalizeThemeName(null), "even");
-    assert.equal(normalizeThemeName("jsonresume-theme-"), "even");
+  test("empty values map to our own theme", () => {
+    assert.equal(normalizeThemeName(""), "portfolio");
+    assert.equal(normalizeThemeName("   "), "portfolio");
+    assert.equal(normalizeThemeName(undefined), "portfolio");
+    assert.equal(normalizeThemeName(null), "portfolio");
+    assert.equal(normalizeThemeName("jsonresume-theme-"), "portfolio");
   });
 });
 

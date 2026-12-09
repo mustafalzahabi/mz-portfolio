@@ -78,7 +78,7 @@ test("config: defaults and full section order", () => {
   const { config, warnings } = normalizeConfig({});
   assert.deepEqual(warnings, []);
   assert.deepEqual(config.sections.order, SECTION_KEYS);
-  assert.equal(config.resume.theme, "even");
+  assert.equal(config.resume.theme, "portfolio");
   assert.equal(config.animation.intro, DEFAULT_CONFIG.animation.intro);
 });
 

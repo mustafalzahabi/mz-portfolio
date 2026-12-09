@@ -169,8 +169,8 @@ export const CONFIG_SCHEMA = {
     search: bool("Show the search box.", true),
   },
   resume: {
-    _desc: "Built-in resume viewer. The theme comes from meta.theme (JSON Resume standard).",
-    theme: str("Resume theme. Same as meta.theme; meta.theme wins if both are set."),
+    _desc: "Built-in resume viewer. The theme shown here is resume.theme, else meta.theme (JSON Resume standard), else mz-portfolio Default.",
+    theme: str("Theme shown on this site. Leave empty to use meta.theme, or mz-portfolio Default if that's empty too. Lets this site differ from the registry theme."),
     download: bool("No longer used: resume.json is offered only to you, in the resume editor.", true),
     print: bool("Show a Print / PDF button.", true),
   },
@@ -456,9 +456,9 @@ export function normalizeConfig(meta = {}) {
     return true;
   });
 
-  // Resume theme: meta.theme (JSON Resume standard) wins
-  if (typeof meta?.theme === "string" && meta.theme.trim()) config.resume.theme = meta.theme.trim();
-  if (!config.resume.theme) config.resume.theme = "even";
+  // Resume theme on this site: mz-config resume.theme, else meta.theme (registry), else our own
+  config.resume.theme = (typeof config.resume.theme === "string" && config.resume.theme.trim())
+    || (typeof meta?.theme === "string" && meta.theme.trim()) || "portfolio";
 
   return { config, warnings };
 }
