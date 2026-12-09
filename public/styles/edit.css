@@ -2384,7 +2384,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 }
 .ed-doc-btn:hover, .ed-doc-btn:focus-visible, .ed-doc-btn[aria-expanded="true"] { background: var(--tint-a); outline: none; }
 .ed-doc-btn.is-icon { width: 38px; padding: 0; justify-content: center; }
-.ed-doc-btn.is-icon span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ed-doc-btn.is-icon span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ed-doc-theme .ui-select { min-width: 9rem; }
 .ed-doc-views { display: inline-flex; padding: 2px; border-radius: 0.6rem; background: var(--well); }
 .ed-doc-view { min-height: 34px; padding: 0 0.8rem; border: 0; border-radius: 0.5rem; background: none; color: var(--ink-muted); font: inherit; font-size: 0.88rem; cursor: pointer; white-space: nowrap; }
@@ -2480,7 +2480,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-doc-page { padding: 28px 20px; min-height: 0; }
   .ed-doc-ribbon { gap: 0.4rem 0.6rem; }
   .ed-doc-ribbon-group + .ed-doc-ribbon-group:not(.is-end) { padding-inline-start: 0.6rem; }
-  .ed-doc-btn:not(.is-icon) span { display: none; }
+  .ed-doc-btn:not(.is-icon) span:not(.icon) { display: none; }
   .ed-doc-ribbon .ed-doc-insert .ed-doc-btn span { display: inline; }
   .ed-doc-ribbon-group.is-end { margin-inline-start: 0; width: 100%; justify-content: space-between; }
   .ed-doc-name { font-size: 1.6rem; }
@@ -2692,3 +2692,6 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-theme-noimg .icon svg { width: 32px; height: 32px; }
 .ed-theme-name { font-size: 0.82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 899px) { .ed-theme-gallery { inset: 3.5rem 0.5rem 0.5rem; } .ed-theme-grid { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); } }
+.ed-doc-btn[hidden] { display: none; }
+.ed-theme-card { position: relative; }
+.ed-theme-badge { position: absolute; top: 0.7rem; left: 0.7rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--color-a); color: var(--on-a); font-size: 0.7rem; font-weight: 650; }

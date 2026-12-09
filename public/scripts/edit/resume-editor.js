@@ -53,7 +53,14 @@ export function openResumeViewer(o) {
 export function openResumeEditor({ onClose = () => {}, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
   if (open || (readOnly && viewer)) return;
   const doc = () => (readOnly ? resume : ed.resume);
-  let viewTheme = theme;
+  const themeParam = () => new URLSearchParams(location.search).get("theme");
+  let viewTheme = (readOnly && themeParam()) || theme;
+  const setThemeParam = (name) => {
+    const url = new URL(location.href);
+    if (!name || name === theme) url.searchParams.delete("theme");
+    else url.searchParams.set("theme", name);
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  };
   const prevChange = hooks.onChange;
   const themeOf = () => (readOnly && viewTheme) || doc().meta?.theme || normalizeConfig(doc().meta || {}).config.resume.theme || "even";
   let typing = false;
@@ -573,7 +580,14 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
 
   // ---------- ribbon ----------
   function goTo(k, label) {
-    if (mode === "edit") return page.querySelector(`#doc-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (mode === "edit") {
+      const target = page.querySelector(`#doc-${k}`);
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      // the caret goes there too: the first thing to type in that section
+      const first = target?.querySelector(".ed-doc-text:not(.is-empty)") || target?.querySelector(".ed-doc-text");
+      if (first && !readOnly) setTimeout(() => placeCaret(first, "end"), 0);
+      return;
+    }
     let y = 0;
     try {
       const d = frame.contentDocument;
@@ -621,10 +635,14 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
   // ---------- themes: this site's look, or any official JSON Resume theme ----------
   const labelOf = (n) => (n === OWN_THEME.name ? OWN_THEME.label : CURATED_THEMES.find((t) => t.name === n)?.label || themeLabel(n));
   const themeNow = h("span.ed-theme-now-name");
-  const showTheme = () => (themeNow.textContent = labelOf(themeOf()));
+  const showTheme = () => {
+    themeNow.textContent = labelOf(themeOf());
+    resetBtn.hidden = !readOnly || themeOf() === theme;
+  };
   function chooseTheme(name) {
     if (readOnly) {
       viewTheme = name;
+      setThemeParam(name);
       onThemeChange(name);
     } else {
       setPath(doc(), ["meta", "theme"], name);
@@ -634,15 +652,19 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     if (mode === "preview") renderPreview();
     else stats();
   }
+  // the theme the resume itself names: one click back to it
+  const defaultTheme = () => (readOnly ? theme : null);
+  const resetBtn = btn("undo", "Default theme", () => chooseTheme(defaultTheme()), { keep: false, title: "Back to the theme this resume comes with" });
   function openThemes() {
     const current = themeOf();
     const search = h("input.input.ed-theme-search", { type: "search", placeholder: `Search ${OFFICIAL_THEMES.length + 1} themes`, "aria-label": "Search themes", autocomplete: "off" });
     const thumb = (name) => h("img", { src: themeThumbnail(name), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.replaceWith(h("span.ed-theme-noimg", svgIcon(ICONS.doc))) });
-    const card = (name, label, pic) => h("button.ed-theme-card", {
+    const card = (name, label, pic) => h(`button.ed-theme-card${name === defaultTheme() ? ".is-default" : ""}`, {
       type: "button", "aria-pressed": String(name === current), dataset: { name, q: `${name} ${label}`.toLowerCase() },
       onclick: () => { chooseTheme(name); close(); },
-    }, pic, h("span.ed-theme-name", label));
-    const extra = current !== OWN_THEME.name && !OFFICIAL_THEMES.includes(current) ? [card(current, labelOf(current), h("span.ed-theme-noimg", svgIcon(ICONS.doc)))] : [];
+    }, pic, h("span.ed-theme-name", label), name === defaultTheme() ? h("span.ed-theme-badge", "Default") : null);
+    const odd = [...new Set([current, defaultTheme()])].filter((n) => n && n !== OWN_THEME.name && !OFFICIAL_THEMES.includes(n));
+    const extra = odd.map((n) => card(n, labelOf(n), h("span.ed-theme-noimg", svgIcon(ICONS.doc))));
     const grid = h("div.ed-theme-grid", { role: "list" },
       card(OWN_THEME.name, OWN_THEME.label, h("span.ed-theme-noimg.is-own", svgIcon(ICONS.doc))),
       ...extra,
@@ -681,7 +703,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     grid.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center" });
   }
   const themesBtn = btn("palette", "Themes", openThemes, { big: true, keep: false, title: "Choose a theme" });
-  const themeGroup = group("Theme", h("div.ed-theme-now", h("span.ed-theme-now-label", "Theme"), themeNow), themesBtn);
+  const themeGroup = group("Theme", h("div.ed-theme-now", h("span.ed-theme-now-label", "Theme"), themeNow), themesBtn, resetBtn);
   const viewBtn = (v, icon, label) => {
     const el = btn(icon, label, () => setMode(v), { big: true, keep: false });
     el.dataset.v = v;
@@ -776,7 +798,53 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     const sec = sectionOf(b);
     sectionDelBtn.disabled = !sec;
     sectionDelBtn.lastChild.textContent = sectionDelBtn.title = sec ? `Remove ${sec.label}` : "Remove section";
+    refreshParts();
   }
+  // parts of the entry (or the header) the caret is in: click one to type in it
+  const partsGroupItems = h("div.ed-rb-items");
+  const partsCaption = h("span.ed-rb-caption", "In this entry");
+  const partsGroup = h("div.ed-rb-group", { role: "group", "aria-label": "Parts" }, partsGroupItems, partsCaption);
+  const PART_ICONS = { url: "link", date: "clock", textarea: "doc", list: "list", text: "pencil", email: "mail" };
+  /** A field's name (its label in the resume schema), not its placeholder. */
+  function partLabel(el) {
+    const path = JSON.parse(el.dataset.path || "[]");
+    const key = path.at(-1);
+    if (path[0] === "basics") {
+      if (path[1] === "profiles") return key === "network" ? "Link name" : "Link address";
+      const f = (path[1] === "location" ? LOCATION_FIELDS : BASICS_FIELDS).find(([k]) => k === key);
+      return f ? f[1].replace(/ \(.*/, "") : key;
+    }
+    const f = SECTIONS.find((x) => x.key === path[0])?.fields.find(([k]) => k === key);
+    return f ? f[1].replace(/ \(.*/, "") : String(key);
+  }
+  function refreshParts() {
+    const b = blockOf();
+    const head = !b || b.matches(".ed-doc-profile") ? page.querySelector(".ed-doc-head") : null;
+    const scope = b?.matches(".ed-doc-entry") ? b : head;
+    const s = sectionOf(b);
+    partsCaption.textContent = s ? `In this ${s.noun}` : "In the header";
+    const fieldsHere = scope ? [...scope.querySelectorAll(".ed-doc-text:not(li), ul.ed-doc-bullets")] : [];
+    partsGroupItems.replaceChildren(...fieldsHere.map((el) => {
+      const isList = el.matches("ul");
+      const kind = isList ? "list" : el.dataset.list ? "list" : el.dataset.kind === "text" && el.dataset.multi ? "textarea" : el.dataset.kind || "text";
+      const label = isList ? "Bullet" : partLabel(el);
+      return btn(PART_ICONS[kind] || "pencil", label.length > 22 ? `${label.slice(0, 21)}…` : label, () => {
+        if (isList) {
+          const last = el.lastElementChild;
+          if (last?.textContent.trim()) {
+            const n = newLi(el);
+            last.after(n);
+            el.classList.remove("is-empty");
+            return placeCaret(n, 0);
+          }
+          return placeCaret(last, 0);
+        }
+        scope.classList.add("is-active");
+        placeCaret(el, "end");
+      }, { title: isList ? "Add a bullet point" : `Type the ${label.toLowerCase()}` });
+    }));
+  }
+
   const TABS = [
     ["home", "Home", [
       group("Undo", btn("undo", "Undo", () => undo(), { cls: ".is-icon" }), btn("redo", "Redo", () => redo(), { cls: ".is-icon" })),
@@ -785,6 +853,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
       group("Section", sectionDelBtn),
     ]],
     ["insert", "Insert", [
+      partsGroup,
       group("Sections", insertGroup),
       group("Header", btn("link", "Link", () => {
         const b = doc().basics?.profiles?.length ? page.querySelector(".ed-doc-profile:last-of-type") : null;
@@ -931,6 +1000,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     dialog.remove();
     if (readOnly) viewer = null;
     else open = null;
+    if (readOnly && themeParam()) setThemeParam(null);
     if (readOnly) onClose({ quiet: !!dialog.dataset.quiet });
     else if (!dialog.dataset.quiet) onClose();
   });
