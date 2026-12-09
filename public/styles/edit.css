@@ -2569,3 +2569,6 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-doc-measure { position: fixed; left: -10000px; top: 0; width: 816px; height: 1056px; border: 0; visibility: hidden; pointer-events: none; }
 .ed-doc-text.is-current { box-shadow: none; background: color-mix(in oklab, var(--doc-accent) 6%, transparent); }
 @media (max-width: 899px) { .ed-doc-where { display: none; } }
+.ed-doc-nav { overflow-x: hidden; }
+.ed-doc-nav-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-doc-nav-link[aria-current] { background: var(--tint-a); color: var(--ink-a); font-weight: 600; }

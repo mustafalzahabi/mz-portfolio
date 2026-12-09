@@ -155,7 +155,7 @@ export function openResumeEditor() {
     restoreCaret(caret);
     stats();
 
-    nav.replaceChildren(h("p.ed-doc-nav-title", "Navigation"),
+    nav.replaceChildren(h("p.ed-doc-nav-title", "Navigation"), ...
       [["basics", "Name & contact"], ...shown.map((s) => [s.key, s.label])].map(([k, label]) =>
         h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: (e) => { e.preventDefault(); page.querySelector(`#doc-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, label)));
     insert.replaceWith((insert = insertMenu()));
@@ -427,6 +427,8 @@ export function openResumeEditor() {
     page.querySelectorAll(".is-active").forEach((x) => x !== block && x.classList.remove("is-active"));
     if (!f) return void (where.textContent = "");
     f.classList.add("is-current");
+    const id = f.closest(".ed-doc-section")?.id || "doc-basics";
+    nav.querySelectorAll(".ed-doc-nav-link").forEach((l) => (l.getAttribute("href") === `#${id}` ? l.setAttribute("aria-current", "true") : l.removeAttribute("aria-current")));
     block?.classList.add("is-active");
     f.closest(".ed-doc-profile")?.classList.add("is-active");
     const sec = f.closest(".ed-doc-section")?.dataset.label || "Name & contact";
