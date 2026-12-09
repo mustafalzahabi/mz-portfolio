@@ -286,8 +286,11 @@ export function fitInViewport(menu, button) {
   const above = b.top - gap - edge;
   const up = h > below && above > below;
   const room = up ? above : below;
-  // start under the button's left edge when that fits, else end at its right edge
-  let left = b.left + w <= vw - edge ? b.left : b.right - w;
+  // line up with the button's nearer side: its right edge for buttons on the
+  // right half or wide bars (whose icon sits at the right), else its left edge
+  const right = b.left + b.width / 2 > vw / 2 || b.width > w * 1.5;
+  let left = right ? b.right - w : b.left;
+  if (left + w > vw - edge) left = b.right - w;
   left = Math.min(Math.max(edge, left), vw - w - edge);
   Object.assign(menu.style, {
     position: "fixed",

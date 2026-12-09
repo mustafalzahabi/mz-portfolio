@@ -2498,8 +2498,12 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 }
 
 /* ---------- ⋯ while editing: an eye on every entry ---------- */
-.ed-menu-row { display: flex; align-items: center; gap: 2px; }
-.ed-menu-row > .account-item { flex: 1; min-width: 0; }
+.ed-menu-row { display: flex; align-items: center; gap: 2px; border-radius: 0.5rem; padding-right: 4px; }
+.ed-menu-row > .account-item { flex: 1; min-width: 0; background: none !important; }
+.ed-menu-row:hover, .ed-menu-row:focus-within { background: var(--tint-a); }
+.ed-menu-row:hover > .account-item .icon, .ed-menu-row:focus-within > .account-item .icon { color: var(--ink-a); }
+.ed-menu-row .ed-eye { width: 28px; height: 28px; }
+.ed-menu-row .ed-eye:hover, .ed-menu-row .ed-eye:focus-visible { background: var(--color-b); box-shadow: inset 0 0 0 1px var(--line); }
 .ed-eye {
   flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
   border: 0; border-radius: 0.45rem; background: none; color: var(--ink-muted); cursor: pointer;
@@ -2551,3 +2555,19 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-code-status[data-tone="ok"] { color: var(--color-o); }
 .ed-code-status[data-tone="error"] { color: var(--color-f); }
 .ed-code-actions { display: flex; gap: 0.4rem; }
+
+/* ---------- page kind options ---------- */
+.ed-tab-opt { justify-content: flex-start; gap: 0.5rem; font-size: 0.9rem; }
+
+/* ---------- resume editor: one flowing document ---------- */
+.ed-doc-where { margin-inline-start: 0.5rem; font-size: 0.85rem; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18rem; }
+.ed-doc-status {
+  display: flex; justify-content: flex-end; padding: 0.3rem 1rem calc(0.3rem + env(safe-area-inset-bottom));
+  background: var(--color-b); border-top: 1px solid var(--line-soft); font-size: 0.8rem; color: var(--ink-muted);
+}
+/* a dashed band where each printed page ends */
+.ed-doc-page {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 1055px, color-mix(in oklab, var(--core) 18%, transparent) 1055px 1056px);
+}
+.ed-doc-text:focus { box-shadow: none; background: color-mix(in oklab, var(--doc-accent) 6%, transparent); }
+@media (max-width: 899px) { .ed-doc-where { display: none; } }

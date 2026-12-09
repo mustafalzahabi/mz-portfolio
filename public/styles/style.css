@@ -5,7 +5,7 @@
  */
 
 @import url("global.css?v=7");
-@import url("header.css?v=10");
+@import url("header.css?v=11");
 @import url("navbar.css?v=6");
 @import url("sections.css?v=7");
 @import url("projects.css?v=6");
@@ -18,7 +18,7 @@
 @import url("resume-overlay.css?v=7");
 @import url("editor.css?v=7");
 @import url("account.css?v=11");
-@import url("edit.css?v=22");
+@import url("edit.css?v=23");
 @import url("ui.css?v=6");
 @import url("landing.css?v=6");
 @import url("ai.css?v=2");

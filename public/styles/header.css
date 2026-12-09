@@ -445,3 +445,11 @@ button.profile-link {
   padding: 0;
   font: inherit;
 }
+
+/* ---------- Share / Save contact placed as lines: plain like the other facts ---------- */
+.profile-facts .link-btn {
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 32px; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer;
+}
+.profile-facts .link-btn:hover, .profile-facts .link-btn:focus-visible { color: var(--ink-a); }
+

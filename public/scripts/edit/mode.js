@@ -398,13 +398,13 @@ function openSettings() {
 
 // ---------- custom pages (tabs): edited on the page itself ----------
 
+/** Three kinds of page; each keeps its stored types (markdown | code, html | link, embed). */
 const TAB_KINDS = [
-  ["markdown", "Text", "doc"],
-  ["code", "Code", "code"],
-  ["html", "HTML demo", "layers"],
-  ["embed", "Embedded site", "globe"],
-  ["link", "Link", "external"],
+  ["text", "Text", "doc", ["markdown"]],
+  ["code", "Code", "code", ["code", "html"]],
+  ["web", "Web page", "globe", ["link", "embed"]],
 ];
+const kindOf = (type) => (TAB_KINDS.find((k) => k[3].includes(type)) || TAB_KINDS[0])[0];
 
 /** The resume's list of custom pages (created when missing). */
 function tabsList() {
@@ -478,6 +478,7 @@ function decorateTab(slug) {
     t.type = type;
     if (type !== "link" && type !== "embed" && typeof t.content !== "string") t.content = "";
     changed();
+    draw(); // shows the choice at once; the page below follows on the next render
   };
   let pendingType = null;
   const strip = h("div.ed-strip.ed-tab-strip");
@@ -501,12 +502,19 @@ function decorateTab(slug) {
   const draw = () => {
     const t = raw();
     const type = pendingType || t.type;
+    const kind = kindOf(type);
+    // Picking a kind keeps the variant chosen before (code stays code, a link stays a link)
     const kinds = h("div.ed-seg", { role: "group", "aria-label": "Kind of page" },
-      TAB_KINDS.map(([k, label, icon]) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String(k === type), onclick: () => setType(k) }, svgIcon(ICONS[icon] || ICONS.doc), label)));
-    const needsUrl = type === "link" || type === "embed" || (t.url && !t.content);
+      TAB_KINDS.map(([k, label, icon, types]) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String(k === kind), onclick: () => k !== kind && setType(types[0]) }, svgIcon(ICONS[icon] || ICONS.doc), label)));
+    const toggle = (label, on, onType, offType) => h("label.ed-switch-row.ed-tab-opt",
+      h("input", { type: "checkbox", role: "switch", checked: on, onchange: (e) => setType(e.target.checked ? onType : offType) }),
+      h("span", label));
+    const needsUrl = kind === "web" || (t.url && !t.content);
     strip.replaceChildren(...[
       kinds,
-      needsUrl ? stripInput([...base, "url"], ["url", type === "link" || type === "embed" ? "Address" : "Load from", "url", "https://…"], {
+      kind === "code" ? toggle("Run as a live HTML demo", type === "html", "html", "code") : null,
+      kind === "web" ? toggle("Show the site inside the page", type === "embed", "embed", "link") : null,
+      needsUrl ? stripInput([...base, "url"], ["url", kind === "web" ? "Address" : "Load from", "url", "https://…"], {
         onCommit: () => {
           if (pendingType && /^https:\/\//.test(raw().url || "")) {
             raw().type = pendingType;
@@ -521,7 +529,7 @@ function decorateTab(slug) {
         iconButton("arrowLeft", "Move page left", () => move(-1)),
         iconButton("arrowRight", "Move page right", () => move(1)),
         iconButton("trash", "Delete page", remove, ".is-danger")),
-      pendingType ? h("p.ed-hint", `Paste an https:// address to make this ${pendingType === "link" ? "a link" : "an embedded site"}.`) : null,
+      pendingType ? h("p.ed-hint", "Paste the site's https:// address to finish this page.") : null,
     ].filter(Boolean));
   };
   draw();

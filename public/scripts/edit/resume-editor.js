@@ -37,7 +37,7 @@ export function openResumeEditor() {
   function text(path, placeholder, { tag = "span", cls = "", optional = true, multiline = false, kind = "text" } = {}) {
     const el = h(`${tag}.ed-doc-text${cls}`, {
       contenteditable: "plaintext-only", spellcheck: kind === "text" ? "true" : "false",
-      role: "textbox", "aria-label": placeholder, "aria-multiline": multiline ? "true" : null, dataset: { ph: placeholder },
+      role: "textbox", "aria-label": placeholder, "aria-multiline": multiline ? "true" : null, dataset: { ph: placeholder, path: path.join(".") },
     });
     el.textContent = String(getPath(ed.resume, path) ?? "");
     const mark = () => el.classList.toggle("is-empty", !el.textContent.trim());
@@ -46,6 +46,7 @@ export function openResumeEditor() {
     el.addEventListener("input", () => {
       mark();
       commit(path, el.textContent.trim());
+      stats();
     });
     el.addEventListener("blur", () => {
       const err = kind !== "text" && el.textContent.trim() ? validateField(kind, el.textContent.trim()) : "";
@@ -70,7 +71,7 @@ export function openResumeEditor() {
     const ul = h("ul.ed-doc-bullets");
     const save = () => commit(path, [...ul.children].map((li) => li.textContent.trim()).filter(Boolean), path.join("."));
     const li = (value) => {
-      const el = h("li.ed-doc-text", { contenteditable: "plaintext-only", role: "textbox", "aria-label": placeholder, dataset: { ph: placeholder } });
+      const el = h("li.ed-doc-text", { contenteditable: "plaintext-only", role: "textbox", "aria-label": placeholder, dataset: { ph: placeholder, path: `${path.join(".")}.${ul.children.length}` } });
       el.textContent = value;
       el.classList.toggle("is-empty", !value);
       el.addEventListener("input", () => {
@@ -100,7 +101,7 @@ export function openResumeEditor() {
   }
   // keywords, roles, courses: one line, separated by commas
   function inlineList(path, placeholder) {
-    const el = h("span.ed-doc-text.is-opt", { contenteditable: "plaintext-only", role: "textbox", "aria-label": placeholder, dataset: { ph: placeholder } });
+    const el = h("span.ed-doc-text.is-opt", { contenteditable: "plaintext-only", role: "textbox", "aria-label": placeholder, dataset: { ph: placeholder, path: path.join(".") } });
     el.textContent = (getPath(ed.resume, path) || []).join(", ");
     el.classList.toggle("is-empty", !el.textContent);
     el.addEventListener("input", () => {
@@ -202,13 +203,105 @@ export function openResumeEditor() {
         h("button.ed-doc-add", { type: "button", onclick: () => addItem(s.key) }, svgIcon(ICONS.plus), `Add ${s.noun}`));
     });
     const y = canvas.scrollTop;
+    const caret = saveCaret();
     page.replaceChildren(header, ...sections);
     canvas.scrollTop = y;
+    restoreCaret(caret);
+    stats();
 
     nav.replaceChildren(h("p.ed-doc-nav-title", "Navigation"),
       [["basics", "Name & contact"], ...shown.map((s) => [s.key, s.label])].map(([k, label]) =>
         h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: (e) => { e.preventDefault(); page.querySelector(`#doc-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, label)));
     insert.replaceWith((insert = insertMenu()));
+  }
+
+  // ---------- moving through the page like one document ----------
+  const fields = () => [...page.querySelectorAll(".ed-doc-text")].filter((el) => el.offsetParent || el === document.activeElement);
+  const caretOffset = (el) => {
+    const sel = getSelection();
+    if (!sel.rangeCount || !el.contains(sel.anchorNode)) return null;
+    const r = sel.getRangeAt(0).cloneRange();
+    r.selectNodeContents(el);
+    r.setEnd(sel.anchorNode, sel.anchorOffset);
+    return r.toString().length;
+  };
+  const placeCaret = (el, at) => {
+    el.focus({ preventScroll: false });
+    const len = el.textContent.length;
+    const want = Math.max(0, Math.min(at === "end" ? len : at, len));
+    const node = el.firstChild;
+    const r = document.createRange();
+    if (node && node.nodeType === 3) r.setStart(node, want);
+    else r.selectNodeContents(el), r.collapse(want > 0 ? false : true);
+    r.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  };
+  function saveCaret() {
+    const el = document.activeElement;
+    if (!el?.classList?.contains("ed-doc-text") || !page.contains(el)) return null;
+    return { path: el.dataset.path, at: caretOffset(el) ?? "end" };
+  }
+  function restoreCaret(c) {
+    if (!c) return;
+    const el = page.querySelector(`.ed-doc-text[data-path="${CSS.escape(c.path)}"]`);
+    if (el) placeCaret(el, c.at);
+  }
+  // Is the caret on the first / last visual line of the field?
+  const lineEdge = (el, top) => {
+    const sel = getSelection();
+    if (!sel.rangeCount) return true;
+    const rects = sel.getRangeAt(0).getClientRects();
+    const box = el.getBoundingClientRect();
+    if (!rects.length) return true;
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    return top ? rects[0].top - box.top < lh * 0.8 : box.bottom - rects[rects.length - 1].bottom < lh * 0.8;
+  };
+  page.addEventListener("keydown", (e) => {
+    const el = e.target.closest?.(".ed-doc-text");
+    if (!el || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const all = fields();
+    const i = all.indexOf(el);
+    const at = caretOffset(el);
+    const len = el.textContent.length;
+    const go = (j, where) => {
+      const t = all[j];
+      if (!t) return;
+      e.preventDefault();
+      placeCaret(t, where);
+      t.scrollIntoView({ block: "nearest" });
+    };
+    if (e.key === "ArrowLeft" && at === 0) go(i - 1, "end");
+    else if (e.key === "ArrowRight" && at === len) go(i + 1, 0);
+    else if (e.key === "ArrowUp" && lineEdge(el, true)) go(i - 1, "end");
+    else if (e.key === "ArrowDown" && lineEdge(el, false)) go(i + 1, 0);
+    else if (e.key === "Backspace" && at === 0 && !len && !el.matches("li")) go(i - 1, "end");
+    else if (e.key === "Tab") go(i + (e.shiftKey ? -1 : 1), "end");
+  }, true);
+
+  // where you are: the entry lights up, the ribbon names the field
+  const where = h("span.ed-doc-where", { "aria-live": "polite" });
+  const onSelect = () => {
+    const el = document.activeElement;
+    const inside = el?.classList?.contains("ed-doc-text") && page.contains(el);
+    page.querySelectorAll(".ed-doc-entry.is-active").forEach((x) => x !== el?.closest?.(".ed-doc-entry") && x.classList.remove("is-active"));
+    if (!inside) return void (where.textContent = "");
+    el.closest(".ed-doc-entry")?.classList.add("is-active");
+    const sec = el.closest(".ed-doc-section")?.querySelector(".ed-doc-h2")?.firstChild?.textContent || "Name & contact";
+    where.textContent = `${sec} · ${el.dataset.ph}`;
+  };
+  document.addEventListener("selectionchange", onSelect);
+
+  // status bar: words and pages, with a band where each printed page ends
+  const statusBar = h("footer.ed-doc-status", { role: "status" });
+  const PAGE_H = 1056;
+  function stats() {
+    const words = (page.innerText.match(/\S+/g) || []).length;
+    requestAnimationFrame(() => {
+      const pages = Math.max(1, Math.ceil(page.scrollHeight / PAGE_H));
+      statusBar.textContent = `Page count ≈ ${pages} · ${words} words`;
+      page.style.setProperty("--pages", pages);
+    });
   }
 
   // ---------- ribbon ----------
@@ -245,7 +338,7 @@ export function openResumeEditor() {
   const ribbon = h("header.ed-doc-ribbon",
     h("div.ed-doc-ribbon-group", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"),
       btn("undo", "Undo", () => undo(), ".is-icon"), btn("redo", "Redo", () => redo(), ".is-icon")),
-    h("div.ed-doc-ribbon-group", insert, h("span.ed-doc-theme", theme)),
+    h("div.ed-doc-ribbon-group", insert, h("span.ed-doc-theme", theme), where),
     h("div.ed-doc-ribbon-group.is-end", views,
       btn("print", "Print / PDF", async () => {
         if (mode !== "preview") await setMode("preview");
@@ -295,7 +388,7 @@ export function openResumeEditor() {
   }
 
   const canvas = h("main.ed-doc-canvas", page, preview);
-  const dialog = h("dialog.ed-doc", { "aria-label": "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas));
+  const dialog = h("dialog.ed-doc", { "aria-label": "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar);
   const ro = new ResizeObserver(fit);
   ro.observe(canvas);
 
@@ -310,6 +403,7 @@ export function openResumeEditor() {
   dialog.addEventListener("close", () => {
     clearTimeout(timer);
     ro.disconnect();
+    document.removeEventListener("selectionchange", onSelect);
     hooks.onChange = prevChange;
     dialog.remove();
     open = null;
