@@ -27,8 +27,10 @@ export function settingsLayout({ groups, query = "", onQuery = () => {}, group =
   const list = groups.map((g) => ({ ...g, cards: g.cards.filter((c) => c && c.body) })).filter((g) => g.cards.length);
   const cards = new Map();
   for (const g of list) for (const c of g.cards) {
-    cards.set(c.name, h("section.ed-set-card", { id: `set-${c.name}`, dataset: { name: c.name, group: g.id } },
-      h("header.ed-set-head", h("h3", c.title), c.desc ? h("p", c.desc) : null), c.body));
+    // one setting alone: its own label is the card's title, so the card head goes
+    const single = c.body.querySelectorAll(":scope > .ed-field").length === 1 && c.body.children.length === 1;
+    cards.set(c.name, h(`section.ed-set-card${single ? ".is-single" : ""}`, { id: `set-${c.name}`, dataset: { name: c.name, group: g.id } },
+      single ? h("header.ed-set-head.ed-visually-hidden", h("h3", c.title)) : h("header.ed-set-head", h("h3", c.title), c.desc ? h("p", c.desc) : null), c.body));
   }
   const view = h("div.ed-set-view");
   const search = h("input.input.ed-search", { type: "search", placeholder, "aria-label": placeholder, value: query });

@@ -617,6 +617,17 @@ function decorateHeader() {
       return;
     }
     const resumeBtn = e.target.closest(".profile-actions > .btn-primary");
+    const eyeBtn = e.target.closest("[data-eye]");
+    if (eyeBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const key = eyeBtn.dataset.eye;
+      openHidden = details.querySelector(".ed-hidden-toggle")?.getAttribute("aria-expanded") === "true";
+      setPlace(key, placeOf(key) ? "" : "menu");
+      reopenMore = true;
+      changed();
+      return;
+    }
     const toggle = e.target.closest(".ed-hidden-toggle");
     if (toggle) {
       // the Hidden list opens in place; the menu stays open
@@ -704,10 +715,17 @@ function ensureMoreMenu(details) {
   }
   const menu = more.querySelector(".account-menu");
   const item = (data, icon, label, cls = "") => h(`button.account-item${cls}`, { type: "button", role: "menuitem", dataset: data }, svgIcon(icon), h("span.account-label", label));
+  // every entry gets an eye: hide it, or (in Hidden) bring it back into the menu
+  const eye = (key, hidden) => h("button.ed-eye", { type: "button", dataset: { eye: key }, "aria-label": `${hidden ? "Show" : "Hide"} ${itemName(key)}`, title: hidden ? "Show in the menu" : "Hide" }, svgIcon(hidden ? ICONS.eye : ICONS.eyeOff));
+  for (const el of menu.querySelectorAll(":scope > .account-item[data-contact]")) {
+    const row = h("div.ed-menu-row");
+    el.replaceWith(row);
+    row.append(el, eye(el.dataset.contact, false));
+  }
   const hidden = filledKeys().filter((k) => !placeOf(k)).map((k) => {
-    const el = item({ hiddenKey: k }, itemIcon(k), itemName(k), ".is-hidden-item");
-    el.hidden = true;
-    return el;
+    const row = h("div.ed-menu-row.is-hidden-item", item({ contact: k }, itemIcon(k), itemName(k)), eye(k, true));
+    row.hidden = !openHidden;
+    return row;
   });
   const adds = [
     item({ add: "link" }, ICONS.link || ICONS.plus, "Add a link…"),
@@ -716,9 +734,17 @@ function ensureMoreMenu(details) {
   const sep = () => h("div.account-sep", { role: "separator" });
   if (menu.querySelector(".account-item")) menu.append(sep());
   // folded until opened: hidden things stay out of the way
-  if (hidden.length) menu.append(h("button.account-item.ed-hidden-toggle", { type: "button", role: "menuitem", "aria-expanded": "false" }, svgIcon(ICONS.eyeOff), h("span.account-label", `Hidden (${hidden.length})`), svgIcon(ICONS.chevronDown)), ...hidden, sep());
+  if (hidden.length) menu.append(h("button.account-item.ed-hidden-toggle", { type: "button", role: "menuitem", "aria-expanded": String(openHidden) }, svgIcon(ICONS.eyeOff), h("span.account-label", `Hidden (${hidden.length})`), svgIcon(ICONS.chevronDown)), ...hidden, sep());
   menu.append(...adds);
+  // after an eye was used the page redraws: open the menu again where it was
+  if (reopenMore) {
+    reopenMore = false;
+    openHidden = false;
+    requestAnimationFrame(() => more.querySelector(":scope > button")?.click());
+  }
 }
+let reopenMore = false;
+let openHidden = false;
 
 /** One detail: its value; Hide (or where to show it, when hidden); Delete. */
 function itemBox(anchor, key) {
@@ -774,16 +800,12 @@ function itemBox(anchor, key) {
   }
   const place = placeOf(key);
   const filled = !!itemValue(key);
-  const show = (p, label) => ({ label, icon: "eye", onclick: () => { setPlace(key, p); changed(); } });
   return editPopover(anchor, {
     title: itemName(key),
     fields,
-    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it on the page to move it.` : filled ? "Hidden from visitors." : "",
+    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it to move it.` : filled ? "Hidden. Drag it out of Hidden in the ⋯ menu to show it." : "",
     actions: [
       place ? { label: "Hide", icon: "eyeOff", onclick: () => { setPlace(key, ""); changed(); } } : null,
-      !place && filled ? show("links", "Show as button") : null,
-      !place && filled ? show("lines", "Show as line") : null,
-      !place && filled ? show("menu", "Show in ⋯") : null,
       filled && remove ? { label: "Delete", icon: "trash", danger: true, onclick: () => { remove(); setPlace(key, ""); changed(); } } : null,
     ],
   });
@@ -826,7 +848,7 @@ function addLinkBox(anchor) {
 let dragEndedAt = 0;
 function enableContactDrag(details) {
   let st = null;
-  const zoneOf = (el) => (el.closest(".account-menu") ? "menu" : el.closest(".profile-facts") ? "lines" : "links");
+  const zoneOf = (el) => (el.closest(".is-hidden-item") ? "" : el.closest(".account-menu") ? "menu" : el.closest(".profile-facts") ? "lines" : "links");
   const clear = () => details.querySelectorAll(".ed-drop-before, .ed-drop-after, .ed-drop-into").forEach((x) => x.classList.remove("ed-drop-before", "ed-drop-after", "ed-drop-into"));
   const target = (x, y) => {
     const el = document.elementFromPoint(x, y);
@@ -838,6 +860,7 @@ function enableContactDrag(details) {
       const after = zone === "menu" ? y > r.top + r.height / 2 : x > r.left + r.width / 2;
       return { zone, key: item.dataset.contact, after, el: item };
     }
+    if (el.closest(".ed-hidden-toggle")) return { zone: "", el: el.closest(".ed-hidden-toggle") };
     const more = el.closest(".profile-more");
     if (more) return { zone: "menu", el: more };
     const facts = el.closest(".profile-facts");

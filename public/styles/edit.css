@@ -2496,3 +2496,58 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-doc-theme .ui-select { min-width: 0; max-width: 8.5rem; }
   .ed-doc-view { padding: 0 0.6rem; }
 }
+
+/* ---------- ⋯ while editing: an eye on every entry ---------- */
+.ed-menu-row { display: flex; align-items: center; gap: 2px; }
+.ed-menu-row > .account-item { flex: 1; min-width: 0; }
+.ed-eye {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: 0.45rem; background: none; color: var(--ink-muted); cursor: pointer;
+}
+.ed-eye .icon svg { width: 16px; height: 16px; }
+.ed-eye:hover, .ed-eye:focus-visible { background: var(--tint-a); color: var(--color-c); outline: none; }
+.ed-menu-row.is-hidden-item .account-item { color: var(--ink-muted); }
+.ed-menu-row.is-hidden-item[hidden] { display: none; }
+
+/* ---------- settings: a card with one setting shows its title once ---------- */
+.ed-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-set-card.is-single { padding-top: 0.35rem; }
+.ed-set-card.is-single .ed-switch-label,
+.ed-set-card.is-single .ed-field > label,
+.ed-set-card.is-single .ed-field > .ed-label { font-size: 1rem; }
+
+/* ---------- Advanced: resume.json with syntax colors ---------- */
+.ed-code-panel { display: grid; gap: 0.6rem; padding-bottom: 0.75rem; }
+.ed-code {
+  --code-font: ui-monospace, "Cascadia Code", Consolas, monospace;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); height: min(60vh, 34rem);
+  border: 1px solid var(--line-strong); border-radius: 0.7rem; overflow: hidden;
+  background: color-mix(in oklab, var(--color-c) 4%, var(--color-b));
+  font: 13px/1.6 var(--code-font); tab-size: 2;
+}
+.ed-code:focus-within { outline: 2px solid var(--color-a); outline-offset: 1px; }
+.ed-code-gutter {
+  display: grid; align-content: start; overflow: hidden; padding: 0.75rem 0.6rem 0.75rem 0.75rem;
+  border-right: 1px solid var(--line-soft); color: var(--ink-muted); text-align: right; user-select: none; opacity: 0.7;
+}
+.ed-code-main { position: relative; min-width: 0; }
+.ed-code-hl, .ed-code-input {
+  position: absolute; inset: 0; margin: 0; padding: 0.75rem 1rem; border: 0;
+  font: inherit; letter-spacing: 0; white-space: pre; overflow: auto; tab-size: 2;
+}
+.ed-code-hl { overflow: hidden; pointer-events: none; color: var(--color-c); }
+.ed-code-input {
+  resize: none; background: transparent; color: transparent; caret-color: var(--color-c);
+  outline: none; -webkit-text-fill-color: transparent;
+}
+.ed-code-input::selection { background: color-mix(in oklab, var(--color-a) 30%, transparent); -webkit-text-fill-color: transparent; }
+.js-key { color: var(--ink-a); }
+.js-str { color: var(--color-o); }
+.js-num { color: var(--color-r); }
+.js-lit { color: var(--color-v); font-weight: 600; }
+.js-punct { color: var(--ink-muted); }
+.ed-code-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.ed-code-status { margin: 0; font-size: 0.85rem; color: var(--ink-muted); }
+.ed-code-status[data-tone="ok"] { color: var(--color-o); }
+.ed-code-status[data-tone="error"] { color: var(--color-f); }
+.ed-code-actions { display: flex; gap: 0.4rem; }

@@ -503,7 +503,7 @@ const SETTING_UI = {
   "banner.image": { hidden: true },
   "banner.aspect": { label: "Height", options: { short: "Short", medium: "Medium", tall: "Tall" } },
   "banner.overlay": { label: "Darken the image", hint: "Keeps your name readable on busy photos." },
-  "header.resume": { label: "Resume button", hint: "Opens your printable resume." },
+  "header.resume": { label: "Show your resume", hint: "A Resume button under your name opens the printable version.", redraw: true },
   "header.links": { hidden: true }, "header.lines": { hidden: true }, "header.menu": { hidden: true },
   "navbar.enabled": { redraw: true, label: "Section menu", hint: "Dots at the side on computers, a bar at the bottom on phones." },
   "navbar.labels": { label: "Names beside the dots", options: { hover: "On hover", always: "Always" }, when: (c) => c.navbar.enabled },
@@ -524,8 +524,8 @@ const SETTING_UI = {
   "blog.showTags": { label: "Tags", when: (c) => c.blog.enabled },
   "blog.search": { label: "Search box", when: (c) => c.blog.enabled },
   "resume.theme": { hidden: true },
-  "resume.download": { label: "Download button", hint: "Lets visitors save resume.json." },
-  "resume.print": { label: "Print button", hint: "Print or save as PDF." },
+  "resume.download": { label: "Download button", hint: "Lets visitors save resume.json.", when: (c) => c.header.resume },
+  "resume.print": { label: "Print button", hint: "Print or save as PDF.", when: (c) => c.header.resume },
   "chat.enabled": { label: "AI chat", hint: "Answers visitors' questions from your portfolio. Runs on their device: no account or key." },
   "animation.intro": { label: "Sections appear", control: "select", redraw: true, options: { none: "At once", fade: "Fade in", slide: "Slide up", stagger: "One by one", typewriter: "Typewriter", blueprint: "Blueprint", code: "Typed as code", dissolve: "Dissolve" } },
   "animation.duration": { label: "Length", format: (v) => `${v}s`, when: (c) => c.animation.intro !== "none" },
@@ -1013,7 +1013,7 @@ const SETTING_CARDS = {
   skills: ["Skills", "How skill groups are shown."],
   tags: ["Tags", "The small labels on projects and skills."],
   blog: ["Blog", "Whether and how posts are listed."],
-  resume: ["Download and print", "The download and print buttons on your resume."],
+  resume: ["Your resume", "Whether visitors can open it, and what they can do with it."],
   chat: ["AI chat", "A chat that answers visitors' questions from your portfolio, on their own device."],
   animation: ["Animations", "The intro and scroll effects."],
   seo: ["Search and sharing", "How your portfolio appears in search results and link previews."],
@@ -1023,7 +1023,7 @@ const SETTING_GROUPS = [
   ["style", "Style", ["colors", "theme", "typography", "shape", "animation"]],
   ["layout", "Layout", ["header", "profile", "banner", "sections", "navbar", "footer"]],
   ["content", "Content", ["text", "projects", "skills", "tags", "blog", "chat"]],
-  ["resume", "Resume", ["resumeTheme", "resume"]],
+  ["resume", "Resume", ["resume", "resumeTheme"]],
   ["sharing", "Sharing", ["seo"]],
   ["advanced", "Advanced", ["json"]],
 ];
@@ -1066,7 +1066,7 @@ function settingsPanel() {
           for (const [k, child] of Object.entries(n)) {
             if (k.startsWith("_") || (name === "resume" && k === "theme")) continue;
             if ((name === "profile" && k === "photo") || (name === "banner" && k === "image")) continue; // edited on the page
-            if (name === "header" && ["links", "lines", "menu"].includes(k)) continue; // the ⋯ in the header, while editing
+            if (name === "header" && ["links", "lines", "menu", "resume"].includes(k)) continue; // on the page, or under Resume
             if (isLeaf(child)) {
               const el = cfgInput([...path, k], child, getPath(config, [...path, k]), config);
               if (el) body.appendChild(el);
@@ -1081,6 +1081,11 @@ function settingsPanel() {
         };
         walk(node, [name]);
       }
+    }
+    if (name === "resume") {
+      // whether visitors see the resume at all comes first
+      const el = cfgInput(["header", "resume"], CONFIG_SCHEMA.header.resume, config.header.resume, config);
+      if (el) body.prepend(el);
     }
     return body.children.length ? body : null;
   };
@@ -1103,10 +1108,49 @@ function settingsPanel() {
 // JSON TAB
 // ============================================================================
 
+/** JSON as colored spans: keys, strings, numbers, true/false/null, punctuation. */
+function highlightJson(src) {
+  const out = [];
+  const re = /("(?:\\.|[^"\\\n])*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}[\],:])/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    if (m.index > last) out.push(document.createTextNode(src.slice(last, m.index)));
+    if (m[1]) {
+      out.push(h(m[2] ? "span.js-key" : "span.js-str", m[1]));
+      if (m[2]) out.push(h("span.js-punct", m[2]));
+    } else if (m[3]) out.push(h("span.js-num", m[3]));
+    else if (m[4]) out.push(h("span.js-lit", m[4]));
+    else out.push(h("span.js-punct", m[5]));
+    last = re.lastIndex;
+  }
+  out.push(document.createTextNode(src.slice(last) + "\n"));
+  return out;
+}
+
 function jsonPanel() {
-  const area = h("textarea.input.ed-json", { spellcheck: "false", autocapitalize: "off", "aria-label": "resume.json" });
+  // a text area over a highlighted copy of the same text: you type in one, see the other
+  const area = h("textarea.ed-code-input", { spellcheck: "false", autocapitalize: "off", autocomplete: "off", wrap: "off", "aria-label": "resume.json" });
+  const hl = h("pre.ed-code-hl", { "aria-hidden": "true" });
+  const gutter = h("div.ed-code-gutter", { "aria-hidden": "true" });
   area.value = JSON.stringify(ed.resume, null, 2);
-  const status = h("p.ed-hint", { "aria-live": "polite" }, "Edit the raw JSON, then apply it. Changes in the forms show up here.");
+  const paint = () => {
+    hl.replaceChildren(...highlightJson(area.value));
+    const lines = area.value.split("\n").length;
+    if (gutter.childElementCount !== lines) gutter.replaceChildren(...Array.from({ length: lines }, (_, i) => h("span", String(i + 1))));
+  };
+  const sync = () => {
+    hl.scrollTop = gutter.scrollTop = area.scrollTop;
+    hl.scrollLeft = area.scrollLeft;
+  };
+  area.addEventListener("scroll", sync, { passive: true });
+  area.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || e.shiftKey) return;
+    e.preventDefault();
+    area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+    area.dispatchEvent(new Event("input"));
+  });
+  const status = h("p.ed-code-status", { "aria-live": "polite" }, "Edit, then apply. Changes made elsewhere show up here.");
   let parsed = null;
   const apply = h("button.btn.btn-primary", { type: "button", disabled: true, onclick: () => {
     if (!parsed) return;
@@ -1115,37 +1159,45 @@ function jsonPanel() {
     apply.disabled = true;
     status.textContent = "Applied.";
     status.dataset.tone = "ok";
-  } }, "Apply JSON");
+  } }, "Apply");
   const check = () => {
     try {
       parsed = parseResumeJson(area.value);
       const unchanged = JSON.stringify(parsed) === JSON.stringify(ed.resume);
       apply.disabled = unchanged;
-      status.textContent = unchanged ? "Valid JSON — no changes yet." : "Valid JSON — apply to use it.";
+      status.textContent = unchanged ? "Valid. No changes yet." : "Valid. Apply to use it.";
       status.dataset.tone = "ok";
       area.removeAttribute("aria-invalid");
     } catch (e) {
       parsed = null;
       apply.disabled = true;
-      status.textContent = e.message;
+      // point at the line, when the browser says where
+      const pos = Number(String(e.message).match(/position (\d+)/)?.[1]);
+      const line = Number.isFinite(pos) ? area.value.slice(0, pos).split("\n").length : null;
+      status.textContent = line && !/line \d/i.test(e.message) ? `Line ${line}: ${e.message.replace(/ in JSON at position \d+.*/, "")}` : e.message.replace(/ in JSON at position \d+.*/, "");
       status.dataset.tone = "error";
       area.setAttribute("aria-invalid", "true");
     }
   };
   let t = null;
   area.addEventListener("input", () => {
+    paint();
+    sync();
     clearTimeout(t);
     t = setTimeout(check, 200);
   });
   const format = h("button.btn.btn-ghost", { type: "button", onclick: () => {
     try {
       area.value = JSON.stringify(JSON.parse(area.value), null, 2);
-      check();
-    } catch {
-      check();
-    }
+    } catch { /* the status says why */ }
+    paint();
+    check();
   } }, "Format");
-  return h("div.ed-panel", area, h("div.ed-row", apply, format, status));
+  const download = h("button.btn.btn-ghost", { type: "button", onclick: () => downloadFile("resume.json", area.value, "application/json") }, "Download");
+  paint();
+  return h("div.ed-code-panel",
+    h("div.ed-code", gutter, h("div.ed-code-main", hl, area)),
+    h("div.ed-code-bar", status, h("div.ed-code-actions", download, format, apply)));
 }
 
 // ============================================================================
