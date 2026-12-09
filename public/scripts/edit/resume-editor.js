@@ -121,21 +121,9 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     const metaLine = meta.length ? h("div.ed-doc-meta", meta.flatMap((m, j) => (j ? [sep(), m] : [m]))) : null;
     const body = [
       ...paras.map(([k, l, , ph]) => text([...base, k], ph || l, { tag: "p", cls: ".ed-doc-para", multiline: true })),
-      ...lists.map(([k, l, , ph]) => (INLINE_LISTS.has(k) ? h("p.ed-doc-inline-list", fixed("span.ed-doc-label", `${l}: `), inlineList([...base, k], "Separate with commas")) : bullets([...base, k], ph?.replace(/One (\w+) per line/, "A $1") || l))),
+      ...lists.map(([k, l, , ph]) => (INLINE_LISTS.has(k) ? h("p.ed-doc-inline-list", fixed("span.ed-doc-label", `${l}: `), inlineList([...base, k], "Separate with commas")) : bullets([...base, k], ph?.replace(/One (\w+) per line/, (_, w) => `${/^[aeiou]/i.test(w) ? "An" : "A"} ${w}`) || l))),
     ];
-    const tools = h("div.ed-doc-tools", { role: "toolbar", contenteditable: "false", "aria-label": `${s.noun} tools` },
-      tool("chevronUp", "Move up", i > 0, () => move(s.key, i, i - 1)),
-      tool("chevronDown", "Move down", i < count - 1, () => move(s.key, i, i + 1)),
-      tool("copy", "Duplicate", true, () => {
-        const items = doc()[s.key];
-        items.splice(i + 1, 0, structuredClone(items[i]));
-        changed();
-      }),
-      tool("trash", `Delete ${s.noun}`, true, () => {
-        doc()[s.key].splice(i, 1);
-        changed();
-      }, ".is-danger"));
-    return h("div.ed-doc-entry", { dataset: { section: s.key, index: String(i) } }, tools, head, metaLine, ...body);
+    return h("div.ed-doc-entry", { dataset: { section: s.key, index: String(i) } }, head, metaLine, ...body);
   }
   const tool = (icon, label, enabled, onclick, cls = "") => h(`button.ed-doc-tool${cls}`, { type: "button", contenteditable: "false", "aria-label": label, title: label, disabled: !enabled, onclick }, svgIcon(ICONS[icon]));
   const move = (key, from, to) => {
@@ -162,7 +150,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     const profiles = plist.map((p, i) => h(`span.ed-doc-profile${b.profiles?.length ? "" : ".is-opt.is-empty"}`, { dataset: { index: String(i) } },
       text(["basics", "profiles", i, "network"], "Network", { optional: false }), fixed("span.ed-doc-dash", ": "),
       text(["basics", "profiles", i, "url"], "https://…", { kind: "url", optional: false, cls: ".ed-doc-link" }),
-      b.profiles?.length ? tool("close", "Remove link", true, () => { b.profiles.splice(i, 1); changed(); }) : null));
+    ));
     const header = h("header.ed-doc-head", { id: "doc-basics" },
       text(["basics", "name"], "Your name", { tag: "h1", cls: ".ed-doc-name", optional: false }),
       basic("label", { tag: "p", cls: ".ed-doc-title", optional: false }),
@@ -174,7 +162,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     const sections = shown.map((s) => {
       const items = doc()[s.key];
       return h("section.ed-doc-section", { id: `doc-${s.key}`, dataset: { label: s.label } },
-        h("h2.ed-doc-h2", { contenteditable: "false" }, s.label, h("button.ed-doc-tool.ed-doc-remove", { type: "button", title: `Remove ${s.label}`, "aria-label": `Remove ${s.label}`, onclick: () => { delete doc()[s.key]; changed(); } }, svgIcon(ICONS.trash))),
+        h("h2.ed-doc-h2", { contenteditable: "false" }, s.label),
         items.map((_, i) => entry(s, i, items.length)));
     });
     const y = canvas.scrollTop;
@@ -184,10 +172,17 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     restoreCaret(caret);
     stats();
 
-    nav.replaceChildren(h("div.ed-doc-nav-head", h("p.ed-doc-nav-title", "Navigation"),
-      h("button.ed-doc-btn.is-icon", { type: "button", title: "Hide navigation", "aria-label": "Hide navigation", onclick: () => toggleNav(false) }, svgIcon(ICONS.chevronLeft))), ...
-      [["basics", "Name & contact"], ...shown.map((s) => [s.key, s.label])].map(([k, label]) =>
-        h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: (e) => { e.preventDefault(); goTo(k, label); } }, label)));
+    const marks = [["basics", "Name & contact", "user"], ...shown.map((x) => [x.key, x.label, SECTION_ICONS[x.key] || "doc"])];
+    const go = (k, label) => (e) => {
+      e.preventDefault();
+      goTo(k, label);
+    };
+    nav.replaceChildren(
+      h("div.ed-doc-rail", { role: "toolbar", "aria-orientation": "vertical", "aria-label": "Sections" },
+        navToggleRail,
+        ...marks.map(([k, label, icon]) => h("a.ed-doc-nav-link.is-mark", { href: `#doc-${k}`, title: label, "aria-label": label, onclick: go(k, label) }, svgIcon(ICONS[icon] || ICONS.doc)))),
+      h("div.ed-doc-nav-panel", { id: "ed-doc-nav-panel" }, h("p.ed-doc-nav-title", "Sections"),
+        ...marks.map(([k, label]) => h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: go(k, label) }, label))));
     refreshInsert();
   }
 
@@ -645,6 +640,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     return el;
   };
   const navToggle = btn("sidebar", "Navigation", () => toggleNav(), { keep: false });
+  const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: () => toggleNav() }, svgIcon(ICONS.bookmark));
   const ribbonToggle = btn("chevronUp", "Collapse ribbon", () => toggleRibbon(), { keep: false, cls: ".is-icon" });
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
@@ -695,6 +691,13 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     removeBlock(b);
     if (back) restoreCaret(back);
   }, ".is-danger");
+  const sectionDelBtn = entryBtn("trash", "Remove section", (b) => {
+    const key = b?.dataset.section;
+    if (!key) return;
+    delete doc()[key];
+    changed();
+    placeCaret(page.querySelector(".ed-doc-summary"), "end");
+  }, ".is-danger");
   function shift(b, d) {
     const list = b.matches(".ed-doc-profile") ? doc().basics?.profiles : doc()[b.dataset.section];
     const i = Number(b.dataset.index);
@@ -721,12 +724,16 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     dupBtn.disabled = !b || isLink || i >= real;
     delBtn.disabled = !b || i >= real;
     delBtn.title = delBtn.ariaLabel = `Delete ${noun}`;
+    const sec = sectionOf(b);
+    sectionDelBtn.disabled = !sec;
+    sectionDelBtn.lastChild.textContent = sectionDelBtn.title = sec ? `Remove ${sec.label}` : "Remove section";
   }
   const TABS = [
     ["home", "Home", [
       group("Undo", btn("undo", "Undo", () => undo(), { cls: ".is-icon" }), btn("redo", "Redo", () => redo(), { cls: ".is-icon" })),
       group("Clipboard", btn("cut", "Cut", clip.cut), btn("copy", "Copy", clip.copy), btn("paste", "Paste", clip.paste)),
       group(entryLabel, newBtn, bulletBtn, upBtn, downBtn, dupBtn, delBtn),
+      group("Section", sectionDelBtn),
     ]],
     ["insert", "Insert", [
       group("Sections", insertGroup),
@@ -803,9 +810,10 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     dialog.classList.toggle("is-nav-hidden", hidden);
     remember("mz-doc-nav", hidden ? "hidden" : "shown");
     navToggle.setAttribute("aria-pressed", String(!hidden));
-    navOpen.hidden = !hidden;
+    navToggleRail.setAttribute("aria-expanded", String(!hidden));
+    navToggleRail.title = navToggleRail.ariaLabel = hidden ? "Show section names" : "Hide section names";
   }
-  const navOpen = h("button.ed-doc-btn.ed-doc-nav-open", { type: "button", title: "Show navigation", hidden: true, onclick: () => toggleNav(true) }, svgIcon(ICONS.chevronRight), h("span", "Navigation"));
+
 
   // ---------- print preview ----------
   const frame = h("iframe.ed-re-frame", { title: "Print preview", sandbox: "allow-same-origin allow-modals" });
@@ -848,7 +856,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
     return v === "preview" ? renderPreview() : Promise.resolve();
   }
 
-  const canvas = h("main.ed-doc-canvas", navOpen, page, preview);
+  const canvas = h("main.ed-doc-canvas", page, preview);
   const dialog = h("dialog.ed-doc", { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
   const ro = new ResizeObserver(fit);
   ro.observe(canvas);
@@ -895,7 +903,7 @@ export function openResumeEditor({ onClose = () => {}, readOnly = false, resume 
 
   document.body.appendChild(dialog);
   toggleRibbon(remember("mz-doc-ribbon") !== "collapsed");
-  toggleNav(remember("mz-doc-nav") !== "hidden");
+  toggleNav(matchMedia("(max-width: 899px)").matches ? false : remember("mz-doc-nav") !== "hidden");
   draw();
   dialog.showModal();
   if (readOnly) {
