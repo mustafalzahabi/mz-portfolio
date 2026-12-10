@@ -1,17 +1,21 @@
 // ============================================================================
 // ACCOUNT — sign in with GitHub or Google, the avatar menu, sign out.
-// One account at a time. GitHub sign-in goes through the /api/auth Pages
-// Function, which comes back with #gh_token=… (or #gh_error=…). Google's
-// comes straight back to the site root with #access_token=…&state=… (see
-// google.js).
+// Both can be signed in at once, and linked into one account (Account
+// settings, or the offer shown when both are signed in). GitHub sign-in goes
+// through the /api/auth Pages Function, which comes back with #gh_token=…
+// (or #gh_error=…). Google's comes straight back to the site root with
+// #access_token=…&state=… (see google.js).
 // ============================================================================
 
 import { h, svgIcon, toast } from "./utils.js";
 import { ICONS, logoImg } from "./icons.js";
 import { BASE_PATH } from "./router.js";
-import { signIn, clearToken } from "./github.js";
-import { googleLoginUrl, completeGoogleSignIn, clearGoogle, googleClientId } from "./google.js";
-import { session, signOutAll, myPortfolioPath } from "./storage.js";
+import { signIn, readmePending, setReadmePending, setOnceToken } from "./github.js";
+import { googleLoginUrl, completeGoogleSignIn, googleClientId } from "./google.js";
+import { session, signOutAll, myPortfolioPath, refreshAccount, linkNow } from "./storage.js";
+
+const LINK_KEY = "mz-link-pending"; // "Connect Google / GitHub" started from Account settings
+const DISMISS_KEY = "mz-link-dismissed"; // "Not now" for this pair of sign-ins
 
 const LOGIN_ERRORS = {
   denied: "Sign-in was cancelled on GitHub.",
@@ -20,8 +24,8 @@ const LOGIN_ERRORS = {
   not_configured: "GitHub sign-in isn't set up on this site yet. Use a token instead (in the editor's sign-in options).",
 };
 
-export function loginUrl(returnPath = location.pathname) {
-  return `/api/auth/login?return=${encodeURIComponent(returnPath)}`;
+export function loginUrl(returnPath = location.pathname, { repoAccess = false } = {}) {
+  return `/api/auth/login?return=${encodeURIComponent(returnPath)}${repoAccess ? "&scope=public_repo" : ""}`;
 }
 
 /** True when this page load is coming back from a sign-in. */
@@ -41,8 +45,8 @@ export async function completeSignIn() {
       toast(result.error, "error");
       return null;
     }
-    clearToken(); // one account at a time
     toast(`Signed in as ${result.user.name || result.user.email}`);
+    await afterSignIn();
     return result;
   }
   const params = new URLSearchParams(location.hash.slice(1));
@@ -50,19 +54,125 @@ export async function completeSignIn() {
   const error = params.get("gh_error");
   if (!token && !error) return null;
   history.replaceState(history.state, "", location.pathname + location.search);
+  const pending = readmePending();
   if (error) {
-    toast(LOGIN_ERRORS[error] || LOGIN_ERRORS.github, "error");
+    if (pending) setReadmePending({ ...pending, denied: true });
+    toast(pending && error === "denied" ? "Permission wasn't given, so the README wasn't saved." : LOGIN_ERRORS[error] || LOGIN_ERRORS.github, "error");
+    return null;
+  }
+  // "Allow once" for a README save: keep this token for that save only,
+  // and stay signed in with the usual gist-only one
+  if (pending?.mode === "once") {
+    setOnceToken(token);
     return null;
   }
   try {
     const user = await signIn(token);
-    clearGoogle(); // one account at a time
     toast(`Signed in as ${user.login}`);
+    await afterSignIn();
     return { user };
   } catch (e) {
     toast(e.message, "error");
     return null;
   }
+}
+
+// ============================================================================
+// ONE ACCOUNT FROM TWO SIGN-INS
+// ============================================================================
+
+/** Starts the other provider's sign-in; coming back, the two are linked. */
+export function connectProvider(provider, returnPath = location.pathname + location.search) {
+  const url = provider === "google" ? googleLoginUrl(returnPath) : loginUrl(returnPath);
+  if (!url) return toast("Google sign-in isn't set up on this site.", "error");
+  try {
+    sessionStorage.setItem(LINK_KEY, "1");
+  } catch {
+    /* the offer to link still shows when both are signed in */
+  }
+  location.assign(url);
+}
+
+/**
+ * After any sign-in: finish a "Connect" that was started, else read the link
+ * from the account (made on another device), else, when both providers are
+ * signed in here but not linked, offer to link them.
+ */
+async function afterSignIn() {
+  let wanted = false;
+  try {
+    wanted = sessionStorage.getItem(LINK_KEY) === "1";
+    sessionStorage.removeItem(LINK_KEY);
+  } catch {
+    /* no session storage */
+  }
+  const s = session();
+  const both = Boolean(s?.providers.github && s?.providers.google);
+  try {
+    if (both && wanted) {
+      await linkNow();
+      toast("GitHub and Google are now one account. Either sign-in opens it.");
+      return;
+    }
+    const linked = await refreshAccount();
+    if (both && !linked) setTimeout(offerLink, 900); // once the page has drawn
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+/** Both sign-ins on this device but not linked: ask (never linked on an email match alone). */
+export function offerLink() {
+  const s = session();
+  const gh = s?.providers.github;
+  const g = s?.providers.google;
+  if (!gh || !g || s.account || document.querySelector(".link-dialog")) return;
+  const pair = `${gh.login}|${g.email}`.toLowerCase();
+  try {
+    if (localStorage.getItem(DISMISS_KEY) === pair) return;
+  } catch {
+    /* ask */
+  }
+  const close = () => dialog.close();
+  const link = async () => {
+    linkBtn.disabled = true;
+    try {
+      await linkNow();
+      close();
+      toast("Linked. GitHub and Google are now one account.");
+      dispatchEvent(new CustomEvent("mz-auth", { detail: { user: session()?.user } }));
+    } catch (e) {
+      linkBtn.disabled = false;
+      toast(e.message, "error");
+    }
+  };
+  const linkBtn = h("button.btn.btn-primary", { type: "button", onclick: link }, "Link them");
+  const dialog = h("dialog.signin-dialog.link-dialog", { "aria-labelledby": "link-title" },
+    h("div.signin-card",
+      h("h2#link-title", "Make these one account?"),
+      h("p.muted", "You're signed in with both on this device:"),
+      h("ul.link-who",
+        h("li", svgIcon(ICONS.github), h("span", `@${gh.login}`)),
+        h("li", svgIcon(ICONS.google), h("span", g.email))),
+      h("p.muted", "Linked, either sign-in opens the same account, and your portfolio combines what's in both (the newest wins). You can unlink in Account settings."),
+      h("div.link-actions",
+        h("button.btn.btn-ghost", { type: "button", onclick: () => {
+          try {
+            localStorage.setItem(DISMISS_KEY, pair);
+          } catch {
+            /* asks again next time */
+          }
+          close();
+        } }, "Not now"),
+        linkBtn)));
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.appendChild(dialog);
+  dialog.showModal();
+}
+
+/** Opens Account settings (loaded when first needed). */
+export function openAccountSettings(group) {
+  import("./views/account-settings.js").then((m) => m.openAccountSettings(group)).catch((e) => toast(e.message, "error"));
 }
 
 export function signOut() {
@@ -90,14 +200,18 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
   if (label) button.setAttribute("aria-label", label);
   const entry = (i) => {
     if (i === "sep") return h("div.account-sep", { role: "separator" });
-    const icon = i.icon ? svgIcon(ICONS[i.icon]) : null;
-    if (i.href) return h("a.account-item", { role: "menuitem", href: i.href, target: i.newTab ? "_blank" : null, rel: i.newTab ? "noopener" : null, dataset: { external: i.external ? "" : null } }, icon, i.label);
-    return h("button.account-item", { role: "menuitem", type: "button", onclick: () => { close(); i.onclick(); } }, icon, i.label);
+    const icon = i.svg ? svgIcon(i.svg) : i.icon ? svgIcon(ICONS[i.icon]) : null;
+    if (i.href) return h("a.account-item", { role: "menuitem", href: i.href, target: i.newTab ? "_blank" : null, rel: i.newTab ? "noopener" : null, dataset: { external: i.external ? "" : null, contact: i.contact || null } }, icon, h("span.account-label", i.label));
+    return h(`button.account-item${i.danger ? ".is-danger" : ""}`, { role: "menuitem", type: "button", dataset: { extra: i.extra || null, contact: i.contact || null }, onclick: () => { close(); i.onclick(); } }, icon, i.label);
   };
   const menu = h("div.account-menu", { role: "menu", hidden: true }, head, head ? entry("sep") : null, items.filter(Boolean).map(entry));
   const list = () => [...menu.querySelectorAll(".account-item")];
   const onDoc = (e) => {
     if (!wrap.contains(e.target)) close();
+  };
+  // scrolling the page closes it; scrolling inside the menu does not
+  const onMove = (e) => {
+    if (!(e.target instanceof Node && menu.contains(e.target))) close();
   };
   const onKey = (e) => {
     const all = list();
@@ -112,14 +226,17 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
   };
   function open() {
     menu.hidden = false;
+    showOnTop(menu);
     button.setAttribute("aria-expanded", "true");
     fitInViewport(menu, button);
-    if (menu.style.position === "fixed") addEventListener("scroll", close, { once: true, passive: true });
+    addEventListener("scroll", onMove, { capture: true, passive: true });
+    addEventListener("resize", onMove);
     document.addEventListener("pointerdown", onDoc);
     menu.addEventListener("keydown", onKey);
     list()[0]?.focus();
   }
   function close() {
+    hideFromTop(menu);
     menu.hidden = true;
     button.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", onDoc);
@@ -137,18 +254,53 @@ export function dropdown({ button, label, items, head = null, className = "" }) 
   return wrap;
 }
 
-/** Shifts an open menu sideways so it never runs past the screen edge. */
-function fitInViewport(menu, button) {
+/**
+ * Every menu opens the same way: pinned to the screen beside its button, below it
+ * when there is room (else above), lined up with the button's nearer edge, and
+ * scrolling inside when the screen is short. Nothing behind it can show through.
+ */
+/**
+ * Shows a floating box in the browser's top layer (the popover API), above
+ * everything: animated sections, dialogs, sticky bars. Older browsers fall
+ * back to a fixed box with a high z-index.
+ */
+export function showOnTop(el) {
+  if (typeof el.showPopover !== "function") return;
+  if (!el.popover) el.popover = "manual";
+  if (!el.matches(":popover-open")) el.showPopover();
+}
+export function hideFromTop(el) {
+  if (el.popover && el.matches(":popover-open")) el.hidePopover();
+}
+
+export function fitInViewport(menu, button) {
   menu.style.cssText = "";
   const vw = document.documentElement.clientWidth;
+  const vh = innerHeight;
   const edge = 8;
+  const gap = 6;
   const b = button.getBoundingClientRect();
-  const w = menu.offsetWidth;
-  const r = menu.getBoundingClientRect();
-  if (r.left >= edge && r.right <= vw - edge) return; // fits where it is
-  // Pinned to the screen instead, so it never sticks out or adds a sideways scroll
-  const left = Math.min(Math.max(edge, b.right - w), vw - w - edge);
-  Object.assign(menu.style, { position: "fixed", top: `${Math.round(b.bottom + 6)}px`, left: `${Math.round(left)}px`, right: "auto" });
+  const w = Math.min(menu.offsetWidth, vw - edge * 2);
+  const h = menu.scrollHeight;
+  const below = vh - b.bottom - gap - edge;
+  const above = b.top - gap - edge;
+  const up = h > below && above > below;
+  const room = up ? above : below;
+  // line up with the button's nearer side: its right edge for buttons on the
+  // right half or wide bars (whose icon sits at the right), else its left edge
+  const right = b.left + b.width / 2 > vw / 2 || b.width > w * 1.5;
+  let left = right ? b.right - w : b.left;
+  if (left + w > vw - edge) left = b.right - w;
+  left = Math.min(Math.max(edge, left), vw - w - edge);
+  Object.assign(menu.style, {
+    position: "fixed",
+    left: `${Math.round(left)}px`,
+    right: "auto",
+    width: menu.offsetWidth > w ? `${w}px` : "",
+    maxHeight: `${Math.floor(Math.max(160, room))}px`,
+    ...(up ? { top: "auto", bottom: `${Math.round(vh - b.top + gap)}px` } : { top: `${Math.round(b.bottom + gap)}px`, bottom: "auto" }),
+  });
+  menu.dataset.side = up ? "top" : "bottom";
 }
 
 /** The sign-in choices: GitHub always, Google when the site has a client ID. */
@@ -170,18 +322,25 @@ export function accountMenu({ user = session()?.user, items = [], returnPath } =
   }
   const google = user.provider === "google";
   const home = myPortfolioPath();
+  const s = session();
+  const ghUser = s?.providers.github || (s?.account ? { login: s.account.github.login } : null);
+  // Which sign-ins make up this account (both when linked)
+  const providers = s?.account
+    ? [["github", `@${s.account.github.login}`], ["google", s.account.google.email]]
+    : [[google ? "google" : "github", google ? "Google Drive" : "GitHub"]];
   return dropdown({
     button: h("button.account-button", { type: "button" }, avatarImg(user, 32)),
     label: `Account: ${user.name || user.login}`,
     head: h("div.account-head", avatarImg(user, 40), h("div",
       h("strong", user.name || user.login),
       h("span.muted", google ? user.email : `@${user.login}`),
-      h("span.account-provider", svgIcon(ICONS[google ? "google" : "github"]), google ? "Google Drive" : "GitHub"))),
+      ...providers.map(([p, text]) => h("span.account-provider", svgIcon(ICONS[p]), text)))),
     items: [
       home ? { label: "My portfolio", icon: "user", href: home } : null,
       { label: home ? "Edit my portfolio" : "Create my portfolio", icon: "pencil", href: `${BASE_PATH}edit` },
+      { label: "Account settings", icon: "sliders", onclick: () => openAccountSettings() },
       ...items,
-      google ? null : { label: "GitHub profile", icon: "github", href: `https://github.com/${encodeURIComponent(user.login)}` },
+      ghUser ? { label: "GitHub profile", icon: "github", href: `https://github.com/${encodeURIComponent(ghUser.login)}` } : null,
       "sep",
       { label: "Sign out", icon: "logout", onclick: signOut },
     ],

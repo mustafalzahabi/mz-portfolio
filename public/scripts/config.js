@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { slugify } from "./utils.js";
+import { accentCompanions } from "./palette.js";
 
 export const SECTION_KEYS = [
   "about",
@@ -21,6 +22,9 @@ export const SECTION_KEYS = [
   "references",
   "contact",
 ];
+
+/** The defaults in styles/style.css (:root), for palette math. */
+export const DEFAULT_COLORS = { base: "#f7f5f2", core: "#1f1d1a", accent: "#2f5d62", variant: "#6c5c91", surface: "#c6dfd7", depth: "#6f9e96", optimal: "#3f8f5f", risky: "#b07a1f", fatal: "#b4483f", prime: "#3b3a5a" };
 
 export const COLOR_TOKENS = [
   "base",
@@ -57,9 +61,8 @@ export const CONFIG_SCHEMA = {
     prime: color("Brand: hero, logo and large type."),
   },
   theme: {
-    _desc: "Light / dark behaviour and the theme toggle.",
+    _desc: "Light / dark behaviour.",
     mode: oneOf(["auto", "light", "dark"], "auto", "Default mode for first-time visitors. A visitor's own choice is remembered."),
-    toggle: oneOf(["switch", "icon", "slider", "none"], "switch", "Theme toggle style shown in the banner."),
   },
   typography: {
     _desc: "Fonts and text size (system fonts only, nothing is downloaded).",
@@ -94,11 +97,9 @@ export const CONFIG_SCHEMA = {
   header: {
     _desc: "Header details and actions.",
     resume: bool("Show the Resume button (opens the resume viewer).", true),
-    links: list("Profile links shown as round buttons next to the Resume button, in order. Any basics.profiles network name works.", ["email", "github", "linkedin"]),
-    showLocation: bool("Show basics.location.", true),
-    showPhone: bool("Show basics.phone.", false),
-    share: bool("Show a Share button.", true),
-    vcard: bool("Show a Save contact (vCard) button.", true),
+    links: list("Contact details shown as round buttons next to the Resume button, in order: email, phone, url, location or any basics.profiles network name.", ["email", "github", "linkedin"]),
+    lines: list("Contact details shown as text lines under your name, in order (same names as links).", ["location", "url"]),
+    menu: list("Contact details listed in the ⋯ menu, in order (same names as links, plus \"share\" and \"vcard\" for Save contact).", ["vcard", "share"]),
   },
   sections: {
     _desc: "Which sections appear, and in what order.",
@@ -117,6 +118,7 @@ export const CONFIG_SCHEMA = {
     sort: oneOf(["resume", "stars", "name", "recent"], "resume", "Sort order. \"resume\" keeps your resume order, then GitHub repos by stars."),
     github: oneOf(["all", "matched", "none"], "all", "Which GitHub repos to include: all public repos, only those matching a resume project, or none."),
     exclude: list("Repo or project names to hide."),
+    hideFromRepos: list("Single things from GitHub to leave out, each as \"repo|kind|value\": kind is image (value = its link), keyword, language, readme or description."),
     limit: num("Maximum number of projects (0 = no limit).", 0, 0, 200),
     showStars: bool("Show GitHub star counts.", true),
     showForks: bool("Include forked repositories.", false),
@@ -167,10 +169,14 @@ export const CONFIG_SCHEMA = {
     search: bool("Show the search box.", true),
   },
   resume: {
-    _desc: "Built-in resume viewer. The theme comes from meta.theme (JSON Resume standard).",
-    theme: str("Resume theme. Same as meta.theme; meta.theme wins if both are set."),
-    download: bool("Show a Download resume.json button.", true),
+    _desc: "Built-in resume viewer. The theme shown here is resume.theme, else meta.theme (JSON Resume standard), else mz-portfolio Default.",
+    theme: str("Theme shown on this site. Leave empty to use meta.theme, or mz-portfolio Default if that's empty too. Lets this site differ from the registry theme."),
+    download: bool("No longer used: resume.json is offered only to you, in the resume editor.", true),
     print: bool("Show a Print / PDF button.", true),
+  },
+  chat: {
+    _desc: "AI chat for visitors. The model runs on each visitor's own device (a one-time download they choose), so there's no account, key or shared limit.",
+    enabled: bool("Show the \"Ask about …\" AI chat button on your portfolio.", true),
   },
   seo: {
     _desc: "Search and link previews.",
@@ -216,6 +222,20 @@ export const DEFAULT_CONFIG = buildDefaults(CONFIG_SCHEMA);
 export function migrateLegacy(raw) {
   const cfg = JSON.parse(JSON.stringify(raw || {}));
 
+  // header.share / vcard / copyEmail switches → entries in header.menu
+  if (cfg.header && typeof cfg.header === "object" && ["share", "vcard", "copyEmail"].some((k) => k in cfg.header)) {
+    const { share, vcard, copyEmail, ...rest } = cfg.header;
+    if (!Array.isArray(rest.menu)) rest.menu = [vcard !== false && "vcard", share !== false && "share"].filter(Boolean);
+    cfg.header = rest;
+  }
+
+  // header.showLocation / showPhone → header.lines (the website always showed)
+  if (cfg.header && typeof cfg.header === "object" && ("showLocation" in cfg.header || "showPhone" in cfg.header)) {
+    const { showLocation = true, showPhone = false, ...rest } = cfg.header;
+    cfg.header = rest;
+    if (!Array.isArray(rest.lines)) cfg.header.lines = [...(showLocation !== false ? ["location"] : []), "url", ...(showPhone === true ? ["phone"] : [])];
+  }
+
   // accent at top level or theme.accent → colors.accent
   if (typeof cfg.accent === "string") {
     cfg.colors = { ...(cfg.colors || {}), accent: cfg.colors?.accent || cfg.accent };
@@ -231,11 +251,9 @@ export function migrateLegacy(raw) {
       delete cfg.theme.dark;
     }
   }
-  // themeToggle.style → theme.toggle
-  if (cfg.themeToggle && typeof cfg.themeToggle === "object") {
-    cfg.theme = { ...(cfg.theme || {}), toggle: cfg.theme?.toggle || cfg.themeToggle.style };
-    delete cfg.themeToggle;
-  }
+  // The theme toggle is always the switch now: older style choices are dropped
+  delete cfg.themeToggle;
+  if (cfg.theme && typeof cfg.theme === "object") delete cfg.theme.toggle;
   // blog: false shorthand
   if (typeof cfg.blog === "boolean") cfg.blog = { enabled: cfg.blog };
   // animation.type / transitionDuration / shadowOnHover / glowOnHover (v1)
@@ -371,7 +389,14 @@ function normalizeTabs(items, path, warnings) {
       const u = httpsUrl(item.url);
       if (!u) return warnings.push(`${p}.url: needs an https:// address.`);
       tab.url = u.href;
-    } else if (typeof item.content === "string" && item.content.trim()) {
+      // what /api/embed found when the owner published: visitors need no lookup
+      const pv = item.preview;
+      if (type === "embed" && pv && typeof pv === "object") {
+        const s = (v, n = 300) => (typeof v === "string" ? v.slice(0, n) : "");
+        const link = (v) => (httpsUrl(v) ? httpsUrl(v).href : "");
+        tab.preview = { frameable: pv.frameable === true, title: s(pv.title), description: s(pv.description), image: link(pv.image), icon: link(pv.icon), siteName: s(pv.siteName, 80), oembedSrc: link(pv.oembedSrc) };
+      }
+    } else if (typeof item.content === "string" && (item.content.trim() || !item.url)) {
       tab.content = item.content.slice(0, MAX_TAB_CONTENT);
     } else {
       const u = httpsUrl(item.url);
@@ -390,6 +415,7 @@ function normalizeTabs(items, path, warnings) {
     for (let n = 2; used.has(slug); n++) slug = `${tabSlug(label)}-${n}`;
     used.add(slug);
     tab.slug = slug;
+    tab.index = i; // where it sits in the resume's list (edit mode)
     out.push(tab);
   });
   if (items.length > 8) warnings.push(`${path}: only the first 8 tabs are used.`);
@@ -412,7 +438,8 @@ function normalizeNode(schema, raw, path, warnings) {
     }
   }
   for (const key of Object.keys(input)) {
-    if (!(key in schema)) warnings.push(`${path ? path + "." : ""}${key}: unknown option (ignored).`);
+    // "sources" is written by Account settings (linked GitHub + Google), not a site setting
+    if (!(key in schema) && !(!path && key === "sources")) warnings.push(`${path ? path + "." : ""}${key}: unknown option (ignored).`);
   }
   return out;
 }
@@ -436,9 +463,9 @@ export function normalizeConfig(meta = {}) {
     return true;
   });
 
-  // Resume theme: meta.theme (JSON Resume standard) wins
-  if (typeof meta?.theme === "string" && meta.theme.trim()) config.resume.theme = meta.theme.trim();
-  if (!config.resume.theme) config.resume.theme = "even";
+  // Resume theme on this site: mz-config resume.theme, else meta.theme (registry), else our own
+  config.resume.theme = (typeof config.resume.theme === "string" && config.resume.theme.trim())
+    || (typeof meta?.theme === "string" && meta.theme.trim()) || "portfolio";
 
   return { config, warnings };
 }
@@ -474,6 +501,10 @@ export function applyStyleConfig(config, root = document.documentElement) {
 
 export function resetStyleConfig(root = document.documentElement) {
   for (const token of COLOR_TOKENS) root.style.removeProperty(`--${token}`);
+  root.style.removeProperty("--accent-ink");
+  root.style.removeProperty("--accent-on");
+  root.style.removeProperty("--accent-ink-dark");
+  root.style.removeProperty("--accent-on-dark");
   for (const prop of ["--font-family", "--font-scale", "--radius", "--anim-duration", "--anim-ease"]) {
     root.style.removeProperty(prop);
   }

@@ -322,7 +322,8 @@ export function normalizeThemeName(name) {
     .replace(/^@[^/]+\//, "")
     .replace(/^jsonresume-theme-/, "")
     .trim();
-  return value || "even";
+  if (!value || value === "mz-portfolio" || value === "mz-portfolio-default") return "portfolio";
+  return value;
 }
 
 // ============================================================================

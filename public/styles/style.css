@@ -4,30 +4,31 @@
  * (they must come first: @import is only valid at the top of a file).
  */
 
-@import url("global.css?v=5");
-@import url("header.css?v=6");
-@import url("navbar.css?v=5");
-@import url("sections.css?v=6");
-@import url("projects.css?v=5");
-@import url("detail.css?v=5");
-@import url("project-page.css?v=5");
-@import url("blog.css?v=5");
-@import url("home.css?v=5");
-@import url("status.css?v=5");
-@import url("animations.css?v=5");
-@import url("resume-overlay.css?v=6");
-@import url("editor.css?v=5");
-@import url("account.css?v=7");
-@import url("edit.css?v=5");
-@import url("ui.css?v=5");
-@import url("landing.css?v=5");
+@import url("global.css?v=7");
+@import url("header.css?v=11");
+@import url("navbar.css?v=6");
+@import url("sections.css?v=7");
+@import url("projects.css?v=6");
+@import url("detail.css?v=10");
+@import url("project-page.css?v=11");
+@import url("blog.css?v=10");
+@import url("home.css?v=6");
+@import url("status.css?v=6");
+@import url("animations.css?v=7");
+@import url("resume-overlay.css?v=7");
+@import url("editor.css?v=7");
+@import url("account.css?v=11");
+@import url("edit.css?v=61");
+@import url("ui.css?v=6");
+@import url("landing.css?v=6");
+@import url("ai.css?v=2");
 
 /* ============================================================================
    DESIGN TOKENS
    Ten input tokens (light mode). Dark mode is generated automatically with the
    TwOP "Functional Engine" formulas (oklch lightness inversion + chroma
    scaling), inlined as relative colors so every current browser supports it.
-   Usage: 50% canvas (b, s) · 40% structure (c, d, p, o, r, f) · 10% action (a, v)
+   Usage: 50% canvas (b, s) Â· 40% structure (c, d, p, o, r, f) Â· 10% action (a, v)
    NOTE: No external colors shall be used at all.
    ============================================================================ */
 :root {
@@ -51,7 +52,7 @@
   /* Contextual Pennant (Optional) */
   --prime: #3b3a5a;   /* brand: hero, logo accents, large type */
 
-  /* Colors Sail — static fallback (light only) for browsers without
+  /* Colors Sail â€” static fallback (light only) for browsers without
      relative color syntax; overridden in the @supports block below. */
   --color-b: var(--base);
   --color-c: var(--core);
@@ -88,7 +89,7 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
-/* Functional Engine (Control) — TwOP --dm-* formulas, inlined */
+/* Functional Engine (Control) â€” TwOP --dm-* formulas, inlined */
 @supports (color: oklch(from red l c h)) {
   :root {
     /* canvas */
@@ -110,13 +111,13 @@
   }
 }
 
-/* Derived shades — only mixes of the generated outputs */
+/* Derived shades â€” only mixes of the generated outputs */
 :root {
   --ink-muted: color-mix(in oklab, var(--color-c) 72%, var(--color-d));
   --ink-soft: color-mix(in oklab, var(--color-c) 55%, var(--color-b));
   --line: var(--color-d);
   --line-soft: color-mix(in oklab, var(--color-d) 45%, var(--color-b));
-  --line-strong: color-mix(in oklab, var(--color-d) 72%, var(--color-c)); /* form fields: ≥3:1 in both modes */
+  --line-strong: color-mix(in oklab, var(--color-d) 72%, var(--color-c)); /* form fields: â‰¥3:1 in both modes */
   --card: light-dark(color-mix(in oklab, var(--color-s) 55%, var(--color-b)), var(--color-s));
   --well: color-mix(in oklab, var(--color-s) 70%, var(--color-d));
   --tint-a: color-mix(in oklab, var(--color-a) 12%, var(--color-b));
@@ -125,7 +126,10 @@
   --tint-o: color-mix(in oklab, var(--color-o) 14%, var(--color-b));
   --tint-r: color-mix(in oklab, var(--color-r) 16%, var(--color-b));
   --tint-f: color-mix(in oklab, var(--color-f) 14%, var(--color-b));
-  --on-a: var(--color-b);
+  /* text on the accent, and the accent as text: readable companions set by
+     applyStyleConfig when the accent itself is too close to the background */
+  --on-a: light-dark(var(--accent-on, var(--color-b)), var(--accent-on-dark, var(--color-b)));
+  --ink-a: light-dark(var(--accent-ink, var(--color-a)), var(--accent-ink-dark, var(--color-a)));
   --on-p: var(--color-b);
   --shadow: 0 1px 2px color-mix(in oklab, var(--color-c) 8%, transparent),
     0 8px 24px color-mix(in oklab, var(--color-c) 8%, transparent);

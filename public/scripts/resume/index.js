@@ -6,6 +6,7 @@
 
 import { normalizeThemeName } from "./helpers.js";
 import { selectMenu } from "../ui.js";
+import { isOfficialTheme, themeLabel } from "./official-themes.js";
 
 // ============================================================================
 // THEMES
@@ -22,31 +23,40 @@ export const CURATED_THEMES = [
   { name: "professional", label: "Professional" },
 ];
 
-const CURATED_NAMES = new Set(CURATED_THEMES.map((theme) => theme.name));
-const REGISTRY_URL = "https://registry.jsonresume.org/theme/";
-const REMOTE_TIMEOUT_MS = 8000;
+/** This site's own look: the page the resume editor shows. */
+export const OWN_THEME = { name: "portfolio", label: "mz-portfolio Default" };
+
+const PORTED = new Set(CURATED_THEMES.map((theme) => theme.name));
+const CURATED_NAMES = PORTED;
+const REGISTRY = "https://jsonresume.org/@";
+const REMOTE_TIMEOUT_MS = 10000;
+const remoteCache = new Map(); // "login|theme" → html, for this visit
 
 async function renderNative(resume, name) {
   const module = await import(`./themes/${name}.js`);
   return module.default.render(resume);
 }
 
-async function renderRemote(resume, name) {
+/**
+ * The official rendering, by jsonresume.org, of the resume a GitHub user has
+ * published (their public resume.json gist). Only published resumes can be
+ * rendered there: the registry reads them itself.
+ */
+async function renderOfficial(login, name) {
+  const key = `${login}|${name}`;
+  if (remoteCache.has(key)) return remoteCache.get(key);
   if (typeof fetch !== "function") return "";
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), REMOTE_TIMEOUT_MS) : null;
   try {
-    const response = await fetch(REGISTRY_URL + encodeURIComponent(name), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(resume),
-      signal: controller ? controller.signal : undefined,
-    });
+    // an unknown theme answers with a redirect: that's a miss, not a page
+    const response = await fetch(`${REGISTRY}${encodeURIComponent(login)}?theme=${encodeURIComponent(name)}`, { redirect: "error", signal: controller?.signal });
     if (!response.ok) return "";
-    const html = await response.text();
-    return html && html.trim() ? html : "";
+    const html = (await response.text()).trim();
+    if (html) remoteCache.set(key, html);
+    return html;
   } catch (error) {
-    console.warn(`[resume] Remote theme "${name}" failed:`, error);
+    console.warn(`[resume] Official theme "${name}" failed:`, error);
     return "";
   } finally {
     if (timer) clearTimeout(timer);
@@ -55,23 +65,27 @@ async function renderRemote(resume, name) {
 
 /**
  * Renders a resume with the given theme.
- * Curated themes render natively; other names are tried against the JSON
- * Resume registry, falling back to "even" with a notice.
- * @returns {Promise<{html: string, theme: string, native: boolean, notice?: string}>}
+ * - "portfolio": this site's own look.
+ * - official: { login } (a resume published as a GitHub gist) → the registry's
+ *   own rendering; otherwise our port of that theme when there is one.
+ * - anything else: our own look, with a notice saying why.
+ * @param {{ login?: string }} [o] login: the GitHub user whose published resume this is
+ * @returns {Promise<{html: string, theme: string, native: boolean, official?: boolean, notice?: string}>}
  */
-export async function renderResume(resume, themeName) {
-  const name = normalizeThemeName(themeName);
-  if (CURATED_NAMES.has(name)) {
-    return { html: await renderNative(resume, name), theme: name, native: true, notice: "" };
+export async function renderResume(resume, themeName, { login = "" } = {}) {
+  const name = normalizeThemeName(themeName) || OWN_THEME.name;
+  if (name === OWN_THEME.name) return { html: await renderNative(resume, OWN_THEME.name), theme: name, native: true, notice: "" };
+  if (login && isOfficialTheme(name)) {
+    const html = await renderOfficial(login, name);
+    if (html) return { html, theme: name, native: true, official: true, notice: "" };
   }
-  const html = await renderRemote(resume, name);
-  if (html) return { html, theme: name, native: false, notice: "" };
-  return {
-    html: await renderNative(resume, "even"),
-    theme: "even",
-    native: true,
-    notice: `Theme "${name}" isn't available, showing "even" instead.`,
-  };
+  if (PORTED.has(name)) return { html: await renderNative(resume, name), theme: name, native: true, notice: "" };
+  const why = isOfficialTheme(name)
+    ? login
+      ? `jsonresume.org didn't answer for "${themeLabel(name)}", so it's shown in this site's look.`
+      : `"${themeLabel(name)}" is drawn by jsonresume.org from resumes published on GitHub; until then it's shown in this site's look.`
+    : `There's no theme called "${name}", so it's shown in this site's look.`;
+  return { html: await renderNative(resume, OWN_THEME.name), theme: OWN_THEME.name, native: true, notice: why };
 }
 
 // ============================================================================

@@ -14,16 +14,18 @@ import { validateResume } from "../merge.js";
 import { parseResumeJson, getResumeFilename } from "../data.js";
 import { fetchGistList, fetchText } from "../api.js";
 import { markdownToHtml } from "../markdown.js";
-import { checkPalette, darkHex } from "../palette.js";
+import { checkPalette, darkHex, fixPalette, CHECK_TOKEN } from "../palette.js";
 import { CURATED_THEMES } from "../resume/index.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, blankScaffold } from "../template.js";
 import { getPath, setPath, isEmpty, prune, History, diffSummary, validateField, frontmatter, applyMarkdown } from "../editor-core.js";
+import { postFields } from "../posts.js";
 import { TOKEN_HELP_URL, signIn } from "../github.js";
 import { storage } from "../storage.js";
 import { googleLoginUrl } from "../google.js";
 import { accountMenu, avatarImg, dropdown, loginUrl } from "../account.js";
 import { resolveImage, imageToDataUrl, isGistImage, IMAGE_FILES } from "../images.js";
 import { selectMenu } from "../ui.js";
+import { settingsLayout } from "./settings-ui.js";
 
 /** "photoShape" / "two-column" → "Photo shape" / "Two column" */
 const humanize = (v) => String(v).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
@@ -80,9 +82,13 @@ const store = {
   },
 };
 
-function ago(ts) {
-  if (!ts) return "";
-  const s = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 1000));
+function ago(value) {
+  if (!value) return "";
+  // A linked account's stamp holds one time per store ("<github>|<google>"): the newest counts
+  const times = String(value).split("|").map((t) => Date.parse(t)).filter(Number.isFinite);
+  if (!times.length) return "";
+  const ts = Math.max(...times);
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
   if (s < 45) return "just now";
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min ago`;
@@ -344,7 +350,7 @@ function panelTools(kind, panel) {
     filterPanel(panel, search.value);
   });
   const setAll = (open) => panel.querySelectorAll(".ed-group").forEach((g) => (g.open = open));
-  return h("div.ed-tools",
+  return h("div.ed-tools.ed-panel-tools",
     h("span.ed-search-wrap", svgIcon(ICONS.search), search),
     h("button.link-btn", { type: "button", onclick: () => setAll(true) }, "Expand all"),
     h("button.link-btn", { type: "button", onclick: () => setAll(false) }, "Collapse all"),
@@ -475,66 +481,186 @@ function setCfg(path, value) {
 }
 
 const isLeaf = (n) => n && typeof n === "object" && "type" in n && "desc" in n;
-const LONG_TEXT = new Set(["bio", "contact_message", "text"]);
+// ---------- how each setting reads and looks (the schema stays technical) ----------
+// label, hint: plain words. options: names for enum values. control: "chips"
+// (pick several), "tags" (type your own), "select" (forced dropdown).
+// hidden: edited elsewhere. when(config): shown only when it matters.
+// redraw: other settings depend on it.
+const SETTING_UI = {
+  "theme.mode": { label: "First visit", hint: "What new visitors see. They can switch, and their choice is kept.", options: { auto: "Their device", light: "Light", dark: "Dark" } },
+  "typography.font": { label: "Typeface", options: { sans: "Sans", serif: "Serif", mono: "Mono" } },
+  "typography.scale": { label: "Text size", format: (v) => `${Math.round(v * 100)}%` },
+  "shape.radius": { label: "Corners", options: { none: "Square", small: "Slight", medium: "Rounded", large: "Round" } },
+  "text.tagline": { label: "Line under your name", hint: "Empty: your job title from the resume." },
+  "text.bio": { label: "About text", hint: "Empty: the summary from your resume." },
+  "text.contact_message": { label: "Contact message", hint: "A line above your contact links at the bottom." },
+  "text.locale": { label: "Date language", hint: "How dates are written, e.g. en-GB (7 March) or en-US (March 7).", placeholder: "en-US" },
+  "text.present": { label: "Word for ongoing", hint: "Shown instead of an end date, e.g. \"Present\" or \"Now\"." },
+  "text.sections": { label: "Section titles", hint: "Rename a section. Empty keeps the usual title." },
+  "text.tabs": { label: "Tab names", hint: "Empty keeps \"Profile\" and \"Blog\"." },
+  "profile.photo": { hidden: true },
+  "profile.photoShape": { label: "Shape", options: { circle: "Circle", rounded: "Rounded", square: "Square" } },
+  "banner.image": { hidden: true },
+  "banner.aspect": { label: "Height", options: { short: "Short", medium: "Medium", tall: "Tall" } },
+  "banner.overlay": { label: "Darken the image", hint: "Keeps your name readable on busy photos." },
+  "header.resume": { label: "Show your resume", hint: "A Resume button under your name opens the printable version.", redraw: true },
+  "header.links": { hidden: true }, "header.lines": { hidden: true }, "header.menu": { hidden: true },
+  "navbar.enabled": { redraw: true, label: "Section menu", hint: "Dots at the side on computers, a bar at the bottom on phones." },
+  "navbar.labels": { label: "Names beside the dots", options: { hover: "On hover", always: "Always" }, when: (c) => c.navbar.enabled },
+  "projects.layout": { label: "Layout", options: { grid: "Grid", list: "List", horizontal: "Row" } },
+  "projects.imagePosition": { label: "Cover image", options: { top: "Top", left: "Left", right: "Right", bottom: "Bottom", none: "None" } },
+  "projects.sort": { label: "Order", options: { resume: "As in resume", stars: "Most stars", name: "A–Z", recent: "Recent" } },
+  "projects.github": { redraw: true, label: "GitHub repositories", options: { all: "All", matched: "In resume", none: "None" }, hint: "\"In resume\": only repos that match a project in your resume." },
+  "projects.exclude": { label: "Hide these projects", control: "tags", hint: "Type a name and press Enter." },
+  "projects.hideFromRepos": { hidden: true },
+  "projects.limit": { label: "Show at most", format: (v) => (v ? `${v}` : "All") },
+  "projects.showStars": { label: "Star counts" },
+  "projects.showForks": { label: "Forked repositories", when: (c) => c.projects.github !== "none" },
+  "skills.display": { label: "Style", options: { list: "List", tags: "Tags", progress: "Bars" }, hint: "Bars use each group's level." },
+  "skills.githubLanguages": { label: "Languages from GitHub", hint: "Adds a group with the languages in your repositories." },
+  "tags.languageColors": { label: "Language colors", hint: "Tags like \"JavaScript\" get GitHub's color for them." },
+  "blog.enabled": { redraw: true, label: "Blog tab", hint: "Shown once you have posts." },
+  "blog.perPage": { label: "Posts per page", when: (c) => c.blog.enabled },
+  "blog.showTags": { label: "Tags", when: (c) => c.blog.enabled },
+  "blog.search": { label: "Search box", when: (c) => c.blog.enabled },
+  "resume.theme": { hidden: true },
+  "resume.download": { hidden: true }, // resume.json is offered only in the editor now
+  "resume.print": { label: "Print button", hint: "Print or save as PDF.", when: (c) => c.header.resume },
+  "chat.enabled": { label: "AI chat", hint: "Answers visitors' questions from your portfolio. Runs on their device: no account or key." },
+  "animation.intro": { label: "Sections appear", control: "select", redraw: true, options: { none: "At once", fade: "Fade in", slide: "Slide up", stagger: "One by one", typewriter: "Typewriter", blueprint: "Blueprint", code: "Typed as code", dissolve: "Dissolve" } },
+  "animation.duration": { label: "Length", format: (v) => `${v}s`, when: (c) => c.animation.intro !== "none" },
+  "animation.speed": { label: "Speed", format: (v) => `${v}×`, when: (c) => ["code", "dissolve"].includes(c.animation.intro) },
+  "animation.easing": { label: "Motion", options: { smooth: "Smooth", linear: "Even", spring: "Bouncy" }, when: (c) => c.animation.intro !== "none" },
+  "animation.hover.lift": { label: "Lift" },
+  "animation.hover.shadow": { label: "Shadow" },
+  "animation.hover.glow": { label: "Glow" },
+  "animation.code.source": { label: "Typed code", options: { js: "JavaScript", html: "HTML" }, when: (c) => c.animation.intro === "code" },
+  "animation.code.speed": { label: "Typing speed", format: (v) => `${v}×`, when: (c) => c.animation.intro === "code" },
+  "animation.code.maxPerSection": { label: "Longest per section", format: (v) => `${v}s`, when: (c) => c.animation.intro === "code" },
+  "seo.title": { label: "Page title", hint: "In search results and browser tabs. Empty: your name and title." },
+  "seo.description": { label: "Description", hint: "Under the title in search results. Empty: your summary." },
+  "seo.image": { label: "Preview image", hint: "Shown when your link is shared. Empty: your photo.", placeholder: "https://…" },
+  "footer.text": { label: "Footer text", hint: "Empty: © year and your name." },
+  "footer.credit": { label: "\"Built with mz-portfolio\"" },
+  "footer.lastUpdated": { label: "Last updated date" },
+};
+const SUB_TITLES = { "animation.hover": "Cards on hover", "animation.code": "Typed-as-code intro" };
+const LONG_TEXT = new Set(["bio", "contact_message", "description"]);
 
-function cfgInput(path, node, current) {
+/** Label and hint on the left, the control on the right (wide screens). */
+const inline = (el) => (el.classList.add("ed-inline"), el);
+
+function cfgInput(path, node, current, config = null) {
   const key = path[path.length - 1];
-  const label = key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const ui = SETTING_UI[path.join(".")] || {};
+  if (ui.hidden) return null;
+  if (ui.when && config && !ui.when(config)) return null;
+  const label = ui.label || key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const hint = ui.hint ?? (node.type === "boolean" ? "" : node.desc);
   const fieldKey = `cfg.${path.join(".")}`;
   const set = (v) => {
     setCfg(path, v);
     changed({ key: fieldKey });
+    if (ui.redraw) queueMicrotask(() => ed.tab === "settings" && renderPanel({ keepFocus: true }));
   };
+  const name = (v) => ui.options?.[v] || humanize(v);
 
   switch (node.type) {
     case "enum": {
-      const sel = selectMenu({ options: node.values.map((v) => ({ value: v, label: humanize(v) })), value: current, onChange: set });
-      return field(label, sel, node.desc);
+      if (node.values.length <= 5 && ui.control !== "select") {
+        const wrap = h("div.ed-seg.ed-seg-field", { role: "radiogroup", "aria-label": label });
+        const paint = (v) => wrap.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === v)));
+        for (const v of node.values) wrap.appendChild(h("button.ed-seg-btn", { type: "button", role: "radio", dataset: { v }, onclick: () => { paint(v); set(v); } }, name(v)));
+        paint(current);
+        return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, wrap);
+      }
+      const sel = selectMenu({ options: node.values.map((v) => ({ value: v, label: name(v) })), value: current, onChange: set });
+      return inline(field(label, sel, hint));
     }
     case "boolean": {
-      const box = h("input", { type: "checkbox", checked: current ? true : null });
+      // a switch on the right; the whole row toggles it
+      const box = h("input.ed-switch", { type: "checkbox", role: "switch", checked: current ? true : null });
       box.addEventListener("change", () => set(box.checked));
       const id = `f${++uid}`;
       box.id = id;
-      return h("div.ed-field.ed-check", box, h("label", { for: id }, label), h("p.ed-hint", node.desc));
+      return h("div.ed-field.ed-switch-row", h("label.ed-switch-text", { for: id }, h("span.ed-switch-label", label), hint ? h("span.ed-hint", hint) : null), box);
     }
     case "number": {
-      const n = h("input.input", { type: "number", min: node.min, max: node.max, step: node.max <= 10 ? "0.05" : "1", value: current, placeholder: String(node.default) });
-      n.addEventListener("change", () => {
-        if (n.value === "") return set(node.default);
-        const v = Math.min(node.max, Math.max(node.min, Number(n.value)));
-        n.value = String(v);
-        set(v);
-      });
-      return field(label, n, `${node.desc} (${node.min}–${node.max})`);
+      // a slider with its value beside it
+      const step = node.max <= 10 ? (node.max <= 2 ? 0.05 : 0.25) : 1;
+      const out = h("output.ed-range-value");
+      const show = (v) => (out.textContent = ui.format ? ui.format(v) : String(v));
+      const r = h("input.ed-range", { type: "range", min: node.min, max: node.max, step, value: current ?? node.default, "aria-label": label });
+      r.addEventListener("input", () => show(Number(r.value)));
+      r.addEventListener("change", () => set(Number(r.value)));
+      show(Number(r.value));
+      return h("div.ed-field.ed-stack", h("div.ed-range-head", h("span.ed-label", label), out), hint ? h("p.ed-hint", hint) : null, r);
     }
     case "array": {
-      const t = h("textarea.input", { rows: "3", placeholder: node.values ? `One per line: ${node.values.join(", ")}` : "One per line" });
-      t.value = (current || []).join("\n");
-      t.addEventListener("input", () => set(t.value.split("\n").map((s) => s.trim()).filter(Boolean)));
-      return field(label, t, node.desc);
+      const list = [...(current || [])];
+      if (node.values) {
+        // pick several from a fixed list
+        const wrap = h("div.ed-chip-picks", { role: "group", "aria-label": label });
+        for (const v of node.values) {
+          wrap.appendChild(h("button.ed-chip-pick", { type: "button", "aria-pressed": String(list.includes(v)), onclick: (e) => {
+            const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+            e.currentTarget.setAttribute("aria-pressed", String(on));
+            const next = node.values.filter((x) => (x === v ? on : list.includes(x)));
+            list.splice(0, list.length, ...next);
+            set(next);
+          } }, name(v)));
+        }
+        return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, wrap);
+      }
+      // your own words, as removable tags
+      const tags = h("div.ed-tags-input");
+      const input = h("input.ed-tags-new", { type: "text", placeholder: "Add…", "aria-label": `Add to ${label}` });
+      const draw = () => tags.replaceChildren(...list.map((v, i) => h("span.ed-tag", v, h("button", { type: "button", "aria-label": `Remove ${v}`, onclick: () => { list.splice(i, 1); set([...list]); draw(); } }, svgIcon(ICONS.close)))), input);
+      input.addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === ",") && input.value.trim()) {
+          e.preventDefault();
+          list.push(input.value.trim());
+          input.value = "";
+          set([...list]);
+          draw();
+          input.focus();
+        } else if (e.key === "Backspace" && !input.value && list.length) {
+          list.pop();
+          set([...list]);
+          draw();
+          input.focus();
+        }
+      });
+      draw();
+      return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, tags);
     }
     case "map": {
-      const box = h("div.ed-grid");
+      // one row per key, its usual name as the placeholder
+      const box = h("div.ed-map-rows");
       for (const k of node.keys) {
-        const inp = h("input.input", { type: "text", placeholder: "Default", value: current?.[k] || "" });
+        const usual = path.join(".") === "text.sections" ? SECTIONS.find((s) => s.key === k)?.label || humanize(k) : humanize(k);
+        const inp = h("input.input", { type: "text", placeholder: usual, value: current?.[k] || "", "aria-label": `${usual}: new name` });
         inp.addEventListener("input", () => {
           const next = { ...(getPath(cfgRoot(), path) || {}) };
           if (inp.value.trim()) next[k] = inp.value;
           else delete next[k];
-          set(next);
+          setCfg(path, next);
+          changed({ key: fieldKey });
         });
-        box.appendChild(field(k, inp));
+        box.appendChild(h("label.ed-map-row", h("span", usual), inp));
       }
-      return h("div.ed-field", h("span.ed-label", label), h("p.ed-hint", node.desc), box);
+      return h("div.ed-field.ed-stack", h("span.ed-label", label), hint ? h("p.ed-hint", hint) : null, box);
     }
     default: {
       const long = LONG_TEXT.has(key);
-      const placeholder = node.default ? String(node.default) : long ? "Leave empty to use your resume text" : "Default";
+      const placeholder = ui.placeholder || (node.default ? String(node.default) : "");
       const t = long ? h("textarea.input", { rows: "3", placeholder }) : h("input.input", { type: "text", placeholder });
       t.value = current && current !== node.default ? current : "";
-      t.addEventListener("input", () => set(t.value));
-      return field(label, t, node.desc);
+      t.addEventListener("input", () => {
+        setCfg(path, t.value);
+        changed({ key: fieldKey });
+      });
+      return field(label, t, hint);
     }
   }
 }
@@ -713,12 +839,18 @@ function colorsGroup(config) {
     const results = checkPalette(tokens());
     const bad = results.filter((r) => !r.ok);
     report.dataset.tone = bad.length ? "warn" : "ok";
+    const fixes = bad.length ? fixPalette(tokens()) : {};
     report.replaceChildren(
       h("p", svgIcon(bad.length ? ICONS.alert : ICONS.check),
-        bad.length ? `${bad.length} of ${results.length} contrast checks are too low` : `All ${results.length} contrast checks pass in light and dark mode`),
-      bad.length ? h("ul", bad.map((r) => h("li", `${r.label} (${r.scheme}): ${r.ratio}:1, needs ${r.min}:1`))) : null,
+        bad.length ? `${bad.length} of ${results.length} readability checks fail` : `All ${results.length} readability checks pass in light and dark mode`),
+      bad.length ? h("p.ed-hint", "Some colors are too close in brightness to the background behind them, so they are hard to read, especially on phones in sunlight and for people with low vision. Contrast is the brightness difference: text needs 4.5:1, borders and icons 3:1.") : null,
+      bad.length ? h("ul", bad.map((r) => h("li", `${r.label} in ${r.scheme} mode: ${r.ratio}:1 (needs ${r.min}:1)${CHECK_TOKEN[r.label] ? ` · change “${CHECK_TOKEN[r.label]}”` : ""}`))) : null,
+      Object.keys(fixes).length ? h("div.ed-contrast-fix",
+        h("span", "Suggested: ", Object.entries(fixes).map(([t, hex]) => h("span.ed-fix-chip", h("span.ed-fix-dot", { style: `background:${hex}` }), `${t} ${hex}`))),
+        h("button.btn.btn-ghost", { type: "button", onclick: () => { for (const [t, hex] of Object.entries(fixes)) setters[t]?.(hex); } }, "Fix automatically")) : null,
     );
   };
+  const setters = {};
 
   for (const t of COLOR_TOKENS) {
     const value = config.colors[t] || "";
@@ -758,6 +890,12 @@ function colorsGroup(config) {
       picker.value = /^#[0-9a-f]{6}$/i.test(defaults[t]) ? defaults[t] : "#000000";
       apply("");
     });
+    setters[t] = (v) => {
+      text.value = v;
+      picker.value = v;
+      text.removeAttribute("aria-invalid");
+      apply(v);
+    };
     paintDark();
     grid.appendChild(h("div.ed-color", h("span.ed-color-name", t), picker, dark, text, reset));
   }
@@ -855,8 +993,42 @@ function tabsGroup() {
   );
 }
 
+// Site settings, grouped by what they change. Each group is a card with a
+// plain title and a line about it; a side list (a chip row on phones) jumps
+// between categories, and the search narrows everything down.
+const SETTING_CARDS = {
+  resumeTheme: ["Resume theme", "How the printable resume looks."],
+  colors: ["Colors", "Your palette. Dark mode is generated from it."],
+  theme: ["Light and dark", "Which mode visitors see first, and the switch."],
+  typography: ["Fonts", "Typefaces and text size."],
+  shape: ["Corners and depth", "Roundness and shadows."],
+  header: ["Header", "The Resume button and what the ⋯ menu offers. Contact details are arranged on the page: tap ⋯ under your name."],
+  profile: ["Profile photo", "Its shape and size. Change the photo itself on the page."],
+  banner: ["Banner", "Behind your name. Change the image on the page."],
+  sections: ["Sections", "Their order, and which are shown."],
+  navbar: ["Section menu", "The quick menu to jump between sections."],
+  footer: ["Footer", "The line at the bottom of every page."],
+  text: ["Wording", "Labels, date format and language."],
+  projects: ["Projects", "Which GitHub repos show, and how."],
+  skills: ["Skills", "How skill groups are shown."],
+  tags: ["Tags", "The small labels on projects and skills."],
+  blog: ["Blog", "Whether and how posts are listed."],
+  resume: ["Your resume", "Whether visitors can open it, and what they can do with it."],
+  chat: ["AI chat", "A chat that answers visitors' questions from your portfolio, on their own device."],
+  animation: ["Animations", "The intro and scroll effects."],
+  seo: ["Search and sharing", "How your portfolio appears in search results and link previews."],
+  json: ["resume.json", "Everything, as raw JSON. For bulk edits."],
+};
+const SETTING_GROUPS = [
+  ["style", "Style", ["colors", "theme", "typography", "shape", "animation"]],
+  ["layout", "Layout", ["header", "profile", "banner", "sections", "navbar", "footer"]],
+  ["content", "Content", ["text", "projects", "skills", "tags", "blog", "chat"]],
+  ["resume", "Resume", ["resume", "resumeTheme"]],
+  ["sharing", "Sharing", ["seo"]],
+  ["advanced", "Advanced", ["json"]],
+];
+
 function settingsPanel() {
-  const panel = h("div.ed-panel");
   // Migrate legacy config shapes once, so edits land where the app reads them
   const raw = cfgRoot();
   if (raw && Object.keys(raw).length) {
@@ -867,59 +1039,118 @@ function settingsPanel() {
     }
   }
   const { config, warnings } = normalizeConfig(ed.resume.meta || {});
-  panel.appendChild(panelTools("settings", panel));
-  if (warnings.length) panel.appendChild(warningsBox(warnings, `${warnings.length} setting(s) need attention`));
 
-  // Resume theme (JSON Resume standard meta.theme)
-  const themeSel = selectMenu({
-    options: [
-      ...CURATED_THEMES.map((t) => ({ value: t.name, label: t.label })),
-      ...(CURATED_THEMES.some((t) => t.name === config.resume.theme) ? [] : [{ value: config.resume.theme, label: config.resume.theme, hint: "From the JSON Resume registry" }]),
-    ],
-    value: config.resume.theme,
-    onChange: (v) => {
-      setPath(ed.resume, ["meta", "theme"], v);
-      changed();
-    },
-  });
-  panel.appendChild(group("settings:theme", [h("strong", "Resume theme"), h("span.muted", "meta.theme")], h("div.ed-group-body", field("Theme for the resume viewer", themeSel))));
-
-  for (const [name, node] of Object.entries(CONFIG_SCHEMA)) {
-    const body = h("div.ed-group-body");
-    const details = group(`settings:${name}`, [h("strong", name.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase())), node._desc ? h("span.muted", node._desc) : null], body);
-    if (name === "colors") body.appendChild(colorsGroup(config));
+  const bodyFor = (name) => {
+    const body = h("div.ed-set-body");
+    if (name === "json") body.appendChild(jsonPanel());
+    else if (name === "resumeTheme") {
+      body.appendChild(field("Theme", selectMenu({
+        options: [
+          ...CURATED_THEMES.map((t) => ({ value: t.name, label: t.label })),
+          ...(CURATED_THEMES.some((t) => t.name === config.resume.theme) ? [] : [{ value: config.resume.theme, label: config.resume.theme, hint: "From the JSON Resume registry" }]),
+        ],
+        value: config.resume.theme,
+        onChange: (v) => {
+          setPath(ed.resume, ["meta", "theme"], v);
+          changed();
+        },
+      })));
+    } else if (name === "colors") body.appendChild(colorsGroup(config));
     else if (name === "sections") body.appendChild(sectionsGroup(config));
-    else if (name === "tabs") body.appendChild(tabsGroup());
-    else if (isLeaf(node)) body.appendChild(cfgInput([name], node, getPath(config, [name])));
     else {
-      const walk = (n, path) => {
-        for (const [k, child] of Object.entries(n)) {
-          if (k.startsWith("_") || (name === "resume" && k === "theme")) continue;
-          if (name === "profile" && k === "photo") body.appendChild(photoPicker());
-          else if (name === "banner" && k === "image") body.appendChild(bannerPicker());
-          else if (isLeaf(child)) body.appendChild(cfgInput([...path, k], child, getPath(config, [...path, k])));
-          else {
-            body.appendChild(h("h3.ed-sub", k));
-            walk(child, [...path, k]);
+      const node = CONFIG_SCHEMA[name];
+      if (!node) return null;
+      if (isLeaf(node)) { const el = cfgInput([name], node, getPath(config, [name]), config); if (el) body.appendChild(el); }
+      else {
+        const walk = (n, path) => {
+          for (const [k, child] of Object.entries(n)) {
+            if (k.startsWith("_") || (name === "resume" && k === "theme")) continue;
+            if ((name === "profile" && k === "photo") || (name === "banner" && k === "image")) continue; // edited on the page
+            if (name === "header" && ["links", "lines", "menu", "resume"].includes(k)) continue; // on the page, or under Resume
+            if (isLeaf(child)) {
+              const el = cfgInput([...path, k], child, getPath(config, [...path, k]), config);
+              if (el) body.appendChild(el);
+            } else {
+              const sub = h("h4.ed-sub", SUB_TITLES[[...path, k].join(".")] || humanize(k));
+              const before = body.children.length;
+              body.appendChild(sub);
+              walk(child, [...path, k]);
+              if (body.children.length === before + 1) sub.remove();
+            }
           }
-        }
-      };
-      walk(node, [name]);
+        };
+        walk(node, [name]);
+      }
     }
-    panel.appendChild(details);
-  }
-  if (ed.query.settings) queueMicrotask(() => filterPanel(panel, ed.query.settings));
-  return panel;
+    if (name === "resume") {
+      // whether visitors see the resume at all comes first
+      const el = cfgInput(["header", "resume"], CONFIG_SCHEMA.header.resume, config.header.resume, config);
+      if (el) body.prepend(el);
+    }
+    return body.children.length ? body : null;
+  };
+
+  const groups = SETTING_GROUPS.map(([id, title, names]) => ({
+    id, title,
+    cards: names.map((name) => ({ name, title: SETTING_CARDS[name][0], desc: SETTING_CARDS[name][1], body: bodyFor(name) })),
+  }));
+  return settingsLayout({
+    groups,
+    query: ed.query.settings || "",
+    onQuery: (q) => (ed.query.settings = q),
+    group: ed.query.settingsGroup || "",
+    onGroup: (id) => (ed.query.settingsGroup = id),
+    notice: warnings.length ? warningsBox(warnings, `${warnings.length} setting(s) need attention`) : null,
+  });
 }
 
 // ============================================================================
 // JSON TAB
 // ============================================================================
 
+/** JSON as colored spans: keys, strings, numbers, true/false/null, punctuation. */
+function highlightJson(src) {
+  const out = [];
+  const re = /("(?:\\.|[^"\\\n])*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}[\],:])/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    if (m.index > last) out.push(document.createTextNode(src.slice(last, m.index)));
+    if (m[1]) {
+      out.push(h(m[2] ? "span.js-key" : "span.js-str", m[1]));
+      if (m[2]) out.push(h("span.js-punct", m[2]));
+    } else if (m[3]) out.push(h("span.js-num", m[3]));
+    else if (m[4]) out.push(h("span.js-lit", m[4]));
+    else out.push(h("span.js-punct", m[5]));
+    last = re.lastIndex;
+  }
+  out.push(document.createTextNode(src.slice(last) + "\n"));
+  return out;
+}
+
 function jsonPanel() {
-  const area = h("textarea.input.ed-json", { spellcheck: "false", autocapitalize: "off", "aria-label": "resume.json" });
+  // a text area over a highlighted copy of the same text: you type in one, see the other
+  const area = h("textarea.ed-code-input", { spellcheck: "false", autocapitalize: "off", autocomplete: "off", wrap: "off", "aria-label": "resume.json" });
+  const hl = h("pre.ed-code-hl", { "aria-hidden": "true" });
+  const gutter = h("div.ed-code-gutter", { "aria-hidden": "true" });
   area.value = JSON.stringify(ed.resume, null, 2);
-  const status = h("p.ed-hint", { "aria-live": "polite" }, "Edit the raw JSON, then apply it. Changes in the forms show up here.");
+  const paint = () => {
+    hl.replaceChildren(...highlightJson(area.value));
+    const lines = area.value.split("\n").length;
+    if (gutter.childElementCount !== lines) gutter.replaceChildren(...Array.from({ length: lines }, (_, i) => h("span", String(i + 1))));
+  };
+  const sync = () => {
+    hl.scrollTop = gutter.scrollTop = area.scrollTop;
+    hl.scrollLeft = area.scrollLeft;
+  };
+  area.addEventListener("scroll", sync, { passive: true });
+  area.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || e.shiftKey) return;
+    e.preventDefault();
+    area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+    area.dispatchEvent(new Event("input"));
+  });
+  const status = h("p.ed-code-status", { "aria-live": "polite" }, "Edit, then apply. Changes made elsewhere show up here.");
   let parsed = null;
   const apply = h("button.btn.btn-primary", { type: "button", disabled: true, onclick: () => {
     if (!parsed) return;
@@ -928,37 +1159,45 @@ function jsonPanel() {
     apply.disabled = true;
     status.textContent = "Applied.";
     status.dataset.tone = "ok";
-  } }, "Apply JSON");
+  } }, "Apply");
   const check = () => {
     try {
       parsed = parseResumeJson(area.value);
       const unchanged = JSON.stringify(parsed) === JSON.stringify(ed.resume);
       apply.disabled = unchanged;
-      status.textContent = unchanged ? "Valid JSON — no changes yet." : "Valid JSON — apply to use it.";
+      status.textContent = unchanged ? "Valid. No changes yet." : "Valid. Apply to use it.";
       status.dataset.tone = "ok";
       area.removeAttribute("aria-invalid");
     } catch (e) {
       parsed = null;
       apply.disabled = true;
-      status.textContent = e.message;
+      // point at the line, when the browser says where
+      const pos = Number(String(e.message).match(/position (\d+)/)?.[1]);
+      const line = Number.isFinite(pos) ? area.value.slice(0, pos).split("\n").length : null;
+      status.textContent = line && !/line \d/i.test(e.message) ? `Line ${line}: ${e.message.replace(/ in JSON at position \d+.*/, "")}` : e.message.replace(/ in JSON at position \d+.*/, "");
       status.dataset.tone = "error";
       area.setAttribute("aria-invalid", "true");
     }
   };
   let t = null;
   area.addEventListener("input", () => {
+    paint();
+    sync();
     clearTimeout(t);
     t = setTimeout(check, 200);
   });
   const format = h("button.btn.btn-ghost", { type: "button", onclick: () => {
     try {
       area.value = JSON.stringify(JSON.parse(area.value), null, 2);
-      check();
-    } catch {
-      check();
-    }
+    } catch { /* the status says why */ }
+    paint();
+    check();
   } }, "Format");
-  return h("div.ed-panel", area, h("div.ed-row", apply, format, status));
+  const download = h("button.btn.btn-ghost", { type: "button", onclick: () => downloadFile("resume.json", area.value, "application/json") }, "Download");
+  paint();
+  return h("div.ed-code-panel",
+    h("div.ed-code", gutter, h("div.ed-code-main", hl, area)),
+    h("div.ed-code-bar", status, h("div.ed-code-actions", download, format, apply)));
 }
 
 // ============================================================================
@@ -970,7 +1209,7 @@ async function loadPosts() {
   ed.posts = await storage().listPosts(ed.source?.filename || getResumeFilename());
 }
 
-const POST_FIELDS = ["title", "date", "tags", "description", "image", "draft", "body", "slug", "isPublic"];
+const POST_FIELDS = ["title", "date", "tags", "description", "image", "canonical", "draft", "body", "slug", "isPublic"];
 
 function savePostDraft(p) {
   store.set(POST_DRAFT_KEY, { gistId: p.gistId, ...Object.fromEntries(POST_FIELDS.map((k) => [k, p[k]])), editedAt: new Date().toISOString() });
@@ -986,26 +1225,24 @@ function takePostDraft(p) {
   } else if (differs) store.remove(POST_DRAFT_KEY);
 }
 
-async function openPost(post) {
+/** Reads a post's file (once) and fills in its fields; a new, empty post without one. */
+async function loadPost(post) {
   if (post && !post.loaded) {
     const { text, createdAt, updatedAt } = await storage().readPost(post);
     const { metadata, body } = parseFrontmatter(text);
-    Object.assign(post, {
-      loaded: true,
-      title: String(metadata.title || post.title),
-      date: metadata.date ? String(metadata.date).slice(0, 10) : String(createdAt || "").slice(0, 10),
-      tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : metadata.tags ? [String(metadata.tags)] : [],
-      description: String(metadata.description || metadata.preview || ""),
-      image: String(metadata.image || ""),
-      draft: metadata.draft === true || metadata.published === false,
-      body,
-      updatedAt,
-    });
+    const fields = postFields(metadata, { body, filename: post.filename, fallbackTitle: post.title, created: createdAt });
+    // The slug is written back on save, so a later title change keeps the post's URL
+    Object.assign(post, { loaded: true, ...fields, date: fields.date.slice(0, 10), body, updatedAt });
   }
-  ed.post = post || {
-    gistId: null, filename: "", slug: "", title: "", date: new Date().toISOString().slice(0, 10), tags: [], description: "", image: "", draft: false, body: "", isPublic: true, loaded: true,
+  const p = post || {
+    gistId: null, filename: "", slug: "", title: "", date: new Date().toISOString().slice(0, 10), tags: [], description: "", image: "", canonical: "", draft: false, body: "", isPublic: true, loaded: true,
   };
-  takePostDraft(ed.post);
+  takePostDraft(p);
+  return p;
+}
+
+async function openPost(post) {
+  ed.post = await loadPost(post);
   renderPanel();
 }
 
@@ -1122,6 +1359,7 @@ function postEditor(panel) {
   const saveBtn = h("button.btn.btn-primary", { type: "button" }, p.gistId ? "Save post" : "Publish post");
   const save = async () => {
     if (!p.title.trim()) return toast("Give the post a title first.", "error");
+    p.slug = slugify(slugInput?.value || p.slug || p.title);
     const content = frontmatter(p);
     saveBtn.disabled = true;
     saveBtn.textContent = "Saving…";
@@ -1332,6 +1570,7 @@ let undoBtn = null;
 let redoBtn = null;
 
 function updateStatus(note) {
+  hooks.onStatus();
   if (undoBtn) undoBtn.disabled = !ed.history?.canUndo;
   if (redoBtn) redoBtn.disabled = !ed.history?.canRedo;
   if (saveBtn) {
@@ -1436,9 +1675,9 @@ export function bindControls(controls) {
 
 export {
   ed, store, ago, begin, changed, undo, redo, save, saveDraft, readDraft, computeDirty, updateStatus,
-  renderPanel, resumePanel, settingsPanel, jsonPanel, blogPanel, revealGroup, openPost, loadPosts,
+  renderPanel, resumePanel, settingsPanel, jsonPanel, blogPanel, revealGroup, openPost, loadPost, loadPosts, savePostDraft, POST_DRAFT_KEY,
   photoPicker, bannerPicker, githubForPreview, openSignIn, showChanges, showShortcuts, choiceDialog,
-  fetchOwnResume, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL,
+  fetchOwnResume, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
 };
 
 /** Inputs for some settings of one config group, e.g. cfgFields("footer") or cfgFields("text", ["bio"]). */
@@ -1447,7 +1686,8 @@ export function cfgFields(groupName, keys = null) {
   const node = CONFIG_SCHEMA[groupName];
   return Object.entries(node)
     .filter(([k, child]) => !k.startsWith("_") && isLeaf(child) && (!keys || keys.includes(k)))
-    .map(([k, child]) => cfgInput([groupName, k], child, getPath(config, [groupName, k])));
+    .map(([k, child]) => cfgInput([groupName, k], child, getPath(config, [groupName, k]), config))
+    .filter(Boolean);
 }
 
-export { boundInput, itemList, imageSource, tabsGroup, colorsGroup, sectionsGroup, humanize, uploadImage };
+export { cfgRoot, boundInput, itemList, imageSource, tabsGroup, colorsGroup, sectionsGroup, humanize, uploadImage };
