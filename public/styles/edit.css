@@ -2819,3 +2819,9 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 }
 @keyframes ed-sheet-up { from { transform: translateY(30%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ed-doc .ed-doc-nav-panel { animation: none; } }
+
+/* theme gallery: the whole panel scrolls; the search stays on top */
+.ed-theme-gallery { overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
+.ed-theme-gallery > * { flex: none; }
+.ed-theme-gallery .ed-theme-grid { flex: none; overflow: visible; min-height: auto; }
+.ed-theme-head { position: sticky; top: 0; z-index: 1; padding: 1rem 0 0.5rem; background: var(--color-b); }
