@@ -732,14 +732,25 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       setThemeParam(name);
       onThemeChange(name);
     } else {
-      // this site's look lives in the mz-config; meta.theme stays the registry's choice
-      setCfg(["resume", "theme"], name === (doc().meta?.theme || OWN_THEME.name) ? "" : name);
+      // two places: this site (mz-config resume.theme) and resume.json (meta.theme, what the registry uses)
+      const json = jsonTheme();
+      const site = themeOf();
+      if (themeScope === "site" || name === OWN_THEME.name) {
+        setCfg(["resume", "theme"], name === (json || OWN_THEME.name) ? "" : name);
+      } else {
+        ed.resume.meta = { ...(ed.resume.meta || {}), theme: name };
+        // resume.json only: this site keeps what it shows now
+        setCfg(["resume", "theme"], themeScope === "json" && site !== name ? site : "");
+      }
       changed();
     }
     showTheme();
     if (mode === "preview") renderPreview();
     else stats();
   }
+  // where a pick goes: this site, resume.json, or both (remembered)
+  let themeScope = ["site", "json", "both"].includes(remember("mz-theme-scope")) ? remember("mz-theme-scope") : "site";
+  const jsonTheme = () => (typeof doc().meta?.theme === "string" ? doc().meta.theme.trim() : "");
   // the theme the resume itself names: one click back to it
   const defaultTheme = () => (readOnly ? theme : null);
   const resetBtn = btn("undo", "Default theme", () => chooseTheme(defaultTheme()), { keep: false, title: "Back to the theme this resume comes with" });
@@ -752,7 +763,21 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const card = (name, label, pic) => h(`button.ed-theme-card${name === defaultTheme() ? ".is-default" : ""}`, {
       type: "button", "aria-pressed": String(name === current), dataset: { name, q: `${name} ${label}`.toLowerCase() },
       onclick: () => { chooseTheme(name); close(); },
-    }, pic, h("span.ed-theme-name", label), name === defaultTheme() ? h("span.ed-theme-badge", "Default") : null);
+    }, pic, h("span.ed-theme-name", label), name === defaultTheme() ? h("span.ed-theme-badge", "Default") : null,
+      readOnly ? null : h("span.ed-theme-where"));
+    // which card is where: "This site" and "resume.json" tags, and what the scope allows
+    const markCards = () => panel.querySelectorAll(".ed-theme-card").forEach((c) => {
+      const n = c.dataset.name, tags = [];
+      if (n === themeOf()) tags.push("This site");
+      if (n === (jsonTheme() || "")) tags.push("resume.json");
+      const w = c.querySelector(".ed-theme-where");
+      if (w) w.replaceChildren(...tags.map((t) => h("span", t)));
+      c.setAttribute("aria-pressed", String(themeScope === "json" ? n === jsonTheme() : n === themeOf()));
+      // the registry can't draw this site's own theme
+      const own = n === OWN_THEME.name && themeScope !== "site";
+      c.disabled = own && themeScope === "json";
+      c.title = own ? (themeScope === "json" ? "Only this site can show mz-portfolio Default" : "Applies to this site only; resume.json keeps its theme") : "";
+    });
     const odd = [...new Set([current, defaultTheme()])].filter((n) => n && n !== OWN_THEME.name && !OFFICIAL_THEMES.includes(n));
     const extra = odd.map((n) => card(n, labelOf(n), h("span.ed-theme-noimg", svgIcon(ICONS.doc))));
     const ownPic = h("img", { src: "/assets/themes/mz-portfolio-default.webp", alt: "", decoding: "async" });
@@ -778,10 +803,27 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       extHead.hidden = extNote.hidden = grid.hidden;
       empty.hidden = shown > 0;
     });
+    const scopeBtns = [["site", "This site"], ["json", "resume.json"], ["both", "Both"]].map(([k, label]) => h("button.ed-theme-scope-btn", {
+      type: "button", role: "radio", "aria-checked": String(k === themeScope),
+      onclick: () => { themeScope = k; remember("mz-theme-scope", k); scopeBtns.forEach((b, i) => b.setAttribute("aria-checked", String(["site", "json", "both"][i] === k))); scopeHint(); markCards(); },
+    }, label));
+    const hint = h("span.ed-theme-scope-hint");
+    const scopeHint = () => {
+      const json = jsonTheme();
+      hint.textContent = {
+        site: "Only how your resume looks here. resume.json keeps " + (json ? labelOf(json) : "no theme") + ".",
+        json: "The theme saved in resume.json, used by jsonresume.org and other tools. This site keeps " + labelOf(themeOf()) + ".",
+        both: "This site and resume.json use the same theme.",
+      }[themeScope];
+    };
+    scopeHint();
+    const scopeBar = readOnly ? null : h("div.ed-theme-scope", h("span.ed-theme-scope-label", "Apply to"),
+      h("div.ed-theme-scope-seg", { role: "radiogroup", "aria-label": "Apply the theme to" }, ...scopeBtns), hint);
     const panel = h("div.ed-theme-gallery", { role: "dialog", "aria-label": "Choose a theme" },
       h("div.ed-theme-head", h("strong", "Themes"), search,
         h("button.ed-doc-btn.is-icon", { type: "button", "aria-label": "Close themes", title: "Close", onclick: () => close() }, svgIcon(ICONS.close))),
-      ownGrid, extHead, extNote, grid, empty);
+      scopeBar, ownGrid, extHead, extNote, grid, empty);
+    markCards();
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       e.preventDefault();

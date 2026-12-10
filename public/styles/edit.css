@@ -3032,3 +3032,15 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-doc .ed-rb-panel .ed-doc-btn.ed-theme-pick { max-width: 8.5rem; }
   .ed-doc .ed-theme-pick-pic { width: 30px; height: 39px; }
 }
+
+/* theme gallery: where a pick goes (this site / resume.json / both), and tags on the cards in use */
+.ed-theme-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; padding: 0.25rem 0 0.75rem; }
+.ed-theme-scope-label { font-size: 0.8125rem; font-weight: 600; color: var(--ink-b); }
+.ed-theme-scope-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--color-s); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.ed-theme-scope-btn { min-block-size: 28px; padding: 0 0.8rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.ed-theme-scope-btn:hover { background: var(--tint-a); }
+.ed-theme-scope-btn[aria-checked="true"] { background: var(--color-a); color: var(--on-a); font-weight: 600; }
+.ed-theme-scope-hint { flex-basis: 100%; font-size: 0.78rem; color: var(--ink-b); }
+.ed-theme-where { position: absolute; top: 0.7rem; right: 0.7rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; pointer-events: none; }
+.ed-theme-where span { padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--color-b); color: var(--ink-a); box-shadow: 0 0 0 1px var(--line-soft); font-size: 0.68rem; font-weight: 650; }
+.ed-theme-card:disabled { opacity: 0.45; cursor: not-allowed; }
