@@ -769,7 +769,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const thumb = (name) => h("img", { src: themeThumbnail(name), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.replaceWith(h("span.ed-theme-noimg", svgIcon(ICONS.doc))) });
     const card = (name, label, pic) => h(`button.ed-theme-card${name === defaultTheme() ? ".is-default" : ""}`, {
       type: "button", "aria-pressed": String(name === current), dataset: { name, q: `${name} ${label}`.toLowerCase() },
-      onclick: () => { chooseTheme(name); close(); },
+      onclick: () => (touch ? showSheet(name) : (chooseTheme(name), close())),
     }, pic, h("span.ed-theme-name", label), name === defaultTheme() ? h("span.ed-theme-badge", "Default") : null,
       readOnly ? null : h("span.ed-theme-where"));
     // which card is where: "This site" and "resume.json" tags, and what the scope allows
@@ -837,15 +837,43 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const peekBox = h("div.ed-theme-peek-box", peekFrame, peekPic);
     const peekName = h("strong");
     const peekNote = h("span.ed-theme-peek-note");
-    const peek = h("aside.ed-theme-peek", { "aria-live": "polite" }, h("div.ed-theme-peek-head", peekName, peekNote), peekBox);
     let peekTimer = null, peekToken = 0, peeking = "";
+    // the look as on a desktop screen (themes fold to one column below ~900px)
+    const PEEK_W = 1200;
+    const applyBtn = h("button.btn.btn-primary.ed-theme-peek-apply", { type: "button", onclick: () => { if (peeking && !applyBtn.disabled) { chooseTheme(peeking); close(); } } }, "Apply");
+    const expandBtn = h("button.ed-doc-btn.is-icon.ed-theme-peek-expand", { type: "button", "aria-pressed": "false", onclick: () => setWide(!peek.classList.contains("is-wide")) }, svgIcon(ICONS.actualSize));
+    const backBtn = h("button.ed-doc-btn.is-icon.ed-theme-peek-back", { type: "button", title: "Back to themes", "aria-label": "Back to themes", onclick: () => hideSheet() }, svgIcon(ICONS.arrowLeft));
+    const peek = h("aside.ed-theme-peek", { "aria-live": "polite" },
+      h("div.ed-theme-peek-head", backBtn, h("div.ed-theme-peek-title", peekName, peekNote), expandBtn, applyBtn), peekBox);
+    function setWide(on) {
+      peek.classList.toggle("is-wide", on);
+      expandBtn.setAttribute("aria-pressed", String(on));
+      expandBtn.title = expandBtn.ariaLabel = on ? "Back to the side" : "Bigger preview";
+      if (peeking) { const n = peeking; peeking = ""; showPeek(n); }
+    }
+    // phones and touch: tapping a card opens its preview full screen, with Apply
+    const touch = !matchMedia("(min-width: 1100px) and (hover: hover)").matches;
+    function showSheet(name) {
+      peek.classList.add("is-sheet");
+      if (!peek.isConnected) dialog.appendChild(peek);
+      peeking = "";
+      showPeek(name);
+      applyBtn.focus();
+    }
+    setWide(false);
+    function hideSheet() {
+      peek.classList.remove("is-sheet");
+      peek.remove();
+      peeking = "";
+    }
     function showPeek(name) {
       if (!peek.isConnected || name === peeking) return;
       peeking = name;
       const mine = ++peekToken;
       const isNow = name === current;
       peekName.textContent = labelOf(name);
-      peekNote.textContent = isNow ? "Current" : "Preview · click to apply";
+      peekNote.textContent = isNow ? "Current" : touch ? "Preview" : "Preview · click to apply";
+      applyBtn.disabled = isNow || panel.querySelector(`.ed-theme-card[data-name="${CSS.escape(name)}"]`)?.disabled;
       peek.classList.add("is-loading");
       const got = peekCache.get(name) || renderResume(prune(structuredClone(doc())), name, { login: regLogin() }).then((r) => (r.theme === name || name === OWN_THEME.name ? { html: r.html, official: !!r.official } : { pic: picOf(name), notice: r.notice }));
       peekCache.set(name, got);
@@ -856,18 +884,20 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
         if (pic) {
           // jsonresume.org can't draw it for this resume yet: its sample picture instead
           peekPic.src = pic;
-          peekNote.textContent = `${isNow ? "Current" : "Sample picture · click to apply"} — ${notice.replace(/, so it's shown in this site's look\.|; until then it's shown in this site's look\./, ".")}`;
+          peekNote.textContent = `${isNow ? "Current" : "Sample picture"} — ${notice.replace(/, so it's shown in this site's look\.|; until then it's shown in this site's look\./, ".")}`;
           peekBox.style.setProperty("--peek-h", "0px");
           peek.classList.remove("is-loading");
           return;
         }
         if (official) peekNote.textContent += " · from your published resume";
+        // laid out at desktop width before it loads, then measured
+        Object.assign(peekFrame.style, { width: `${PEEK_W}px`, height: `${Math.round(PEEK_W * 1.3)}px` });
         peekFrame.onload = () => {
           if (mine !== peekToken) return;
-          const scale = peekBox.clientWidth / sheet.w;
-          let ht = sheet.h;
-          try { ht = Math.max(sheet.h, peekFrame.contentDocument.documentElement.scrollHeight); } catch { /* opaque */ }
-          Object.assign(peekFrame.style, { width: `${sheet.w}px`, height: `${ht}px`, transform: `scale(${scale})` });
+          const scale = peekBox.clientWidth / PEEK_W;
+          let ht = PEEK_W * 1.3;
+          try { ht = Math.max(peekBox.clientHeight / scale, peekFrame.contentDocument.documentElement.scrollHeight); } catch { /* opaque */ }
+          Object.assign(peekFrame.style, { height: `${ht}px`, transform: `scale(${scale})` });
           peekBox.style.setProperty("--peek-h", `${ht * scale}px`);
           peekBox.scrollTop = 0;
           peek.classList.remove("is-loading");
@@ -878,7 +908,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const peekSoon = (name, ms = 450) => { clearTimeout(peekTimer); peekTimer = setTimeout(() => showPeek(name), ms); };
     const cardOf = (e) => e.target.closest?.(".ed-theme-card:not(:disabled)");
     const onOver = (e) => { const c = cardOf(e); if (c) peekSoon(c.dataset.name); };
-    const onAway = () => peekSoon(current, 250);
+    // moving onto the preview keeps it; anywhere else goes back to the current theme
+    const onAway = (e) => { if (!(e.relatedTarget instanceof Node && peek.contains(e.relatedTarget))) peekSoon(current, 250); };
     panel.addEventListener("pointerover", onOver);
     panel.addEventListener("focusin", (e) => { const c = cardOf(e); if (c) peekSoon(c.dataset.name, 250); });
     panel.addEventListener("pointerleave", onAway);
@@ -886,7 +917,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      close();
+      if (peek.classList.contains("is-sheet")) hideSheet();
+      else if (peek.classList.contains("is-wide")) setWide(false);
+      else close();
     };
     // a click anywhere outside the gallery closes it (the Themes button toggles it)
     const onOutside = (e) => {
@@ -1013,6 +1046,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const [ribbonCheck, ribbonBox] = check("Ribbon", (on) => toggleRibbon(on));
   ribbonBox.checked = true;
   const showGroup = () => group("Show", navCheck, ribbonCheck);
+  // phones: the sections and pages drawer opens from the top bar
+  const navTopBtn = h("button.ed-doc-navbtn", { type: "button", title: "Sections and pages", "aria-label": "Sections and pages", "aria-controls": "ed-doc-nav-panel", "aria-expanded": "false", onclick: () => toggleNav() }, svgIcon(ICONS.list));
   const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: (e) => (phone() ? toggleNav() : railClick("bookmarks")(e)) }, svgIcon(ICONS.bookmark));
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
@@ -1259,7 +1294,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: closeLabel, "aria-label": closeLabel, onclick: () => dialog.close() }, svgIcon(ICONS.close));
   const editBtn = readOnly && canEdit ? h("button.btn.btn-primary.ed-doc-edit", { type: "button", onclick: () => onEdit() }, svgIcon(ICONS.pencil), "Edit") : null;
   const ribbon = h("header.ed-doc-ribbon",
-    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), rb.tablist, h("span.ed-rb-spacer"), readOnly ? null : saveState, publishBtn, editBtn, rb.collapseBtn, closeBtn),
+    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), readOnly ? null : saveState, publishBtn, editBtn, rb.collapseBtn, closeBtn),
     rb.body);
   function toggleRibbon(show) {
     rb.toggle(show);
@@ -1359,6 +1394,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     if (!phone()) remember("mz-doc-nav", hidden ? "hidden" : "shown");
     navToggle.checked = !hidden;
     navToggleRail.setAttribute("aria-expanded", String(!hidden));
+    navTopBtn.setAttribute("aria-expanded", String(!hidden));
     navToggleRail.title = navToggleRail.ariaLabel = "Sections";
     showNavView();
   }
