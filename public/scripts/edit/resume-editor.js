@@ -832,17 +832,18 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       scopeBar, ownGrid, extHead, extNote, grid, empty);
     markCards();
     // a live look beside the gallery: rest on a card for a moment to see your resume in it
-    // two devices: a desktop monitor (drawn 1200px wide) and a phone (390px), each scrolls on its own
+    // one picture: a desktop monitor (drawn 1200px wide) with a phone (390px) in front of it
     const device = (kind, w, label) => {
-      const frame = h("iframe.ed-theme-peek-frame", { title: `${label} preview`, sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true" });
+      const frame = h("iframe.ed-theme-peek-frame", { title: `${label} preview`, sandbox: "allow-same-origin", scrolling: "no", tabindex: "-1", "aria-hidden": "true" });
       const screen = h("div.ed-theme-peek-screen", frame);
-      const el = h(`figure.ed-theme-device.is-${kind}`, h("div.ed-theme-device-body", screen), h("figcaption", label));
+      const el = h(`div.ed-theme-device.is-${kind}`, { role: "img", "aria-label": `${label} preview` }, h("div.ed-theme-device-body", screen));
       return { el, frame, screen, w };
     };
     const desk = device("desktop", 1200, "Desktop");
     const mobile = device("phone", 390, "Phone");
     const peekPic = h("img.ed-theme-peek-pic", { alt: "", hidden: true, decoding: "async" });
-    const peekBox = h("div.ed-theme-peek-box", desk.el, mobile.el, peekPic);
+    const mock = h("div.ed-theme-mock", desk.el, mobile.el);
+    const peekBox = h("div.ed-theme-peek-box", mock, peekPic);
     const peekName = h("strong");
     const peekNote = h("span.ed-theme-peek-note");
     let peekTimer = null, peekToken = 0, peeking = "";
@@ -879,7 +880,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       got.then(({ html, pic, notice, official }) => {
         if (mine !== peekToken) return;
         peekPic.hidden = !pic;
-        desk.el.hidden = mobile.el.hidden = !!pic;
+        mock.hidden = !!pic;
         if (pic) {
           // jsonresume.org can't draw it for this resume yet: its sample picture instead
           peekPic.src = pic;
@@ -894,12 +895,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
           Object.assign(d.frame.style, { width: `${d.w}px`, height: `${d.w * 2}px`, transform: "" });
           d.frame.onload = () => {
             if (mine !== peekToken) return;
+            // just the top of the page, like a screenshot
             const scale = d.screen.clientWidth / d.w;
-            let ht = d.w * 2;
-            try { ht = Math.max(d.screen.clientHeight / scale, d.frame.contentDocument.documentElement.scrollHeight); } catch { /* opaque */ }
-            Object.assign(d.frame.style, { height: `${ht}px`, transform: `scale(${scale})` });
-            d.screen.style.setProperty("--peek-h", `${ht * scale}px`);
-            d.screen.scrollTop = 0;
+            Object.assign(d.frame.style, { height: `${Math.ceil(d.screen.clientHeight / scale)}px`, transform: `scale(${scale})` });
             if (!--left) peek.classList.remove("is-loading");
           };
           d.frame.srcdoc = html;
