@@ -14,6 +14,7 @@ import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo, setCfg } from "./core.js";
 import { dropdown } from "../account.js";
 import { createRibbon, rbButton, rbGroup, remember, phone } from "./ribbon.js";
+import { paginate, themeUnits, withNext, PERIOD, GAP } from "./paginate.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
@@ -181,6 +182,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const y = canvas.scrollTop;
     const caret = saveCaret();
     page.replaceChildren(header, ...sections);
+    requestAnimationFrame(sheets);
     canvas.scrollTop = y;
     restoreCaret(caret);
     stats();
@@ -493,7 +495,27 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     }
     // formatting and drops do nothing: a resume is plain text, the theme styles it
   });
-  page.addEventListener("input", () => sync());
+  page.addEventListener("input", () => {
+    sync();
+    clearTimeout(sheetTimer);
+    sheetTimer = setTimeout(sheets, 250);
+  });
+  // ---------- sheets: the page splits where print would ----------
+  let sheetTimer = null;
+  function sheets() {
+    if (!page.isConnected || page.hidden) return;
+    const on = !phone();
+    page.classList.toggle("is-sheets", on);
+    const units = on ? [page.querySelector(".ed-doc-head"), ...page.querySelectorAll(".ed-doc-h2, .ed-doc-entry")].filter(Boolean) : [];
+    if (!on) {
+      page.querySelectorAll("[data-pg]").forEach((el) => { el.style.marginTop = ""; delete el.dataset.pg; });
+      page.style.minHeight = "";
+      return;
+    }
+    const top0 = () => page.getBoundingClientRect().top;
+    const n = paginate(units, (el) => el.getBoundingClientRect().top - top0(), { margin: 64, heightOf: withNext });
+    page.style.minHeight = `${n * PERIOD - GAP}px`;
+  }
   page.addEventListener("copy", (e) => {
     e.preventDefault();
     e.clipboardData.setData("text/plain", getSelection().toString());
@@ -1003,7 +1025,25 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     if (avail <= 0 || preview.hidden) return;
     const scale = Math.min(1, avail / PAGE_WIDTH);
     let height = 1056;
-    try { height = Math.max(height, frame.contentDocument?.documentElement?.scrollHeight || 0); } catch { /* opaque */ }
+    let n = 1;
+    try {
+      const d = frame.contentDocument;
+      // the preview splits into sheets where print would break
+      n = paginate(themeUnits(d), (el) => el.getBoundingClientRect().top + d.defaultView.scrollY, { margin: 48, heightOf: withNext });
+      height = n * PERIOD - GAP;
+    } catch {
+      /* a registry theme: its page can't be read, so it shows as one long sheet */
+      n = 1;
+    }
+    paper.querySelectorAll(".ed-re-gap").forEach((g) => g.remove());
+    // the gap between sheets shows what's behind the paper
+    let bg = "";
+    for (let el = canvas; el && !bg; el = el.parentElement) {
+      const c = getComputedStyle(el).backgroundColor;
+      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) bg = c;
+    }
+    paper.style.setProperty("--ed-canvas-bg", bg || "transparent");
+    for (let k = 1; k < n; k++) paper.appendChild(h("div.ed-re-gap", { style: { top: `${(k * PERIOD - GAP) * scale}px`, height: `${GAP * scale}px` } }));
     Object.assign(frame.style, { width: `${PAGE_WIDTH}px`, height: `${height}px`, transform: `scale(${scale})` });
     Object.assign(paper.style, { width: `${PAGE_WIDTH * scale}px`, height: `${height * scale}px` });
   }
@@ -1014,7 +1054,16 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     return renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => new Promise((done) => {
       if (mine !== token) return done();
       frame.setAttribute("sandbox", r.native ? "allow-same-origin allow-modals" : "allow-modals");
-      frame.onload = () => { fit(); done(); };
+      frame.onload = () => {
+        // printing gets the theme as it is, without the on-screen sheet spacing
+        try {
+          const w = frame.contentWindow;
+          w.addEventListener("beforeprint", () => w.document.querySelectorAll("[data-pg]").forEach((el) => { el.style.marginTop = ""; delete el.dataset.pg; }));
+          w.addEventListener("afterprint", () => fit());
+        } catch { /* opaque */ }
+        fit();
+        done();
+      };
       frame.srcdoc = r.html;
       status.textContent = r.notice || "";
     })).catch(() => { status.textContent = "The preview couldn't be drawn."; });
@@ -1029,6 +1078,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     mode = v;
     showModeBtn();
     page.hidden = v !== "edit";
+    if (v === "edit") requestAnimationFrame(sheets);
     preview.hidden = v !== "preview";
     dialog.dataset.mode = v;
     return v === "preview" ? renderPreview() : Promise.resolve();
@@ -1036,7 +1086,11 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
 
   const canvas = h("main.ed-doc-canvas", page, preview);
   const dialog = h("dialog.ed-doc", { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
-  const ro = new ResizeObserver(fit);
+  const ro = new ResizeObserver(() => {
+    fit();
+    clearTimeout(sheetTimer);
+    sheetTimer = setTimeout(sheets, 150);
+  });
   ro.observe(canvas);
 
   // undo/redo and edits made elsewhere redraw the page; typing here doesn't

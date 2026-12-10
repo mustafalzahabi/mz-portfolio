@@ -79,7 +79,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const title = plain("h1", p.title, "Post title", (v) => (p.title = v), ".ed-post-title");
   const lead = plain("p", p.description, "A one-line description (shown on the blog and in link previews)", (v) => (p.description = v), ".ed-post-lead");
 
-  const date = h("input.ed-date-input", { type: "text", inputmode: "numeric", placeholder: "YYYY-MM-DD", "aria-label": "Date", value: p.date || "" });
+  const date = h("input.ed-date-input.ed-post-date", { size: 10, type: "text", inputmode: "numeric", placeholder: "YYYY-MM-DD", "aria-label": "Date", value: p.date || "" });
   attachDatePicker(date, { day: true });
   date.addEventListener("change", () => {
     const err = validateField("date", date.value.trim());
@@ -89,18 +89,19 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     touch();
   });
   const readTime = h("span.muted");
-  const tags = chips(() => p.tags, (v) => { p.tags = v; touch(); }, { label: "Tags", placeholder: "Add a tag…" });
+  const tags = chips(() => p.tags, (v) => { p.tags = v; touch(); }, { label: "", placeholder: "Add a tag" });
 
   const cover = h("figure.ed-post-cover");
+  // no cover yet: one faint line in the flow, like the resume's empty parts
   const drawCover = () => {
-    cover.replaceChildren(
-      p.image ? h("img.post-cover", { src: p.image, alt: "", decoding: "async" }) : h("span.ed-post-cover-empty", "Cover image (optional)"),
-      h("div.ed-media-tools", imageMenu(cover, {
-        kind: kind(), label: p.image ? "Change cover image" : "Add a cover image", current: p.image,
-        onSet: (v) => { p.image = v; touch(); drawCover(); },
-      })),
-    );
+    const menu = imageMenu(cover, {
+      kind: kind(), label: p.image ? "Change cover image" : "Add a cover image", current: p.image,
+      buttonText: p.image ? "" : "Add a cover image",
+      onSet: (v) => { p.image = v; touch(); drawCover(); },
+    });
+    cover.replaceChildren(...(p.image ? [h("img.post-cover", { src: p.image, alt: "", decoding: "async" }), h("div.ed-media-tools", menu)] : [menu]));
     cover.classList.toggle("has-image", Boolean(p.image));
+    cover.classList.toggle("is-empty", !p.image);
   };
   drawCover();
 
@@ -150,7 +151,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     (on ? mdArea : surface).focus();
   }
 
-  const page = h("article.ed-doc-page.ed-post-page",
+  const page = h("article.ed-post-page",
     title, lead,
     h("p.ed-post-meta", h("label.ed-inline-label", svgIcon(ICONS.clock), date), " · ", readTime),
     tags, cover, surface, mdArea);
@@ -337,7 +338,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
         rbGroup("Paragraph", b("heading", "Heading", "heading", { big: true }), b("heading", "Subheading", "subheading"), b("list", "Bullets", "list"), b("listOrdered", "Numbered", "ordered"), b("quote", "Quote", "quote")),
       ]],
       ["insert", "Insert", [
-        rbGroup("Media", imageBtn, linkBtn, rbButton("camera", "Cover", () => cover.querySelector(".ed-media-tools button")?.click(), { keep: false, title: "Add or change the cover image" })),
+        rbGroup("Media", imageBtn, linkBtn, rbButton("camera", "Cover", () => cover.querySelector("button")?.click(), { keep: false, title: "Add or change the cover image" })),
         rbGroup("Blocks", b("codeBlock", "Code block", "codeBlock", { big: true }), b("divider", "Divider", "divider")),
       ]],
       ["post", "Post", [

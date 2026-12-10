@@ -2907,29 +2907,47 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
    ============================================================================ */
 .ed-doc.ed-post-doc .ed-doc-body, .ed-doc.ed-post-doc.is-nav-hidden .ed-doc-body { grid-template-columns: minmax(0, 1fr); }
 .ed-post-page {
-  /* the page's own palette, so chips, inputs and text read on paper */
-  --color-c: var(--core); --color-b: var(--base); --color-s: color-mix(in oklab, var(--core) 5%, var(--base));
-  --ink-muted: var(--doc-muted); --line-soft: var(--doc-line); --line: color-mix(in oklab, var(--core) 24%, var(--base)); --card: var(--base);
-  --tint-a: color-mix(in oklab, var(--doc-accent) 10%, transparent);
-  display: flex; flex-direction: column; gap: 0.9rem; min-height: 0; font-family: inherit; font-size: 1.05rem; line-height: 1.7;
+  /* a post is not a printed page: it flows in the site's own colours */
+  --doc-ink: var(--color-c); --doc-paper: transparent; --doc-muted: var(--ink-muted); --doc-line: var(--line-soft); --doc-accent: var(--ink-a, var(--color-a));
+  --core: var(--color-c); --base: var(--color-b);
+  display: flex; flex-direction: column; gap: 0.75rem; width: min(100%, 46rem); margin: 0 auto; padding: 1rem 0 4rem;
+  color: var(--doc-ink); font-size: 1.05rem; line-height: 1.7;
 }
-.ed-post-title { margin: 0; font-size: 2.3rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+.ed-post-title { margin: 0; font-size: 2.4rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
 .ed-post-lead { margin: 0; font-size: 1.15rem; color: var(--doc-muted); }
 .ed-post-meta { display: flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--doc-muted); font-size: 0.92rem; }
-.ed-post-page .ed-date-input { color: var(--doc-ink); background: transparent; }
-.ed-post-page .ed-post-cover { margin: 0.25rem 0; }
-.ed-post-surface { min-height: 16rem; outline: none; color: var(--doc-ink); caret-color: var(--doc-accent); }
+/* the date, the tags and the cover read as text until you touch them */
+.ed-post-page .ed-post-date { width: auto; min-width: 0; padding: 0 2px; border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; box-shadow: none; }
+.ed-post-page .ed-post-date:hover, .ed-post-page .ed-post-date:focus { background: color-mix(in oklab, var(--doc-ink) 5%, transparent); outline: none; }
+.ed-post-page .ed-post-date::placeholder, .ed-post-page .ed-chip-input::placeholder { color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
+.ed-post-page .ed-chips { gap: 0.35rem; border: 0; padding: 0; background: none; }
+.ed-post-page .ed-chip-input { border: 0; background: transparent; padding: 0.15rem 0.25rem; min-width: 6rem; flex: 0 1 8rem; font: inherit; font-size: 0.9rem; color: inherit; box-shadow: none; }
+.ed-post-page .ed-chip-input:focus { outline: none; background: color-mix(in oklab, var(--doc-ink) 5%, transparent); border-radius: 3px; }
+.ed-post-page .ed-post-cover.is-empty { min-height: 0; margin: 0; padding: 0; border: 0; background: none; display: block; }
+.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn { padding: 0 2px; min-height: 0; border: 0; background: none; font-size: 0.95rem; color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
+.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn:hover { color: var(--doc-ink); background: color-mix(in oklab, var(--doc-ink) 5%, transparent); }
+.ed-post-surface { min-height: 16rem; outline: none; color: var(--doc-ink); caret-color: var(--doc-accent); margin-top: 0.5rem; }
 .ed-post-surface a { color: var(--doc-accent); }
-.ed-post-surface.is-empty::before { content: attr(data-ph); color: color-mix(in oklab, var(--core) 32%, var(--base)); pointer-events: none; position: absolute; }
+.ed-post-surface.is-empty::before { content: attr(data-ph); color: color-mix(in oklab, var(--doc-ink) 32%, transparent); pointer-events: none; position: absolute; }
 .ed-post-surface img { max-width: 100%; height: auto; }
-.ed-post-md { min-height: 24rem; width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; line-height: 1.6; color: var(--doc-ink); background: var(--color-s); border-color: var(--doc-line); }
+.ed-post-md { min-height: 24rem; width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; line-height: 1.6; }
 .ed-post-md[hidden], .ed-post-surface[hidden] { display: none; }
 /* the Post tab's fields sit in the ribbon */
 .ed-rb-field { grid-row: span 1; display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--ink-muted); white-space: nowrap; }
 .ed-rb-input { height: 28px; min-height: 28px; padding: 0 0.5rem; font-size: 0.85rem; width: 14rem; }
 @media (max-width: 899px) {
   .ed-post-page { padding: 20px 16px 32px; }
+  .ed-doc.ed-post-doc .ed-doc-canvas { background: none; }
   .ed-post-title { font-size: 1.8rem; }
   .ed-doc .ed-rb-items .ed-rb-field { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.15rem; height: 56px; }
   .ed-rb-input { width: 11rem; }
 }
+
+/* resume: separate sheets, like print (816 × 1056 with a 24px gap) */
+.ed-doc-page.is-sheets {
+  background: repeating-linear-gradient(to bottom, var(--doc-paper) 0 1056px, transparent 1056px 1080px);
+  box-shadow: none;
+  filter: drop-shadow(0 1px 2px color-mix(in oklab, var(--core) 14%, transparent)) drop-shadow(0 6px 18px color-mix(in oklab, var(--core) 10%, transparent));
+}
+.ed-re-paper { position: relative; overflow: visible; background: transparent; box-shadow: none; filter: drop-shadow(0 1px 2px color-mix(in oklab, var(--core) 14%, transparent)) drop-shadow(0 6px 18px color-mix(in oklab, var(--core) 10%, transparent)); }
+.ed-re-gap { position: absolute; left: -2px; right: -2px; z-index: 1; background: var(--ed-canvas-bg, var(--color-s)); pointer-events: none; }
