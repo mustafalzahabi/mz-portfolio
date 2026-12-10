@@ -63,6 +63,8 @@ export const ICONS = {
   fitPage: svg('<rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h4"/>'),
   fitWidth: svg('<path d="M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3"/><path d="M8 4h8M8 20h8"/>'),
   actualSize: svg('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><rect x="9" y="9" width="6" height="6" rx="1"/>'),
+  orientation: svg('<rect x="3" y="7" width="12" height="14" rx="1.5"/><path d="M15 9h4.5A1.5 1.5 0 0 1 21 10.5V17M11 3h3l-1.5-1.5M14 3l-1.5 1.5"/>'),
+  margins: svg('<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 3v18M16 3v18M4 7h16M4 17h16" stroke-dasharray="2 2"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   sparkles: svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
   send: svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'),

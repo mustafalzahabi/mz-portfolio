@@ -18,6 +18,7 @@ import { attachDatePicker } from "./datepicker.js";
 import { createRibbon, rbButton, rbGroup, rbCheck, createZoom, remember, phone } from "./ribbon.js";
 import { editPopover } from "./popover.js";
 import { dropdown } from "../account.js";
+import { createPostPrint } from "./post-print.js";
 
 let open = null;
 export const postEditorOpen = () => !!open;
@@ -108,7 +109,10 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
 
   // the text: written directly, or as Markdown (View → Markdown)
   const surface = h("div.prose.ed-post-surface", { contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Post text", spellcheck: "true", dataset: { ph: "Start writing…" } });
-  const mdArea = h("textarea.input.ed-post-md", { spellcheck: "true", "aria-label": "Post text (Markdown)", hidden: true });
+  // Markdown is typed in the same place as the rich text: no box, it grows with the text
+  const mdArea = h("textarea.ed-post-md", { spellcheck: "true", "aria-label": "Post text (Markdown)", hidden: true, rows: 1, placeholder: "Start writing… (Markdown)" });
+  const growMd = () => { mdArea.style.height = "auto"; mdArea.style.height = `${mdArea.scrollHeight}px`; };
+  mdArea.addEventListener("input", growMd);
   let markdownMode = remember("mz-post-md") === "1";
   const drawSurface = () => {
     surface.innerHTML = p.body.trim() ? markdownToHtml(p.body) : "";
@@ -150,7 +154,8 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     else drawSurface();
     surface.hidden = on;
     mdArea.hidden = !on;
-    mdBtn.setAttribute("aria-pressed", String(on));
+    if (on) requestAnimationFrame(growMd);
+    showMode();
     (on ? mdArea : surface).focus();
     drawOutline();
   }
@@ -377,7 +382,36 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   saveBtn.addEventListener("click", save);
 
   // ---------- the ribbon ----------
-  const mdBtn = rbButton("markdown", "Markdown", () => setMarkdown(!markdownMode), { big: true, keep: false, pressed: markdownMode, title: "Edit the text as Markdown" });
+  // View → one switch for how the post shows: written, as Markdown, or as it prints
+  const printView = createPostPrint({ post: () => { if (!markdownMode) fromSurface(); else p.body = mdArea.value; return p; }, onPages: (t) => (pagesInfo.textContent = t) });
+  const pagesInfo = h("span.ed-doc-prints");
+  const modeBtns = {
+    write: rbButton("pencil", "Write", () => toMode("write"), { big: true, keep: false, title: "Write with formatting, as it shows on the blog" }),
+    markdown: rbButton("markdown", "Markdown", () => toMode("markdown"), { big: true, keep: false, title: "The same text as Markdown" }),
+    print: rbButton("print", "Print layout", () => toMode("print"), { big: true, keep: false, title: "How it looks printed, page by page (Ctrl+P)" }),
+  };
+  function toMode(m) {
+    if (m === "print") return rb.selectTab("print");
+    if (printView.shown) rb.selectTab("home");
+    if ((m === "markdown") !== markdownMode) setMarkdown(m === "markdown");
+    showMode();
+  }
+  function showMode() {
+    const now = printView.shown ? "print" : markdownMode ? "markdown" : "write";
+    Object.entries(modeBtns).forEach(([k, b2]) => b2.setAttribute("aria-pressed", String(k === now)));
+  }
+  function onTab(k) {
+    if (k === "print" && !printView.shown) {
+      if (!markdownMode) fromSurface();
+      page.hidden = true;
+      printView.show();
+      canvas.scrollTop = 0;
+    } else if (k !== "print" && printView.shown) {
+      printView.hide();
+      page.hidden = false;
+    }
+    requestAnimationFrame(showMode);
+  }
   // ---------- Sections: the post's headings, like Word's navigation pane ----------
   const outline = h("div.ed-doc-nav-list.ed-post-outline");
   const navPanel = h("div.ed-doc-nav-panel", { id: "ed-post-nav-panel" }, h("p.ed-doc-nav-title", "Sections"), outline);
@@ -447,6 +481,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   // ---------- zoom, as in the resume editor (the post has no pages, so no fit modes) ----------
   const applyZoom = (z) => {
     page.style.zoom = phone() || z === 1 ? "" : String(z);
+    printView.setZoom(phone() ? 1 : z);
     actualBtns.forEach((x) => x.setAttribute("aria-pressed", String(z === 1)));
   };
   const actualIcon = h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: "Actual size, 100% (Ctrl+1)", "aria-label": "Actual size, 100%", onclick: () => zoom.set(1) }, svgIcon(ICONS.actualSize));
@@ -461,6 +496,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     id: "post-rb",
     storageKey: "mz-post-doc",
     host: () => dialog,
+    onSelect: (k) => onTab(k),
     tabs: [
       ["home", "Home", [
         rbGroup("Clipboard", rbButton("paste", "Paste", clip.paste, { big: true }), rbButton("cut", "Cut", clip.cut), rbButton("copy", "Copy", clip.copy)),
@@ -477,8 +513,9 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
         rbGroup("Link", addrBtn, origBtn),
         isNew ? null : rbGroup("Remove", rbButton("trash", "Delete post", remove, { big: true, keep: false, cls: ".is-danger" })),
       ]],
+      ["print", "Print", printView.groups],
       ["view", "View", [
-        rbGroup("Text", mdBtn),
+        rbGroup("View", modeBtns.write, modeBtns.markdown, modeBtns.print),
         rbGroup("Show", navCheck, ribbonCheck),
         rbGroup("Zoom", actualBig, rbButton("minus", "Zoom out", () => zoom.step(-1), { keep: false }), rbButton("plus", "Zoom in", () => zoom.step(1), { keep: false })),
       ]],
@@ -498,13 +535,13 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
 
   // ---------- the window ----------
   const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: "Close the post", "aria-label": "Close the post", onclick: () => dialog.close() }, svgIcon(ICONS.close));
-  const canvas = h("main.ed-doc-canvas", page);
+  const canvas = h("main.ed-doc-canvas", page, printView.el);
   const dialog = h("dialog.ed-doc.ed-post-doc.is-nav-hidden", { "aria-label": "Post editor" },
     h("header.ed-doc-ribbon",
       h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.blog), "Post"), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
       rb.body),
     h("div.ed-doc-body", nav, canvas),
-    h("footer.ed-doc-status", h("span.ed-doc-where", "Ctrl+S saves"), h("span.ed-rb-spacer"), words, minutes, zoom.bar));
+    h("footer.ed-doc-status", h("span.ed-doc-where", "Ctrl+S saves"), h("span.ed-rb-spacer"), pagesInfo, words, minutes, zoom.bar));
   canvas.addEventListener("wheel", (e) => {
     if (!e.ctrlKey || phone()) return;
     e.preventDefault();
@@ -520,6 +557,11 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     if (z) {
       e.preventDefault();
       z();
+    } else if (k === "p" && !e.shiftKey) {
+      // Ctrl+P opens the print layout; pressed there, it prints
+      e.preventDefault();
+      if (printView.shown) printView.print();
+      else toMode("print");
     } else if (k === "s") {
       e.preventDefault();
       save();
@@ -546,6 +588,8 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
 
   document.body.appendChild(dialog);
   rb.restore();
+  if (rb.tab === "print") rb.selectTab("home"); // opens to writing, not the print layout
+  showMode();
   applyZoom(zoom.value);
   canvas.addEventListener("scroll", () => requestAnimationFrame(markOutline), { passive: true });
   canvas.addEventListener("pointerdown", () => phone() && !dialog.classList.contains("is-nav-hidden") && toggleNav(false));
@@ -553,6 +597,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     mdArea.value = p.body;
     surface.hidden = true;
     mdArea.hidden = false;
+    requestAnimationFrame(growMd);
   } else drawSurface();
   drawOutline();
   toggleNav(!phone() && remember("mz-post-nav") !== "hidden");

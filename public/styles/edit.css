@@ -3144,3 +3144,18 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-rb-panel .ed-doc-btn.is-big:has(.ed-post-meta-value) .icon svg { width: 20px; height: 20px; }
 .ed-rb-panel .ed-doc-btn.is-big:has(.ed-post-meta-value) > span:not(.icon):not(.ed-post-meta-value) { line-height: 1.15; }
 .ed-post-meta-value { display: block; line-height: 1.2; }
+
+/* post: Markdown typed in the writing area itself, no box */
+.ed-post-page .ed-post-md {
+  display: block; width: 100%; min-height: 12rem; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  color: inherit; font: inherit; font-size: 1.0625rem; line-height: 1.75; resize: none; overflow: hidden; outline: none; tab-size: 2;
+}
+.ed-post-page .ed-post-md::placeholder { color: color-mix(in oklab, var(--doc-ink, var(--color-c)) 32%, transparent); }
+.ed-post-page .ed-post-md[hidden] { display: none; }
+
+/* post: print layout, sheets on the canvas like the resume preview */
+.ed-post-print { padding: 1.5rem 1rem 4rem; }
+.ed-post-print[hidden] { display: none; }
+.ed-post-print-paper { margin: 0 auto; }
+.ed-post-print-mark { position: absolute; left: 0; right: 0; z-index: 2; text-align: center; font-family: Georgia, serif; line-height: 1; color: dimgray; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 10%; }
+.ed-post-page[hidden] { display: none !important; }
