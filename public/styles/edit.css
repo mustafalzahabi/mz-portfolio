@@ -2999,3 +2999,15 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-zoom-range { inline-size: 110px; accent-color: var(--color-a); cursor: pointer; }
 .ed-zoom-pct { min-inline-size: 3.2rem; min-block-size: 24px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: end; cursor: pointer; }
 .ed-doc-page.is-sheets { width: var(--sheet-w, 816px); max-width: none; flex-shrink: 0; }
+
+/* status bar: Acrobat's page box and fit buttons beside Word's slider */
+.ed-doc-pageno { display: inline-flex; align-items: center; gap: 0.3rem; }
+.ed-page-input { inline-size: auto; min-inline-size: 2.2ch; padding: 0 0.3rem; block-size: 22px; border: 1px solid var(--line-soft); border-radius: 4px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: center; }
+.ed-page-input:focus { outline: 2px solid var(--color-a); outline-offset: 0; border-color: transparent; }
+.ed-page-total { color: var(--ink-b); }
+.ed-zoom-step svg { inline-size: 15px; block-size: 15px; }
+.ed-zoom-fit[aria-pressed="true"] { background: var(--color-a); color: var(--color-b); }
+.ed-zoom-sep { inline-size: 1px; block-size: 16px; background: var(--line-soft); margin-inline: 0.2rem; }
+.ed-zoom .account { display: inline-flex; }
+.ed-zoom-pct { padding-inline: 0.35rem; white-space: nowrap; }
+.ed-zoom-menu .account-menu { min-inline-size: 11rem; max-block-size: 70vh; overflow-y: auto; }
