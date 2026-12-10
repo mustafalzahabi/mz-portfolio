@@ -60,7 +60,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const url = new URL(location.href);
     if (!name || name === theme) url.searchParams.delete("theme");
     else url.searchParams.set("theme", name);
-    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    // bare flags like ?demo stay bare (URLSearchParams would write ?demo=)
+    const search = url.search.replace(/=(?=&|$)/g, "");
+    history.replaceState(history.state, "", url.pathname + search + url.hash);
   };
   const prevChange = hooks.onChange;
   const phone = () => matchMedia("(max-width: 899px)").matches;
@@ -667,7 +669,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   // the theme the resume itself names: one click back to it
   const defaultTheme = () => (readOnly ? theme : null);
   const resetBtn = btn("undo", "Default theme", () => chooseTheme(defaultTheme()), { keep: false, title: "Back to the theme this resume comes with" });
+  let gallery = null;
   function openThemes() {
+    if (gallery) return gallery.close(); // the Themes button toggles it
     const current = themeOf();
     const search = h("input.input.ed-theme-search", { type: "search", placeholder: `Search ${OFFICIAL_THEMES.length + 1} themes`, "aria-label": "Search themes", autocomplete: "off" });
     const thumb = (name) => h("img", { src: themeThumbnail(name), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.replaceWith(h("span.ed-theme-noimg", svgIcon(ICONS.doc))) });
@@ -710,13 +714,21 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       e.stopPropagation();
       close();
     };
-    function close() {
+    // a click anywhere outside the gallery closes it (the Themes button toggles it)
+    const onOutside = (e) => {
+      if (!panel.contains(e.target) && !themesBtn.contains(e.target)) close(false);
+    };
+    function close(refocus = true) {
       panel.remove();
+      gallery = null;
       dialog.removeEventListener("keydown", onKey, true);
-      themesBtn.focus();
+      dialog.removeEventListener("pointerdown", onOutside, true);
+      if (refocus) themesBtn.focus();
     }
     dialog.addEventListener("keydown", onKey, true);
+    dialog.addEventListener("pointerdown", onOutside, true);
     dialog.appendChild(panel);
+    gallery = { close };
     // "External themes" sticks just under the search bar
     panel.style.setProperty("--theme-head-h", `${panel.querySelector(".ed-theme-head").offsetHeight}px`);
     search.focus();
@@ -889,6 +901,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     button: h("button.ed-doc-btn.is-big", { type: "button" }, svgIcon(ICONS.layers), h("span", "Section ▾")),
     label: "Add a section or an entry to one",
     className: ".ed-doc-section-menu",
+    head: h("div.ed-sec-menu-head", "Add a section, or an entry to one you have"),
     items: SECTIONS.map((x) => ({ label: x.label, icon: SECTION_ICONS[x.key] || "plus", onclick: () => {
       sync();
       addItem(x.key, false);

@@ -2845,3 +2845,16 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-doc .ed-rb-panel .ed-theme-pick span.ed-theme-caret { display: inline; flex: none; }
 }
 .ed-theme-pick-pic { flex: none; }
+
+/* Insert → Section: a grid of tiles instead of a long list */
+.ed-doc-section-menu .account-menu { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(23rem, calc(100vw - 16px)); padding: 0.5rem; gap: 4px; }
+.ed-doc-section-menu .account-menu > .ed-sec-menu-head, .ed-doc-section-menu .account-menu > .account-sep { grid-column: 1 / -1; }
+.ed-sec-menu-head { padding: 0.2rem 0.4rem 0.1rem; font-size: 0.78rem; color: var(--ink-muted); }
+.ed-doc-section-menu .account-menu > .account-sep { display: none; }
+.ed-doc-section-menu .account-item {
+  flex-direction: column; justify-content: center; gap: 0.35rem; min-height: 4.2rem; padding: 0.5rem 0.25rem;
+  font-size: 0.8rem; text-align: center; line-height: 1.15; border-radius: 0.55rem;
+}
+.ed-doc-section-menu .account-item .icon svg { width: 20px; height: 20px; }
+/* the gallery dims what's behind it; a click there closes it */
+.ed-theme-gallery { box-shadow: 0 18px 48px color-mix(in oklab, var(--color-c) 28%, transparent), 0 0 0 1px var(--line-soft), 0 0 0 100vmax color-mix(in oklab, var(--color-b) 55%, transparent); }
