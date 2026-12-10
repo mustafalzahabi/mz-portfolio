@@ -13,6 +13,7 @@ import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo, setCfg } from "./core.js";
 import { dropdown } from "../account.js";
+import { createRibbon, rbButton, rbGroup, remember, phone } from "./ribbon.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
@@ -65,7 +66,6 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     history.replaceState(history.state, "", url.pathname + search + url.hash);
   };
   const prevChange = hooks.onChange;
-  const phone = () => matchMedia("(max-width: 899px)").matches;
   const themeOf = () => (readOnly && viewTheme) || normalizeConfig(doc().meta || {}).config.resume.theme;
   let typing = false;
   let mode = readOnly ? "preview" : "edit";
@@ -603,21 +603,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   }
 
   // ---------- ribbon: tabs like a word processor ----------
-  const remember = (k, v) => {
-    try {
-      if (v !== undefined) localStorage.setItem(k, v);
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  };
-  const btn = (icon, label, onclick, { big = false, cls = "", title = label, keep = true } = {}) => {
-    const el = h(`button.ed-doc-btn${big ? ".is-big" : ""}${cls}`, { type: "button", title, onclick }, svgIcon(ICONS[icon] || ICONS.doc), h("span", label));
-    if (keep) el.addEventListener("mousedown", (e) => e.preventDefault()); // the caret stays in the page
-    return el;
-  };
-  const group = (caption, ...kids) => h("div.ed-rb-group", { role: "group", "aria-label": typeof caption === "string" ? caption : "Entry" },
-    h("div.ed-rb-items", ...kids), typeof caption === "string" ? h("span.ed-rb-caption", caption) : caption);
+  const btn = rbButton;
+  const group = rbGroup;
 
   // Insert: every section, always there; a section you have gets one more entry
   const insertGroup = h("div.ed-rb-items");
@@ -748,7 +735,6 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   showModeBtn();
   const navToggle = btn("sidebar", "Navigation", () => toggleNav(), { keep: false });
   const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: () => toggleNav() }, svgIcon(ICONS.bookmark));
-  const ribbonToggle = btn("chevronUp", "Collapse ribbon", () => toggleRibbon(), { keep: false, cls: ".is-icon" });
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
     frame.contentWindow?.print();
@@ -954,37 +940,18 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       ].filter(Boolean)],
       ["view", "View", [group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false }))]]);
   }
-  let tab = remember(readOnly ? "mz-doc-view-tab" : "mz-doc-tab") || "home";
-  if (!TABS.some(([k]) => k === tab)) tab = "home";
-  const tabBtns = TABS.map(([k, label]) => h("button.ed-rb-tab", {
-    type: "button", role: "tab", id: `ed-rb-tab-${k}`, "aria-controls": `ed-rb-panel-${k}`, "aria-selected": String(k === tab),
-    // phones: tapping the open tab again tucks its tools away, like Word on a phone
-    onclick: () => (phone() && k === tab && !dialog.classList.contains("is-ribbon-collapsed") ? toggleRibbon(false) : selectTab(k)),
-    ondblclick: () => !phone() && toggleRibbon(),
-  }, label));
-  const panels = TABS.map(([k, , groups]) => h("div.ed-rb-panel", { role: "tabpanel", id: `ed-rb-panel-${k}`, "aria-labelledby": `ed-rb-tab-${k}`, hidden: k !== tab }, ...groups));
-  // buttons in the ribbon don't take the caret out of the page
-  panels.forEach((x) => x.addEventListener("mousedown", (e) => e.target.closest("button") && e.preventDefault()));
+  const rb = createRibbon({
+    tabs: TABS,
+    host: () => dialog,
+    storageKey: readOnly ? "mz-doc-view" : "mz-doc",
+    // the editing tabs bring the page back from the preview
+    onSelect: (k) => !readOnly && mode === "preview" && (k === "home" || k === "insert") && setMode("edit"),
+  });
+  const panels = rb.panels;
   // an editing tool used during the preview: show the page again first
   panels.forEach((x, i) => !readOnly && ["home", "insert"].includes(TABS[i][0]) && x.addEventListener("click", (e) => {
     if (mode === "preview" && e.target.closest("button")) setMode("edit");
   }, true));
-  function selectTab(k) {
-    if (!readOnly && mode === "preview" && (k === "home" || k === "insert")) setMode("edit");
-    tab = k;
-    remember(readOnly ? "mz-doc-view-tab" : "mz-doc-tab", k);
-    tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(TABS[i][0] === k)));
-    panels.forEach((p, i) => (p.hidden = TABS[i][0] !== k));
-    if (dialog.classList.contains("is-ribbon-collapsed")) toggleRibbon(true);
-  }
-  const tablist = h("div.ed-rb-tabs", { role: "tablist", "aria-label": "Ribbon" }, ...tabBtns);
-  tablist.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    const i = TABS.findIndex(([k]) => k === tab);
-    const j = (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
-    selectTab(TABS[j][0]);
-    tabBtns[j].focus();
-  });
   // the same save state as the portfolio editor: every change is kept as a draft; Publish puts it online
   const saveState = h("span.ed-doc-save", { role: "status", "aria-live": "polite" });
   const publishBtn = !readOnly && onPublish ? h("button.btn.btn-primary.ed-doc-publish", { type: "button", onclick: async () => {
@@ -1011,14 +978,10 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: closeLabel, "aria-label": closeLabel, onclick: () => dialog.close() }, svgIcon(ICONS.close));
   const editBtn = readOnly && canEdit ? h("button.btn.btn-primary.ed-doc-edit", { type: "button", onclick: () => onEdit() }, svgIcon(ICONS.pencil), "Edit") : null;
   const ribbon = h("header.ed-doc-ribbon",
-    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), tablist, h("span.ed-rb-spacer"), readOnly ? null : saveState, publishBtn, editBtn, ribbonToggle, closeBtn),
-    h("div.ed-rb-body", ...panels));
+    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), rb.tablist, h("span.ed-rb-spacer"), readOnly ? null : saveState, publishBtn, editBtn, rb.collapseBtn, closeBtn),
+    rb.body);
   function toggleRibbon(show) {
-    const collapsed = show === undefined ? !dialog.classList.contains("is-ribbon-collapsed") : !show;
-    dialog.classList.toggle("is-ribbon-collapsed", collapsed);
-    if (!phone()) remember("mz-doc-ribbon", collapsed ? "collapsed" : "open");
-    ribbonToggle.replaceChildren(svgIcon(ICONS[collapsed ? "chevronDown" : "chevronUp"]), h("span", collapsed ? "Show ribbon" : "Collapse ribbon"));
-    ribbonToggle.title = collapsed ? "Show ribbon" : "Collapse ribbon";
+    rb.toggle(show);
   }
   function toggleNav(show) {
     const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
@@ -1124,7 +1087,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   });
 
   document.body.appendChild(dialog);
-  toggleRibbon(phone() || remember("mz-doc-ribbon") !== "collapsed");
+  rb.restore();
   toggleNav(phone() ? false : remember("mz-doc-nav") !== "hidden");
   // phones: the sections sheet closes when you tap the page
   canvas.addEventListener("pointerdown", () => phone() && !dialog.classList.contains("is-nav-hidden") && toggleNav(false));

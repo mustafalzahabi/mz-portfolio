@@ -389,6 +389,13 @@ function normalizeTabs(items, path, warnings) {
       const u = httpsUrl(item.url);
       if (!u) return warnings.push(`${p}.url: needs an https:// address.`);
       tab.url = u.href;
+      // what /api/embed found when the owner published: visitors need no lookup
+      const pv = item.preview;
+      if (type === "embed" && pv && typeof pv === "object") {
+        const s = (v, n = 300) => (typeof v === "string" ? v.slice(0, n) : "");
+        const link = (v) => (httpsUrl(v) ? httpsUrl(v).href : "");
+        tab.preview = { frameable: pv.frameable === true, title: s(pv.title), description: s(pv.description), image: link(pv.image), icon: link(pv.icon), siteName: s(pv.siteName, 80), oembedSrc: link(pv.oembedSrc) };
+      }
     } else if (typeof item.content === "string" && (item.content.trim() || !item.url)) {
       tab.content = item.content.slice(0, MAX_TAB_CONTENT);
     } else {

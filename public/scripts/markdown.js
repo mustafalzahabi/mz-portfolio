@@ -499,3 +499,137 @@ export function markdownToText(markdown) {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+// ============================================================================
+// HTML → MARKDOWN (the Write mode of the tab editor, and paste cleaning)
+// Covers what markdownToHtml makes: paragraphs, h1–h6, bold, italic, strike,
+// links, images, inline and fenced code, nested lists, quotes, rules, breaks.
+// Anything else keeps only its text. Pure string code: runs in Node too.
+// ============================================================================
+
+const VOID_TAGS = new Set(["br", "hr", "img", "input", "meta", "link", "wbr", "col", "source"]);
+const DROP_TAGS = new Set(["script", "style", "template", "noscript", "iframe", "object", "head", "title", "svg", "math"]);
+const decodeEntities = (s) => s
+  .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&amp;/g, "&");
+
+/** A small tolerant HTML parser: [{ tag, attrs, kids } | string]. */
+function parseHtmlTree(html) {
+  const root = { tag: "#root", attrs: {}, kids: [] };
+  const stack = [root];
+  const re = /<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>|[^<]+|</g;
+  let m;
+  while ((m = re.exec(String(html || "")))) {
+    const tok = m[0];
+    const top = stack[stack.length - 1];
+    if (tok.startsWith("<!--")) continue;
+    if (!m[1]) {
+      top.kids.push(decodeEntities(tok));
+      continue;
+    }
+    const tag = m[1].toLowerCase();
+    if (tok.startsWith("</")) {
+      const i = stack.map((n) => n.tag).lastIndexOf(tag);
+      if (i > 0) stack.length = i;
+      continue;
+    }
+    const attrs = {};
+    for (const a of m[2].matchAll(/([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? "");
+    const node = { tag, attrs, kids: [] };
+    top.kids.push(node);
+    if (!VOID_TAGS.has(tag) && !tok.endsWith("/>")) stack.push(node);
+  }
+  return root;
+}
+
+const mdEscape = (s) => s.replace(/([\\`*_[\]])/g, "\\$1").replace(/^(\s*)([#>+-])(?=\s)/gm, "$1\\$2").replace(/^(\s*\d+)\.(?=\s)/gm, "$1\\.");
+const textOf = (n) => (typeof n === "string" ? n : n.kids.map(textOf).join(""));
+const BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "hr", "table", "section", "article", "header", "footer", "figure", "details"]);
+
+function inlineMd(nodes) {
+  let out = "";
+  for (const n of nodes) {
+    if (typeof n === "string") { out += mdEscape(n.replace(/\s+/g, " ")); continue; }
+    if (DROP_TAGS.has(n.tag)) continue;
+    const inner = () => inlineMd(n.kids);
+    const wrap = (mark) => {
+      const s = inner();
+      const t = s.trim();
+      if (!t) return s;
+      return s.slice(0, s.indexOf(t[0])) + mark + t + mark + s.slice(s.lastIndexOf(t.at(-1)) + 1);
+    };
+    switch (n.tag) {
+      case "strong": case "b": out += wrap("**"); break;
+      case "em": case "i": out += wrap("*"); break;
+      case "s": case "del": case "strike": out += wrap("~~"); break;
+      case "code": { const t = textOf(n); const fence = t.includes("`") ? "``" : "`"; out += `${fence}${t}${fence}`; break; }
+      case "br": out += "  \n"; break;
+      case "a": {
+        const href = safeUrl(n.attrs.href || "") ? n.attrs.href.trim() : "";
+        const label = inner().trim();
+        out += href ? `[${label || href}](${href})` : label;
+        break;
+      }
+      case "img": {
+        const src = safeUrl(n.attrs.src || "") ? n.attrs.src.trim() : "";
+        if (src) out += `![${(n.attrs.alt || "").replace(/[[\]]/g, "")}](${src})`;
+        break;
+      }
+      default: out += BLOCK.has(n.tag) ? `\n${blocksMd(n.kids).trim()}\n` : inner();
+    }
+  }
+  return out;
+}
+
+function listMd(n, depth) {
+  const ordered = n.tag === "ol";
+  let i = Number(n.attrs.start) || 1;
+  const lines = [];
+  for (const li of n.kids) {
+    if (typeof li === "string") { if (li.trim()) lines.push(`${"  ".repeat(depth)}- ${mdEscape(li.trim())}`); continue; }
+    const kids = li.tag === "li" ? li.kids : [li];
+    const nested = kids.filter((k) => typeof k !== "string" && (k.tag === "ul" || k.tag === "ol"));
+    const rest = kids.filter((k) => !nested.includes(k));
+    const text = blocksMd(rest).trim().replace(/\n+/g, " ");
+    const marker = ordered ? `${i++}.` : "-";
+    lines.push(`${"  ".repeat(depth)}${marker} ${text}`);
+    for (const sub of nested) lines.push(listMd(sub, depth + 1));
+  }
+  return lines.join("\n");
+}
+
+function blocksMd(nodes) {
+  const out = [];
+  let run = [];
+  const flush = () => {
+    const s = inlineMd(run).replace(/[ \t]+\n/g, (m) => (m.startsWith("  ") ? "  \n" : "\n")).trim();
+    if (s) out.push(s);
+    run = [];
+  };
+  for (const n of nodes) {
+    if (typeof n === "string" || !BLOCK.has(n.tag)) { run.push(n); continue; }
+    flush();
+    const t = n.tag;
+    if (/^h[1-6]$/.test(t)) out.push(`${"#".repeat(Number(t[1]))} ${inlineMd(n.kids).trim()}`);
+    else if (t === "ul" || t === "ol") out.push(listMd(n, 0));
+    else if (t === "blockquote") out.push(blocksMd(n.kids).trim().split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n"));
+    else if (t === "pre") {
+      const code = n.kids.find((k) => typeof k !== "string" && k.tag === "code");
+      const lang = ((code?.attrs.class || n.attrs["data-lang"] || "").match(/language-([\w+#-]+)/) || [])[1] || n.attrs["data-lang"] || "";
+      const body = textOf(code || n).replace(/\n$/, "");
+      const fence = body.includes("```") ? "~~~" : "```";
+      out.push(`${fence}${lang}\n${body}\n${fence}`);
+    } else if (t === "hr") out.push("---");
+    else if (t === "li") out.push(`- ${blocksMd(n.kids).trim()}`);
+    else out.push(blocksMd(n.kids).trim());
+  }
+  flush();
+  return out.filter(Boolean).join("\n\n");
+}
+
+/** @param {string} html @returns {string} Markdown */
+export function htmlToMarkdown(html) {
+  const md = blocksMd(parseHtmlTree(html).kids);
+  return md.replace(/\n{3,}/g, "\n\n").trim();
+}

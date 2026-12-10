@@ -7,14 +7,13 @@
 
 import { h, svgIcon, toast, slugify, readingTime } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { markdownToHtml } from "../markdown.js";
 import { validateField } from "../editor-core.js";
 import { frontmatter } from "../posts.js";
 import { storage } from "../storage.js";
-import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY } from "./core.js";
+import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY, uploadImage } from "./core.js";
 import { editInPlace } from "./inline.js";
 import { chips, imageMenu } from "./direct.js";
-import { markdownEditor } from "./markdown-editor.js";
+import { richEditor } from "./rich-editor.js";
 import { attachDatePicker } from "./datepicker.js";
 
 /**
@@ -76,11 +75,13 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, backHr
   };
   drawCover();
 
-  // ---- body: Markdown, with a live preview
-  const body = markdownEditor({
+  // ---- body: the same editor as custom tabs (Write or Markdown, saved as Markdown)
+  const body = richEditor({
+    id: "post-rb",
+    storageKey: "mz-post-editor",
     value: p.body,
-    label: "Post body (Markdown)",
-    toHtml: (text) => markdownToHtml(text),
+    label: "Post body",
+    uploadImage: (file) => uploadImage(`post-${slugify(p.slug || p.title || "new")}`, file),
     onInput: (text) => {
       p.body = text;
       readTime.textContent = `${readingTime(text)} min read`;
@@ -166,7 +167,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, backHr
         h("label.ed-strip-field", h("span.ed-strip-label", "Address"), slug),
         h("label.ed-strip-field", h("span.ed-strip-label", "Original link (optional)"), canonical),
         h("label.ed-check-inline", draft, h("span", "Draft (hidden from the blog)")),
-        isNew ? h("label.ed-check-inline", pub, h("span", storage().canBePrivate ? "Public gist (secret gists don't show on the portfolio)" : "Public")) : null,
+        isNew ? h("label.ed-check-inline", pub, h("span", storage()?.canBePrivate ? "Public gist (secret gists don't show on the portfolio)" : "Public")) : null,
       ),
       h("div.ed-post-actions",
         status,

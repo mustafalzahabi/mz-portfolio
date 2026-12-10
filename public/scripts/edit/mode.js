@@ -13,7 +13,8 @@ import { ICONS, networkIcon } from "../icons.js";
 import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
 import { markdownToHtml } from "../markdown.js";
-import { markdownEditor } from "./markdown-editor.js";
+import { richEditor } from "./rich-editor.js";
+import { rbButton, rbGroup } from "./ribbon.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
 import { session, storage, myPortfolioPath, DRAFT_FILE as SHARED_DRAFT_FILE } from "../storage.js";
 import { getGoogleToken, renewGoogleToken } from "../google.js";
@@ -21,7 +22,7 @@ import { dropdown } from "../account.js";
 import { normalizeConfig } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
-import { buildSlider } from "../components.js";
+import { buildSlider, lookupEmbed } from "../components.js";
 import { closeSheet, sheetOpen } from "./sheet.js";
 import { editPopover, closePopover } from "./popover.js";
 import { openResumeEditor, closeResumeEditor, resumeEditorOpen } from "./resume-editor.js";
@@ -70,7 +71,7 @@ import {
   ed, hooks, ago, begin, changed, undo, redo, save, readDraft, bindControls,
   renderPanel, openPost, loadPosts, openSignIn, showChanges,
   showShortcuts, choiceDialog, fetchOwnResume, beforeUnload, iconButton, setCfg,
-  cfgFields, cfgRoot,
+  cfgFields, cfgRoot, uploadImage,
 } from "./core.js";
 
 export const DRAFT_FILE = SHARED_DRAFT_FILE;
@@ -433,14 +434,6 @@ function openSettings() {
 
 // ---------- custom pages (tabs): edited on the page itself ----------
 
-/** Three kinds of page; each keeps its stored types (markdown | code, html | link, embed). */
-const TAB_KINDS = [
-  ["text", "Text", "doc", ["markdown"]],
-  ["code", "Code", "code", ["code", "html"]],
-  ["web", "Web page", "globe", ["link", "embed"]],
-];
-const kindOf = (type) => (TAB_KINDS.find((k) => k[3].includes(type)) || TAB_KINDS[0])[0];
-
 /** The resume's list of custom pages (created when missing). */
 function tabsList() {
   const root = cfgRoot(true);
@@ -455,17 +448,17 @@ const tabPath = (i) => {
 
 async function addTab() {
   const list = tabsList();
-  if (list.length >= 8) return toast("A portfolio can have up to 8 extra pages.", "error");
+  if (list.length >= 8) return toast("A portfolio can have up to 8 extra tabs.", "error");
   const labels = new Set(list.map((t) => t?.label));
-  let label = "New page";
-  for (let n = 2; labels.has(label); n++) label = `New page ${n}`;
+  let label = "New tab";
+  for (let n = 2; labels.has(label); n++) label = `New tab ${n}`;
   list.push({ label, type: "markdown", content: "" });
   ed.tabIndex = list.length - 1;
+  ed.renameNewTab = true; // its name is selected in the tab, ready to type over
   changed();
   await rerenderNow();
   const t = cfg().tabs.find((x) => x.index === ed.tabIndex);
   if (t) navigate(`${api.state.base}/tab/${encodeURIComponent(t.slug)}/edit`);
-  focusLater("#view .tab-page #tab-title", { atEnd: false });
 }
 
 /** Page tabs in the header: link tabs open their settings page, and "+" adds a page. */
@@ -476,7 +469,7 @@ function decorateTabsNav() {
     const a = inner.querySelector(`a.tab[data-tab="${CSS.escape(t.slug)}"]`);
     if (a) a.href = `${api.state.base}/tab/${encodeURIComponent(t.slug)}/edit`;
   }
-  inner.appendChild(h("button.tab.ed-tab-add", { type: "button", "aria-label": "Add a page", title: "Add a page", onclick: addTab }, svgIcon(ICONS.plus)));
+  inner.appendChild(h("button.tab.ed-tab-add", { type: "button", "aria-label": "Add a tab", title: "Add a tab", onclick: addTab }, svgIcon(ICONS.plus)));
 }
 
 function decorateTab(slug) {
@@ -487,36 +480,11 @@ function decorateTab(slug) {
   const i = tab.index;
   ed.tabIndex = i;
   const raw = () => tabsList()[i] || {};
-  const base = tabPath(i);
+  const body = page.querySelector(".tab-page-body");
 
-  editInPlace(page.querySelector("#tab-title"), {
-    placeholder: "Page name",
-    read: () => raw().label || "",
-    write: (v) => {
-      if (!v.trim()) return toast("A page needs a name.", "error");
-      raw().label = v.slice(0, 24);
-      changed();
-    },
-  });
+  renameInNav(slug, raw);
 
-  // Kind of page, its address and options, move / delete
-  const setType = (type) => {
-    const t = raw();
-    if (type === t.type) return;
-    // Embeds and links need an address first: ask for it, switch once it's there
-    if ((type === "link" || type === "embed") && !/^https:\/\//.test(t.url || "")) {
-      pendingType = type;
-      draw();
-      strip.querySelector('[data-key="url"] input')?.focus();
-      return;
-    }
-    t.type = type;
-    if (type !== "link" && type !== "embed" && typeof t.content !== "string") t.content = "";
-    changed();
-    draw(); // shows the choice at once; the page below follows on the next render
-  };
-  let pendingType = null;
-  const strip = h("div.ed-strip.ed-tab-strip");
+  // ---- move / delete, in the ribbon's Tab tab
   const move = (d) => {
     const list = tabsList();
     const j = i + d;
@@ -526,69 +494,193 @@ function decorateTab(slug) {
     changed();
   };
   const remove = async () => {
-    const choice = await choiceDialog(`Delete "${raw().label}"?`, h("p", "The page and its content are removed when you publish. You can undo this until then."),
-      [["cancel", "Keep it"], ["delete", "Delete page", "primary"]]);
+    const choice = await choiceDialog(`Delete the "${raw().label}" tab?`, h("p", "The tab and its content are removed when you publish. You can undo this until then."),
+      [["cancel", "Keep it"], ["delete", "Delete tab", "primary"]]);
     if (choice !== "delete") return;
     tabsList().splice(i, 1);
     ed.tabIndex = null;
     changed();
     navigate(`${api.state.base}/edit`);
   };
-  const draw = () => {
-    const t = raw();
-    const type = pendingType || t.type;
-    const kind = kindOf(type);
-    // Picking a kind keeps the variant chosen before (code stays code, a link stays a link)
-    const kinds = h("div.ed-seg", { role: "group", "aria-label": "Kind of page" },
-      TAB_KINDS.map(([k, label, icon, types]) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String(k === kind), onclick: () => k !== kind && setType(types[0]) }, svgIcon(ICONS[icon] || ICONS.doc), label)));
-    const toggle = (label, on, onType, offType) => h("label.ed-switch-row.ed-tab-opt",
-      h("input", { type: "checkbox", role: "switch", checked: on, onchange: (e) => setType(e.target.checked ? onType : offType) }),
-      h("span", label));
-    const needsUrl = kind === "web" || (t.url && !t.content);
-    strip.replaceChildren(...[
-      kinds,
-      kind === "code" ? toggle("Run as a live HTML demo", type === "html", "html", "code") : null,
-      kind === "web" ? toggle("Show the site inside the page", type === "embed", "embed", "link") : null,
-      needsUrl ? stripInput([...base, "url"], ["url", kind === "web" ? "Address" : "Load from", "url", "https://…"], {
-        onCommit: () => {
-          if (pendingType && /^https:\/\//.test(raw().url || "")) {
-            raw().type = pendingType;
-            pendingType = null;
-          }
-          changed();
-        },
-      }) : null,
-      type === "code" ? stripInput([...base, "language"], ["language", "Language", "text", "e.g. js"]) : null,
-      type === "embed" || type === "html" ? stripInput([...base, "height"], ["height", "Height (px)", "text", "640"]) : null,
-      h("div.ed-tools.ed-tab-tools", { role: "toolbar", "aria-label": "Page actions" },
-        iconButton("arrowLeft", "Move page left", () => move(-1)),
-        iconButton("arrowRight", "Move page right", () => move(1)),
-        iconButton("trash", "Delete page", remove, ".is-danger")),
-      pendingType ? h("p.ed-hint", "Paste the site's https:// address to finish this page.") : null,
-    ].filter(Boolean));
-  };
-  draw();
-  page.querySelector(".tab-page-head")?.after(strip);
+  const list = tabsList();
+  const tabTools = ["tab", "Tab", [
+    rbGroup("Order", rbButton("arrowLeft", "Move left", () => move(-1), { keep: false, pressed: undefined }), rbButton("arrowRight", "Move right", () => move(1), { keep: false })),
+    rbGroup("Remove", rbButton("trash", "Delete tab", remove, { big: true, keep: false, cls: ".is-danger" })),
+  ]];
+  if (i === 0) tabTools[2][0].querySelector("button").disabled = true;
+  if (i === list.length - 1) tabTools[2][0].querySelectorAll("button")[1].disabled = true;
 
-  // The content itself, written where it shows
+  // ---- what kind of content this tab holds
   const t = raw();
-  if (t.type === "link" || t.type === "embed" || (t.url && !t.content)) return;
-  const body = page.querySelector(".tab-page-body");
-  const write = (v) => {
-    raw().content = v;
-    changed({ key: `tab.${i}.content` });
+  const isWeb = t.type === "link" || t.type === "embed";
+  const fromFile = !isWeb && t.url && !t.content; // loaded from a GitHub file: shown, not edited here
+  // a new kind of content redraws the tab at once (the editor keeps its mode)
+  const setType = (type) => {
+    if (raw().type === type) return;
+    raw().type = type;
+    if ((type === "markdown" || type === "html") && typeof raw().content !== "string") raw().content = "";
+    changed();
+    rerenderNow();
   };
-  if (t.type === "markdown") {
-    const md = markdownEditor({ value: t.content || "", toHtml: (s) => markdownToHtml(s), onInput: write, label: "Page content (Markdown)" });
-    body.hidden = true;
-    body.after(h("div.ed-keep.ed-tab-editor", md.el));
-  } else {
-    const area = h("textarea.input.ed-code-text", { spellcheck: "false", autocapitalize: "off", "aria-label": t.type === "html" ? "HTML, CSS and JavaScript" : "Code", placeholder: t.type === "html" ? "<h1>Hello</h1>" : "// your code" });
-    area.value = t.content || "";
-    area.addEventListener("input", () => write(area.value));
-    const editor = h("div.ed-keep.ed-tab-editor", area, t.type === "html" ? h("p.ed-hint", "The demo below updates when you leave the editor.") : null);
-    if (t.type === "code") body.hidden = true;
-    body.before(editor);
+  const startMd = t.type === "code" && t.content
+    ? `\`\`\`${t.language || ""}\n${t.content.replace(/\n$/, "")}\n\`\`\``
+    : t.type === "markdown" ? t.content || "" : "";
+
+  // HTML: the code, and the live demo below (the page renders it from what's saved)
+  const htmlArea = h("textarea.input.ed-rich-md.ed-code-text", { spellcheck: "false", autocapitalize: "off", "aria-label": "HTML, CSS and JavaScript", placeholder: "<h1>Hello</h1>\n<style>h1 { color: tomato }</style>" });
+  htmlArea.value = t.type === "html" ? t.content || "" : "";
+  htmlArea.addEventListener("input", () => {
+    raw().content = htmlArea.value;
+    changed({ key: `tab.${i}.content` });
+  });
+  const htmlPane = h("div.ed-tab-pane", htmlArea,
+    h("div.ed-tab-row",
+      h("label.ed-tab-field", h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })),
+      h("p.ed-hint", "Runs in a locked-down frame below. It updates when you leave the code.")));
+  htmlArea.addEventListener("change", () => changed());
+
+  // Web address: one field, and how visitors get there
+  const url = h("input.input", { type: "url", inputmode: "url", placeholder: "https://…", "aria-label": "Web address", value: isWeb ? t.url || "" : "" });
+  const how = (type) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String((isWeb ? t.type : "embed") === type), onclick: () => {
+    if (!/^https:\/\//i.test(url.value.trim())) return url.focus();
+    raw().url = url.value.trim();
+    setType(type);
+  } }, svgIcon(ICONS[type === "embed" ? "monitor" : "external"]), type === "embed" ? "Show it here" : "Open it in a new tab");
+  const commitUrl = () => {
+    const v = url.value.trim();
+    if (!v) return;
+    const err = validateField("url", v);
+    if (err || !/^https:\/\//i.test(v)) return toast("Use a full https:// address.", "error");
+    if (v === raw().url && isWeb) return;
+    raw().url = v;
+    delete raw().preview;
+    // what the site allows, saved with the tab so visitors don't have to ask
+    lookupEmbed(v).then((info) => {
+      if (info && raw().url === v) {
+        raw().preview = info;
+        changed({ key: `tab.${i}.preview` });
+      }
+    });
+    if (!isWeb) setType("embed");
+    else {
+      changed();
+      rerenderNow();
+    }
+  };
+  url.addEventListener("change", commitUrl);
+  url.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), commitUrl()));
+  const webPane = h("div.ed-tab-pane.ed-tab-web",
+    h("label.ed-tab-field.is-wide", h("span", "Address"), url),
+    h("div.ed-seg", { role: "group", "aria-label": "How visitors see it" }, how("embed"), how("link")),
+    t.type === "embed" ? h("label.ed-tab-field", h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })) : null,
+    h("p.ed-hint", t.type === "link"
+      ? "The tab opens the site in a new browser tab."
+      : "Shown here when the site allows it. Video, music, design and document sites use their official players. Sites that refuse get a preview card that opens them."));
+
+  const mode = isWeb ? "web" : t.type === "html" ? "html" : undefined;
+  let converted = t.type !== "code";
+  const editor = richEditor({
+    id: "tab-rb",
+    storageKey: "mz-tab-editor",
+    label: "Tab content",
+    value: startMd,
+    mode,
+    uploadImage: (file) => uploadImage(`tab-${slug}`, file),
+    extraModes: [
+      { key: "html", label: "HTML", icon: "code", title: "A live HTML, CSS and JavaScript demo", pane: htmlPane },
+      { key: "web", label: "Web address", icon: "globe", title: "Show another site here, or link to it", pane: webPane },
+    ],
+    extraTabs: [tabTools],
+    onInput: (md) => {
+      if (!converted) {
+        converted = true;
+        raw().type = "markdown";
+        delete raw().language;
+      }
+      raw().content = md;
+      changed({ key: `tab.${i}.content` });
+    },
+    onMode: (m) => {
+      body.hidden = m === "write" || m === "markdown";
+      if (m === "write" || m === "markdown") {
+        if (raw().type !== "markdown" && raw().type !== "code") {
+          raw().content = editor.value;
+          setType("markdown");
+        }
+      } else if (m === "html") setType("html");
+      else if (m === "web") {
+        if (/^https:\/\//.test(raw().url || "")) setType(raw().type === "link" ? "link" : "embed");
+        requestAnimationFrame(() => url.focus());
+      }
+    },
+  });
+  if (fromFile) {
+    body.before(h("p.ed-hint.ed-keep", "This tab shows a file from GitHub. Edit it there, or switch to Write to type its content here instead."));
+  }
+  body.hidden = !fromFile && (editor.mode === "write" || editor.mode === "markdown");
+  page.querySelector(".tab-page-head")?.after(editor.el);
+}
+
+/** A number box for heights (200 to 2000 px). */
+function numberInput(read, write) {
+  const input = h("input.input", { type: "number", min: 200, max: 2000, step: 20, value: read(), inputmode: "numeric", "aria-label": "Height in pixels" });
+  input.addEventListener("change", () => {
+    const v = Math.min(2000, Math.max(200, Number(input.value) || 640));
+    input.value = v;
+    write(v);
+  });
+  return input;
+}
+
+/** The open tab's name is typed in the tab itself: click it (or F2), Enter keeps it, Esc puts it back. */
+function renameInNav(slug, raw) {
+  const a = document.querySelector(`#app .tabs a.tab[data-tab="${CSS.escape(slug)}"]`);
+  if (!a || a.dataset.edRename) return;
+  a.dataset.edRename = "1";
+  a.title = "Click to rename";
+  const label = a.querySelector(".tab-label") || a;
+  let before = "";
+  const start = (e) => {
+    e?.preventDefault();
+    if (label.isContentEditable) return;
+    before = raw().label || "";
+    label.contentEditable = "plaintext-only";
+    label.spellcheck = false;
+    a.classList.add("is-renaming");
+    label.focus();
+    const r = document.createRange();
+    r.selectNodeContents(label);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  };
+  const finish = (keep) => {
+    if (!label.isContentEditable) return;
+    label.contentEditable = "false";
+    a.classList.remove("is-renaming");
+    const v = label.textContent.replace(/\s+/g, " ").trim().slice(0, 24);
+    if (!keep || !v || v === before) {
+      label.textContent = before;
+      if (keep && !v) toast("A tab needs a name.", "error");
+      return;
+    }
+    raw().label = v;
+    changed();
+  };
+  // a click on the open tab renames it; other tabs still just open
+  a.addEventListener("click", (e) => {
+    if (label.isContentEditable) e.preventDefault();
+    else if (a.getAttribute("aria-current") === "page") start(e);
+  });
+  label.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); a.blur(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    else if (label.textContent.length >= 24 && e.key.length === 1 && getSelection().isCollapsed) e.preventDefault();
+  });
+  label.addEventListener("blur", () => finish(true));
+  a.addEventListener("keydown", (e) => e.key === "F2" && start(e));
+  if (ed.renameNewTab) {
+    ed.renameNewTab = false;
+    requestAnimationFrame(() => start());
   }
 }
 
@@ -600,7 +692,9 @@ function followRenamedTab() {
   if (tabs.some((x) => x.slug === sub.param)) return false;
   const t = tabs.find((x) => x.index === ed.tabIndex);
   if (!t) return false;
-  history.replaceState(history.state, "", `${api.state.base}/tab/${encodeURIComponent(t.slug)}${location.search}`);
+  // the new address, still in edit mode when editing
+  const next = `${api.state.base}/tab/${encodeURIComponent(t.slug)}${location.search}`;
+  history.replaceState(history.state, "", isEditUrl() ? editPath(new URL(next, location.origin).href, true) : next);
   api.rerender(ed.resume);
   return true;
 }
@@ -1041,7 +1135,7 @@ function decorateProfile() {
   const addable = [
     ...(!shown.has("about") && !hidden.includes("about") ? [{ key: "about", label: "About" }] : []),
     ...SECTIONS.filter((s) => !shown.has(s.key) && !hidden.includes(s.key)),
-    ...(document.querySelector("#app .tabs") ? [] : [{ key: "page", label: "Page (its own tab)" }]),
+    ...(document.querySelector("#app .tabs") ? [] : [{ key: "page", label: "Tab" }]),
   ];
   // only ever one: an earlier pass (or a stale render) may have left its own
   document.querySelectorAll("#view .ed-add-section-row").forEach((r) => r.remove());

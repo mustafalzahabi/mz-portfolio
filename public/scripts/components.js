@@ -10,6 +10,7 @@ import { dropdown, loginUrl, accountMenu } from "./account.js";
 import { session } from "./storage.js";
 import { h, svgIcon, formatDate, formatDateRange, copyText, downloadFile, toast, plural, readingTime, initials } from "./utils.js";
 import { markdownToHtml, markdownToText } from "./markdown.js";
+import { resolveEmbed } from "./embed.js";
 import { highlightBlocks, tokenizeCode, languageOf } from "./highlight.js";
 import { postPath, seriesSlug } from "./posts.js";
 import * as subs from "./subscriptions.js";
@@ -260,7 +261,7 @@ export function buildTabs(vm, cfg, ctx, active = "profile") {
   for (const t of tabs) {
     list.appendChild(
       h("a.tab", { href: t.href, dataset: { tab: t.key }, "aria-current": t.key === active ? "page" : null },
-        t.label, t.external ? svgIcon(ICONS.external) : null),
+        h("span.tab-label", t.label), t.external ? svgIcon(ICONS.external) : null),
     );
   }
   nav.appendChild(list);
@@ -1379,6 +1380,49 @@ function highlight(code, language = "") {
   return pre;
 }
 
+/** Asks this site's /api/embed about a link (headers and metadata only); null when it can't. */
+const embedInfo = new Map();
+export function lookupEmbed(href) {
+  if (!embedInfo.has(href)) {
+    embedInfo.set(href, fetch(`/api/embed?url=${encodeURIComponent(href)}`, { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok && (r.headers.get("Content-Type") || "").includes("json") ? r.json() : null))
+      .catch(() => null));
+  }
+  return embedInfo.get(href);
+}
+
+/** The site itself when it may be shown here, its official player, or a preview card. */
+export async function showEmbed(body, tab) {
+  const r = await resolveEmbed(tab.url, (href) => (tab.preview ? Promise.resolve(tab.preview) : lookupEmbed(href)));
+  const domain = new URL(tab.url).hostname.replace(/^www\./, "");
+  if (r.kind === "card") {
+    const m = r.meta || {};
+    body.replaceChildren(h("a.embed-card.card", { href: tab.url, target: "_blank", rel: "noopener" },
+      m.image ? h("img.embed-card-image", { src: m.image, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : null,
+      h("div.embed-card-body",
+        h("div.embed-card-site", m.icon ? h("img", { src: m.icon, alt: "", width: 16, height: 16, referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : null, m.siteName || domain),
+        h("strong.embed-card-title", m.title || domain),
+        m.description ? h("p.embed-card-desc", m.description) : null,
+        h("span.btn.btn-primary.embed-card-open", svgIcon(ICONS.external), `Open ${domain}`),
+        h("p.embed-card-note", "This site doesn't allow being shown inside other sites."))));
+    return r;
+  }
+  const frame = h("div.embed-frame", { style: { height: `${tab.height}px` } },
+    h("iframe", {
+      src: r.src,
+      title: tab.label,
+      loading: "lazy",
+      referrerpolicy: r.official ? "strict-origin-when-cross-origin" : "no-referrer",
+      allow: "fullscreen; picture-in-picture; clipboard-write; encrypted-media; autoplay",
+      allowfullscreen: true,
+      sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation",
+    }));
+  body.replaceChildren(frame, r.unsure
+    ? h("p.embed-hint.muted", "Site not showing? ", h("a", { href: tab.url, target: "_blank", rel: "noopener" }, `Open ${domain}`), ".")
+    : null);
+  return r;
+}
+
 export function buildTabPage(tab, vm, cfg, ctx) {
   const page = h("section.tab-page", { "aria-labelledby": "tab-title" });
   const head = h("header.tab-page-head", h("h1.section-title", { id: "tab-title" }, tab.label));
@@ -1396,18 +1440,9 @@ export function buildTabPage(tab, vm, cfg, ctx) {
       body.appendChild(h("p.empty", "This tab can't embed a page from this site."));
       return page;
     }
-    head.appendChild(h("a.btn.btn-ghost", { href: tab.url }, svgIcon(ICONS.external), "Open in new tab"));
-    body.appendChild(
-      h("div.embed-frame", { style: { height: `${tab.height}px` } },
-        h("iframe", {
-          src: tab.url,
-          title: tab.label,
-          loading: "lazy",
-          referrerpolicy: "no-referrer",
-          allow: "fullscreen; picture-in-picture; clipboard-write",
-          sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation",
-        })),
-    );
+    head.appendChild(h("a.btn.btn-ghost", { href: tab.url, target: "_blank", rel: "noopener" }, svgIcon(ICONS.external), "Open in new tab"));
+    body.appendChild(h("div.embed-frame.is-loading", { style: { height: `${tab.height}px` } }));
+    showEmbed(body, tab);
     return page;
   }
 
