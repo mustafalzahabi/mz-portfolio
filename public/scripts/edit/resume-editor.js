@@ -755,9 +755,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const defaultTheme = () => (readOnly ? theme : null);
   const resetBtn = btn("undo", "Default theme", () => chooseTheme(defaultTheme()), { keep: false, title: "Back to the theme this resume comes with" });
   let gallery = null;
+  // drawn themes, kept while the content stays the same
+  const peekCache = new Map();
+  let peekFor = null;
   function openThemes() {
     if (gallery) return gallery.close(); // the Themes button toggles it
     const current = themeOf();
+    const key = JSON.stringify(doc());
+    if (key !== peekFor) { peekCache.clear(); peekFor = key; }
     const search = h("input.input.ed-theme-search", { type: "search", placeholder: `Search ${OFFICIAL_THEMES.length + 1} themes`, "aria-label": "Search themes", autocomplete: "off" });
     const thumb = (name) => h("img", { src: themeThumbnail(name), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.replaceWith(h("span.ed-theme-noimg", svgIcon(ICONS.doc))) });
     const card = (name, label, pic) => h(`button.ed-theme-card${name === defaultTheme() ? ".is-default" : ""}`, {
@@ -824,6 +829,45 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
         h("button.ed-doc-btn.is-icon", { type: "button", "aria-label": "Close themes", title: "Close", onclick: () => close() }, svgIcon(ICONS.close))),
       scopeBar, ownGrid, extHead, extNote, grid, empty);
     markCards();
+    // a live look beside the gallery: rest on a card for a moment to see your resume in it
+    const peekFrame = h("iframe.ed-theme-peek-frame", { title: "Theme preview", sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true" });
+    const peekBox = h("div.ed-theme-peek-box", peekFrame);
+    const peekName = h("strong");
+    const peekNote = h("span.ed-theme-peek-note");
+    const peek = h("aside.ed-theme-peek", { "aria-live": "polite" }, h("div.ed-theme-peek-head", peekName, peekNote), peekBox);
+    let peekTimer = null, peekToken = 0, peeking = "";
+    function showPeek(name) {
+      if (!peek.isConnected || name === peeking) return;
+      peeking = name;
+      const mine = ++peekToken;
+      const isNow = name === current;
+      peekName.textContent = labelOf(name);
+      peekNote.textContent = isNow ? "Current" : "Preview · click to apply";
+      peek.classList.add("is-loading");
+      const got = peekCache.get(name) || renderResume(prune(structuredClone(doc())), name, { login: readOnly ? login : "" }).then((r) => r.html);
+      peekCache.set(name, got);
+      got.then((html) => {
+        if (mine !== peekToken) return;
+        peekFrame.onload = () => {
+          if (mine !== peekToken) return;
+          const scale = peekBox.clientWidth / sheet.w;
+          let ht = sheet.h;
+          try { ht = Math.max(sheet.h, peekFrame.contentDocument.documentElement.scrollHeight); } catch { /* opaque */ }
+          Object.assign(peekFrame.style, { width: `${sheet.w}px`, height: `${ht}px`, transform: `scale(${scale})` });
+          peekBox.style.setProperty("--peek-h", `${ht * scale}px`);
+          peekBox.scrollTop = 0;
+          peek.classList.remove("is-loading");
+        };
+        peekFrame.srcdoc = html;
+      }).catch(() => { if (mine === peekToken) { peekNote.textContent = "Couldn't draw this one"; peek.classList.remove("is-loading"); } });
+    }
+    const peekSoon = (name, ms = 450) => { clearTimeout(peekTimer); peekTimer = setTimeout(() => showPeek(name), ms); };
+    const cardOf = (e) => e.target.closest?.(".ed-theme-card:not(:disabled)");
+    const onOver = (e) => { const c = cardOf(e); if (c) peekSoon(c.dataset.name); };
+    const onAway = () => peekSoon(current, 250);
+    panel.addEventListener("pointerover", onOver);
+    panel.addEventListener("focusin", (e) => { const c = cardOf(e); if (c) peekSoon(c.dataset.name, 250); });
+    panel.addEventListener("pointerleave", onAway);
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -832,9 +876,12 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     };
     // a click anywhere outside the gallery closes it (the Themes button toggles it)
     const onOutside = (e) => {
-      if (!panel.contains(e.target) && !themesBtn.contains(e.target)) close(false);
+      if (!panel.contains(e.target) && !peek.contains(e.target) && !themesBtn.contains(e.target)) close(false);
     };
     function close(refocus = true) {
+      clearTimeout(peekTimer);
+      peekToken++;
+      peek.remove();
       panel.remove();
       gallery = null;
       dialog.removeEventListener("keydown", onKey, true);
@@ -844,6 +891,12 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     dialog.addEventListener("keydown", onKey, true);
     dialog.addEventListener("pointerdown", onOutside, true);
     dialog.appendChild(panel);
+    // only where there's room beside the gallery, and only with a pointer that can rest
+    if (matchMedia("(min-width: 1100px) and (hover: hover)").matches) {
+      panel.classList.add("has-peek");
+      dialog.appendChild(peek);
+      showPeek(current);
+    }
     gallery = { close };
     // "External themes" sticks just under the search bar
     panel.style.setProperty("--theme-head-h", `${panel.querySelector(".ed-theme-head").offsetHeight}px`);
