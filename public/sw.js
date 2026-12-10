@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // SERVICE WORKER Ã¢â‚¬â€ app shell offline + cached raw content
 // Navigations: network first, falling back to the cached shell (every path is
 // the SPA). Same-origin assets and raw GitHub/gist content: stale-while-
