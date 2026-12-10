@@ -2901,3 +2901,35 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .tab.is-renaming { outline: 2px solid var(--color-a); outline-offset: 2px; cursor: text; }
 .tab.is-renaming .tab-label { outline: none; min-width: 2ch; display: inline-block; }
 .tab-page > .ed-rich { margin: 1rem 0 1.5rem; }
+
+/* ============================================================================
+   Post editor: the resume's window with a post on the page
+   ============================================================================ */
+.ed-doc.ed-post-doc .ed-doc-body, .ed-doc.ed-post-doc.is-nav-hidden .ed-doc-body { grid-template-columns: minmax(0, 1fr); }
+.ed-post-page {
+  /* the page's own palette, so chips, inputs and text read on paper */
+  --color-c: var(--core); --color-b: var(--base); --color-s: color-mix(in oklab, var(--core) 5%, var(--base));
+  --ink-muted: var(--doc-muted); --line-soft: var(--doc-line); --line: color-mix(in oklab, var(--core) 24%, var(--base)); --card: var(--base);
+  --tint-a: color-mix(in oklab, var(--doc-accent) 10%, transparent);
+  display: flex; flex-direction: column; gap: 0.9rem; min-height: 0; font-family: inherit; font-size: 1.05rem; line-height: 1.7;
+}
+.ed-post-title { margin: 0; font-size: 2.3rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+.ed-post-lead { margin: 0; font-size: 1.15rem; color: var(--doc-muted); }
+.ed-post-meta { display: flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--doc-muted); font-size: 0.92rem; }
+.ed-post-page .ed-date-input { color: var(--doc-ink); background: transparent; }
+.ed-post-page .ed-post-cover { margin: 0.25rem 0; }
+.ed-post-surface { min-height: 16rem; outline: none; color: var(--doc-ink); caret-color: var(--doc-accent); }
+.ed-post-surface a { color: var(--doc-accent); }
+.ed-post-surface.is-empty::before { content: attr(data-ph); color: color-mix(in oklab, var(--core) 32%, var(--base)); pointer-events: none; position: absolute; }
+.ed-post-surface img { max-width: 100%; height: auto; }
+.ed-post-md { min-height: 24rem; width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; line-height: 1.6; color: var(--doc-ink); background: var(--color-s); border-color: var(--doc-line); }
+.ed-post-md[hidden], .ed-post-surface[hidden] { display: none; }
+/* the Post tab's fields sit in the ribbon */
+.ed-rb-field { grid-row: span 1; display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--ink-muted); white-space: nowrap; }
+.ed-rb-input { height: 28px; min-height: 28px; padding: 0 0.5rem; font-size: 0.85rem; width: 14rem; }
+@media (max-width: 899px) {
+  .ed-post-page { padding: 20px 16px 32px; }
+  .ed-post-title { font-size: 1.8rem; }
+  .ed-doc .ed-rb-items .ed-rb-field { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.15rem; height: 56px; }
+  .ed-rb-input { width: 11rem; }
+}

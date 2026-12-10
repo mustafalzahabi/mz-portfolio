@@ -1,53 +1,83 @@
 // ============================================================================
-// POST PAGE EDITING — a post is edited right on its own page: the title and
-// description are typed in place, the date, tags and cover sit where they
-// show, and the body is Markdown with a live preview beside it (or behind a
-// tab on phones). Posts save on their own, separately from the portfolio.
+// POST EDITOR — a blog post in the same window as the resume editor: a ribbon
+// (Home, Insert, Post, View) over one flowing page where the title, the
+// description, the date, the tags, the cover and the text are all typed where
+// they show. The text is written directly (or as Markdown from View) and is
+// saved as Markdown. Posts save on their own, separately from the portfolio.
 // ============================================================================
 
-import { h, svgIcon, toast, slugify, readingTime } from "../utils.js";
+import { h, svgIcon, toast, slugify, readingTime, escapeHtml } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { validateField } from "../editor-core.js";
+import { markdownToHtml, htmlToMarkdown, markdownToText } from "../markdown.js";
 import { frontmatter } from "../posts.js";
 import { storage } from "../storage.js";
 import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY, uploadImage } from "./core.js";
-import { editInPlace } from "./inline.js";
 import { chips, imageMenu } from "./direct.js";
-import { richEditor } from "./rich-editor.js";
 import { attachDatePicker } from "./datepicker.js";
+import { createRibbon, rbButton, rbGroup, remember, phone } from "./ribbon.js";
+import { editPopover } from "./popover.js";
+
+let open = null;
+export const postEditorOpen = () => !!open;
 
 /**
- * Turns `article` (the post's page, or the blog page for a new post) into the post's editor.
+ * Opens the post window over `article` (the post's page, or the blog for a new post).
  * @param {HTMLElement} article
  * @param {object|null} post     the stored post (from ed.posts), or null for a new one
  * @param {object} o
  * @param {(post) => void} o.onSaved     after a save (the post's new address may differ)
  * @param {() => void} o.onDeleted
- * @param {string} o.backHref
+ * @param {() => void} o.onClose         the window was closed
  */
-export async function editPostOnPage(article, post, { onSaved, onDeleted, backHref }) {
+export async function editPostOnPage(article, post, { onSaved, onDeleted, onClose = () => {} }) {
+  if (open) return;
   article.classList.add("ed-post-editing");
-  article.replaceChildren(h("p.muted", "Loading the post…"));
   let p;
   try {
     p = await loadPost(post);
   } catch (e) {
-    article.replaceChildren(h("p.ed-error", e.message));
+    toast(e.message, "error");
     return;
   }
   const isNew = !p.gistId;
+  const kind = () => `post-${slugify(p.slug || p.title || "new")}`;
+
+  // ---------- save state, in the title bar ----------
+  const saveState = h("span.ed-doc-save", { role: "status", "aria-live": "polite" });
+  const showState = (text, tone) => {
+    saveState.textContent = text;
+    saveState.dataset.tone = tone;
+  };
+  showState(isNew ? "New post · not published" : "Published", isNew ? "warn" : "ok");
   const touch = () => {
     p.dirty = true;
     savePostDraft(p);
-    status.textContent = "Unsaved changes";
+    showState("Draft kept on this device · not saved", "warn");
+    stats();
   };
-  const status = h("span.ed-post-status", { "aria-live": "polite" }, isNew ? "New post, not published yet" : "");
 
-  // ---- header: title, description, date, tags (all where they show)
-  const title = h("h1.detail-title", { dataset: { placeholder: "Post title" } }, p.title);
-  editInPlace(title, { placeholder: "Post title", read: () => p.title, write: (v) => { p.title = v; touch(); } });
-  const lead = h("p.detail-lead", p.description);
-  editInPlace(lead, { placeholder: "A one-line description (shown on the blog list and in link previews)", read: () => p.description, write: (v) => { p.description = v; touch(); } });
+  // ---------- the page: everything typed where it shows ----------
+  const plain = (tag, value, placeholder, write, cls = "") => {
+    const el = h(`${tag}.ed-doc-text.ed-post-field${cls}`, { contenteditable: "plaintext-only", spellcheck: "true", dataset: { ph: placeholder }, "aria-label": placeholder }, value || "");
+    const sync = () => {
+      el.classList.toggle("is-empty", !el.textContent.trim());
+      write(el.textContent.replace(/\s+/g, " ").trim());
+    };
+    el.addEventListener("input", () => {
+      sync();
+      touch();
+    });
+    el.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault(); // one line: Enter moves on to the next part
+      (el.nextElementSibling?.matches?.(".ed-post-field") ? el.nextElementSibling : surface).focus();
+    });
+    el.classList.toggle("is-empty", !el.textContent.trim());
+    return el;
+  };
+  const title = plain("h1", p.title, "Post title", (v) => (p.title = v), ".ed-post-title");
+  const lead = plain("p", p.description, "A one-line description (shown on the blog and in link previews)", (v) => (p.description = v), ".ed-post-lead");
 
   const date = h("input.ed-date-input", { type: "text", inputmode: "numeric", placeholder: "YYYY-MM-DD", "aria-label": "Date", value: p.date || "" });
   attachDatePicker(date, { day: true });
@@ -58,16 +88,15 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, backHr
     p.date = date.value.trim();
     touch();
   });
-  const readTime = h("span.muted", `${readingTime(p.body)} min read`);
-  const tags = chips(() => p.tags, (v) => { p.tags = v; touch(); }, { label: "", placeholder: "Add a tag…" });
+  const readTime = h("span.muted");
+  const tags = chips(() => p.tags, (v) => { p.tags = v; touch(); }, { label: "Tags", placeholder: "Add a tag…" });
 
-  // ---- cover image: on itself, or a slot to drop / pick one
   const cover = h("figure.ed-post-cover");
   const drawCover = () => {
     cover.replaceChildren(
       p.image ? h("img.post-cover", { src: p.image, alt: "", decoding: "async" }) : h("span.ed-post-cover-empty", "Cover image (optional)"),
       h("div.ed-media-tools", imageMenu(cover, {
-        kind: `post-${slugify(p.slug || p.title || "new")}`, label: p.image ? "Change cover image" : "Add a cover image", current: p.image,
+        kind: kind(), label: p.image ? "Change cover image" : "Add a cover image", current: p.image,
         onSet: (v) => { p.image = v; touch(); drawCover(); },
       })),
     );
@@ -75,44 +104,206 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, backHr
   };
   drawCover();
 
-  // ---- body: the same editor as custom tabs (Write or Markdown, saved as Markdown)
-  const body = richEditor({
-    id: "post-rb",
-    storageKey: "mz-post-editor",
-    value: p.body,
-    label: "Post body",
-    uploadImage: (file) => uploadImage(`post-${slugify(p.slug || p.title || "new")}`, file),
-    onInput: (text) => {
-      p.body = text;
-      readTime.textContent = `${readingTime(text)} min read`;
-      touch();
-    },
+  // the text: written directly, or as Markdown (View → Markdown)
+  const surface = h("div.prose.ed-post-surface", { contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Post text", spellcheck: "true", dataset: { ph: "Start writing…" } });
+  const mdArea = h("textarea.input.ed-post-md", { spellcheck: "true", "aria-label": "Post text (Markdown)", hidden: true });
+  let markdownMode = remember("mz-post-md") === "1";
+  const drawSurface = () => {
+    surface.innerHTML = p.body.trim() ? markdownToHtml(p.body) : "";
+    surface.classList.toggle("is-empty", !p.body.trim());
+  };
+  let timer = null;
+  const fromSurface = () => {
+    clearTimeout(timer);
+    const md = htmlToMarkdown(surface.innerHTML);
+    surface.classList.toggle("is-empty", !surface.textContent.trim() && !surface.querySelector("img, hr"));
+    if (md === p.body) return;
+    p.body = md;
+    touch();
+  };
+  surface.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(fromSurface, 250);
   });
+  surface.addEventListener("blur", fromSurface);
+  surface.addEventListener("paste", (e) => {
+    const html = e.clipboardData?.getData("text/html");
+    e.preventDefault();
+    if (html) document.execCommand("insertHTML", false, markdownToHtml(htmlToMarkdown(html)));
+    else document.execCommand("insertText", false, e.clipboardData?.getData("text/plain") || "");
+  });
+  surface.addEventListener("click", (e) => e.target.closest("a") && e.preventDefault());
+  mdArea.addEventListener("input", () => {
+    p.body = mdArea.value;
+    touch();
+  });
+  function setMarkdown(on) {
+    if (!on) p.body = mdArea.value;
+    else fromSurface();
+    markdownMode = on;
+    remember("mz-post-md", on ? "1" : "0");
+    if (on) mdArea.value = p.body;
+    else drawSurface();
+    surface.hidden = on;
+    mdArea.hidden = !on;
+    mdBtn.setAttribute("aria-pressed", String(on));
+    (on ? mdArea : surface).focus();
+  }
 
-  // ---- options and actions, at the end of the post
-  const slug = h("input.ed-strip-input", { type: "text", spellcheck: "false", placeholder: "post-address", "aria-label": "Address (slug)", value: p.slug || slugify(p.title || ""), size: 24 });
-  slug.addEventListener("change", () => { p.slug = slugify(slug.value); slug.value = p.slug; touch(); });
-  const canonical = h("input.ed-strip-input", { type: "url", placeholder: "https://… (if first published elsewhere)", "aria-label": "Original link (canonical URL)", value: p.canonical || "", size: 30 });
+  const page = h("article.ed-doc-page.ed-post-page",
+    title, lead,
+    h("p.ed-post-meta", h("label.ed-inline-label", svgIcon(ICONS.clock), date), " · ", readTime),
+    tags, cover, surface, mdArea);
+
+  // ---------- formatting, on whichever surface is showing ----------
+  const sel = () => getSelection();
+  let saved = null;
+  const keep = () => {
+    const s = sel();
+    saved = s.rangeCount && surface.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
+  };
+  const restore = () => {
+    surface.focus({ preventScroll: true });
+    if (saved) {
+      sel().removeAllRanges();
+      sel().addRange(saved);
+    }
+  };
+  const exec = (cmd, arg = null) => {
+    surface.focus({ preventScroll: true });
+    document.execCommand(cmd, false, arg);
+    fromSurface();
+  };
+  const inBlock = (tag) => {
+    for (let n = sel().anchorNode; n && n !== surface; n = n.parentNode) if (n.nodeName?.toLowerCase() === tag) return true;
+    return false;
+  };
+  const block = (tag) => exec("formatBlock", inBlock(tag) ? "p" : tag);
+  const md = (before, after = "", fallback = "") => {
+    const { selectionStart: a, selectionEnd: b, value: v } = mdArea;
+    const inner = v.slice(a, b) || fallback;
+    mdArea.value = v.slice(0, a) + before + inner + after + v.slice(b);
+    mdArea.focus();
+    mdArea.setSelectionRange(a + before.length, a + before.length + inner.length);
+    mdArea.dispatchEvent(new Event("input"));
+  };
+  const linePrefix = (prefix) => {
+    const a = mdArea.value.lastIndexOf("\n", mdArea.selectionStart - 1) + 1;
+    mdArea.setSelectionRange(a, a);
+    md(prefix);
+  };
+  const run = (writeFn, mdFn) => () => (markdownMode ? mdFn() : writeFn());
+  const C = {
+    undo: () => (markdownMode ? (mdArea.focus(), document.execCommand("undo")) : exec("undo")),
+    redo: () => (markdownMode ? (mdArea.focus(), document.execCommand("redo")) : exec("redo")),
+    bold: run(() => exec("bold"), () => md("**", "**", "bold")),
+    italic: run(() => exec("italic"), () => md("*", "*", "italic")),
+    strike: run(() => exec("strikeThrough"), () => md("~~", "~~", "text")),
+    code: run(() => exec("insertHTML", `<code>${escapeHtml(sel().toString() || "code")}</code>&#8203;`), () => md("`", "`", "code")),
+    heading: run(() => block("h2"), () => linePrefix("## ")),
+    subheading: run(() => block("h3"), () => linePrefix("### ")),
+    list: run(() => exec("insertUnorderedList"), () => linePrefix("- ")),
+    ordered: run(() => exec("insertOrderedList"), () => linePrefix("1. ")),
+    quote: run(() => block("blockquote"), () => linePrefix("> ")),
+    codeBlock: run(() => block("pre"), () => md("\n```\n", "\n```\n", "code")),
+    divider: run(() => exec("insertHorizontalRule"), () => md("\n\n---\n\n")),
+  };
+  const clip = {
+    cut: () => document.execCommand("cut"),
+    copy: () => document.execCommand("copy"),
+    paste: async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (markdownMode) md(text);
+        else exec("insertText", text);
+      } catch {
+        toast("Your browser keeps the clipboard private here: press Ctrl+V (⌘V) to paste.");
+      }
+    },
+  };
+  // link and image: a small box beside the button asks for the address
+  function ask(anchor, what, onDone, { upload = false } = {}) {
+    keep();
+    const url = h("input.input", { type: "url", inputmode: "url", placeholder: "https://…", "aria-label": `${what} address` });
+    const text = h("input.input", { type: "text", placeholder: upload ? "Description (for screen readers)" : "Text to show (optional)", "aria-label": upload ? "Image description" : "Link text" });
+    const file = upload ? h("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      pop.close();
+      const src = await uploadImage(kind(), f);
+      if (src) onDone(src, text.value.trim());
+    } }) : null;
+    let done = false;
+    const finish = () => {
+      if (done || !/^https:\/\//i.test(url.value.trim())) return;
+      done = true;
+      onDone(url.value.trim(), text.value.trim());
+    };
+    const pop = editPopover(anchor, { title: what, fields: [url, text, file], actions: upload ? [{ label: "Upload a picture", icon: "upload", onclick: () => file.click() }] : [] });
+    pop.box.addEventListener("keydown", (e) => e.key === "Enter" && finish(), true);
+    url.addEventListener("change", finish);
+  }
+  const linkBtn = rbButton("link", "Link", () => ask(linkBtn, "Link", (href, label) => {
+    if (markdownMode) return md("[", `](${href})`, label || "link text");
+    restore();
+    if (sel().isCollapsed || label) exec("insertHTML", `<a href="${escapeHtml(href)}">${escapeHtml(label || sel().toString() || href)}</a>`);
+    else exec("createLink", href);
+  }));
+  const imageBtn = rbButton("image", "Picture", () => ask(imageBtn, "Picture", (src, alt) => {
+    if (markdownMode) return md(`![${alt.replace(/[[\]]/g, "")}](${src})`);
+    restore();
+    exec("insertHTML", `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`);
+  }, { upload: true }), { big: true });
+  const b = (icon, label, key, opts) => rbButton(icon, label, C[key], opts);
+
+  // ---------- Post tab: address, original link, draft, public, delete ----------
+  const slugInput = h("input.input.ed-rb-input", { type: "text", spellcheck: "false", placeholder: "post-address", "aria-label": "Address", value: p.slug || slugify(p.title || "") });
+  slugInput.addEventListener("change", () => { p.slug = slugify(slugInput.value); slugInput.value = p.slug; touch(); });
+  const canonical = h("input.input.ed-rb-input", { type: "url", placeholder: "https://… (if first published elsewhere)", "aria-label": "Original link", value: p.canonical || "" });
   canonical.addEventListener("change", () => {
     const err = validateField("url", canonical.value.trim());
     if (err) return toast(err, "error");
     p.canonical = canonical.value.trim();
     touch();
   });
-  const draft = h("input", { type: "checkbox", checked: p.draft ? true : null });
-  draft.addEventListener("change", () => { p.draft = draft.checked; touch(); });
-  const pub = h("input", { type: "checkbox", checked: p.isPublic !== false ? true : null });
-  pub.addEventListener("change", () => { p.isPublic = pub.checked; touch(); });
+  const field = (label, input) => h("label.ed-rb-field", h("span", label), input);
+  const draftBtn = rbButton(p.draft ? "eyeOff" : "eye", "Draft", () => {
+    p.draft = !p.draft;
+    draftBtn.setAttribute("aria-pressed", String(!!p.draft));
+    draftBtn.title = p.draft ? "A draft: hidden from the blog" : "Shown on the blog";
+    touch();
+  }, { big: true, keep: false, pressed: !!p.draft, title: p.draft ? "A draft: hidden from the blog" : "Shown on the blog" });
+  const publicBtn = isNew ? rbButton("globe", "Public", () => {
+    p.isPublic = p.isPublic === false;
+    publicBtn.setAttribute("aria-pressed", String(p.isPublic !== false));
+    touch();
+  }, { keep: false, pressed: p.isPublic !== false, title: storage()?.canBePrivate ? "Public gist (secret gists don't show on the portfolio)" : "Public" }) : null;
+  const remove = async () => {
+    if (!confirm(`Delete "${p.title}"? This deletes the ${storage()?.postNoun || "post"} and can't be undone.`)) return;
+    try {
+      await storage().deletePost(p);
+      ed.posts = ed.posts?.filter((x) => x !== p);
+      storage().forgetCache();
+      toast("Post deleted.");
+      dialog.dataset.quiet = "1";
+      dialog.close();
+      onDeleted?.();
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  };
 
-  const saveBtn = h("button.btn.btn-primary", { type: "button" }, svgIcon(ICONS.check), isNew ? "Publish post" : "Save post");
-  const save = async () => {
+  // ---------- save ----------
+  const saveBtn = h("button.btn.btn-primary.ed-doc-publish", { type: "button" }, isNew ? "Publish post" : "Save post");
+  async function save() {
+    if (!markdownMode) fromSurface();
     if (!p.title.trim()) {
       title.focus();
       return toast("Give the post a title first.", "error");
     }
-    p.slug = slugify(slug.value || p.slug || p.title);
+    p.slug = slugify(slugInput.value || p.slug || p.title);
     saveBtn.disabled = true;
-    status.textContent = "Saving…";
+    showState("Saving…", "busy");
     try {
       const filename = isNew ? `${p.slug}.md` : p.filename;
       Object.assign(p, await storage().writePost(isNew ? null : p, { title: p.title, filename, content: frontmatter(p), isPublic: p.isPublic !== false }));
@@ -121,60 +312,99 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, backHr
       store.remove(POST_DRAFT_KEY);
       storage().forgetCache();
       ed.ownResume = null;
-      status.textContent = "Saved";
+      showState("Saved", "ok");
       toast(p.draft ? "Saved as a draft (hidden from the blog)." : p.isPublic !== false ? "Post saved. It's live on your portfolio." : "Post saved as a secret gist.");
       onSaved?.(p);
     } catch (e) {
-      status.textContent = "";
+      showState("Not saved", "warn");
       toast(e.message, "error");
     }
     saveBtn.disabled = false;
-  };
+  }
   saveBtn.addEventListener("click", save);
-  const remove = async () => {
-    if (!confirm(`Delete "${p.title}"? This deletes the ${storage().postNoun} and can't be undone.`)) return;
-    try {
-      await storage().deletePost(p);
-      ed.posts = ed.posts?.filter((x) => x !== p);
-      storage().forgetCache();
-      toast("Post deleted.");
-      onDeleted?.();
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  };
-  // Ctrl/⌘+S saves the post while it's open
-  article.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      e.stopPropagation();
-      save();
-    }
+
+  // ---------- the ribbon ----------
+  const mdBtn = rbButton("markdown", "Markdown", () => setMarkdown(!markdownMode), { big: true, keep: false, pressed: markdownMode, title: "Edit the text as Markdown" });
+  const rb = createRibbon({
+    id: "post-rb",
+    storageKey: "mz-post-doc",
+    host: () => dialog,
+    tabs: [
+      ["home", "Home", [
+        rbGroup("Clipboard", rbButton("paste", "Paste", clip.paste, { big: true }), rbButton("cut", "Cut", clip.cut), rbButton("copy", "Copy", clip.copy)),
+        rbGroup("Undo", b("undo", "Undo", "undo"), b("redo", "Redo", "redo")),
+        rbGroup("Text", b("bold", "Bold", "bold", { title: "Bold (Ctrl+B)" }), b("italic", "Italic", "italic", { title: "Italic (Ctrl+I)" }), b("strike", "Strikethrough", "strike"), b("code", "Code", "code")),
+        rbGroup("Paragraph", b("heading", "Heading", "heading", { big: true }), b("heading", "Subheading", "subheading"), b("list", "Bullets", "list"), b("listOrdered", "Numbered", "ordered"), b("quote", "Quote", "quote")),
+      ]],
+      ["insert", "Insert", [
+        rbGroup("Media", imageBtn, linkBtn, rbButton("camera", "Cover", () => cover.querySelector(".ed-media-tools button")?.click(), { keep: false, title: "Add or change the cover image" })),
+        rbGroup("Blocks", b("codeBlock", "Code block", "codeBlock", { big: true }), b("divider", "Divider", "divider")),
+      ]],
+      ["post", "Post", [
+        rbGroup("Visibility", draftBtn, publicBtn),
+        rbGroup("Address", field("Address", slugInput), field("Original link", canonical)),
+        isNew ? null : rbGroup("Remove", rbButton("trash", "Delete post", remove, { big: true, keep: false, cls: ".is-danger" })),
+      ]],
+      ["view", "View", [rbGroup("Text", mdBtn), rbGroup("Show", rbButton("menu", "Ribbon", () => rb.toggle(), { keep: false }))]],
+    ],
   });
 
-  article.replaceChildren(
-    h("a.back-link", { href: backHref }, svgIcon(ICONS.arrowLeft), "Blog"),
-    h("header.detail-head",
-      title,
-      lead,
-      h("p.detail-meta.ed-post-meta", h("label.ed-inline-label", svgIcon(ICONS.clock), date), " · ", readTime),
-      tags,
-    ),
-    cover,
-    h("div.ed-post-body", body.el),
-    h("footer.ed-post-bar",
-      h("div.ed-post-options",
-        h("label.ed-strip-field", h("span.ed-strip-label", "Address"), slug),
-        h("label.ed-strip-field", h("span.ed-strip-label", "Original link (optional)"), canonical),
-        h("label.ed-check-inline", draft, h("span", "Draft (hidden from the blog)")),
-        isNew ? h("label.ed-check-inline", pub, h("span", storage()?.canBePrivate ? "Public gist (secret gists don't show on the portfolio)" : "Public")) : null,
-      ),
-      h("div.ed-post-actions",
-        status,
-        isNew ? null : h("button.ed-tool.is-danger", { type: "button", "aria-label": "Delete post", title: "Delete post", onclick: remove }, svgIcon(ICONS.trash)),
-        saveBtn,
-      ),
-    ),
-  );
-  if (isNew) title.focus();
+  // ---------- status bar ----------
+  const words = h("span.ed-doc-words");
+  function stats() {
+    const n = markdownToText(p.body).split(/\s+/).filter(Boolean).length;
+    words.textContent = `${n} ${n === 1 ? "word" : "words"}`;
+    readTime.textContent = `${readingTime(p.body)} min read`;
+  }
+  stats();
+
+  // ---------- the window ----------
+  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: "Close the post", "aria-label": "Close the post", onclick: () => dialog.close() }, svgIcon(ICONS.close));
+  const canvas = h("main.ed-doc-canvas", page);
+  const dialog = h("dialog.ed-doc.ed-post-doc.is-nav-hidden", { "aria-label": "Post editor" },
+    h("header.ed-doc-ribbon",
+      h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.blog), "Post"), rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
+      rb.body),
+    h("div.ed-doc-body", canvas),
+    h("footer.ed-doc-status", words, h("span.ed-doc-where", "Ctrl+S saves")));
+
+  dialog.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+    const k = e.key.toLowerCase();
+    if (k === "s") {
+      e.preventDefault();
+      save();
+    } else if ((k === "b" || k === "i") && (surface.contains(e.target) || e.target === mdArea)) {
+      e.preventDefault();
+      C[k === "b" ? "bold" : "italic"]();
+    } else if (k === "k" && (surface.contains(e.target) || e.target === mdArea)) {
+      e.preventDefault();
+      linkBtn.click();
+    }
+  });
+  dialog.addEventListener("cancel", (e) => {
+    // Esc closes a menu or box first; the window only by its × (or Esc with nothing open)
+    if (document.querySelector(".ed-pop, .account-menu:not([hidden])")) e.preventDefault();
+  });
+  dialog.addEventListener("close", () => {
+    clearTimeout(timer);
+    if (!markdownMode) fromSurface();
+    dialog.remove();
+    open = null;
+    article.classList.remove("ed-post-editing");
+    if (!dialog.dataset.quiet) onClose();
+  });
+
+  document.body.appendChild(dialog);
+  rb.restore();
+  if (markdownMode) {
+    mdArea.value = p.body;
+    surface.hidden = true;
+    mdArea.hidden = false;
+  } else drawSurface();
+  dialog.showModal();
+  open = dialog;
+  (isNew && !p.title ? title : markdownMode ? mdArea : surface).focus();
+  if (phone()) canvas.scrollTop = 0;
 }

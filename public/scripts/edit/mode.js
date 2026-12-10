@@ -1540,10 +1540,10 @@ async function mountPostEditor(target, post) {
     toast(e.message, "error");
     return;
   }
-  const article = target.classList.contains("post-detail") ? target : h("article.detail.post-detail");
-  if (article !== target) target.replaceChildren(article);
-  editPostOnPage(article, stored, {
-    backHref: `${base}/blog`,
+  // the post opens in its own window (like the resume); the page stays behind it
+  editPostOnPage(target, stored, {
+    // closing leaves the post, back to the blog (still editing the portfolio)
+    onClose: () => navigate(`${base}/blog/edit`),
     // A new or renamed post has a new address: load it fresh there
     onSaved: (p) => {
       if (!post || p.slug !== post.slug) location.assign(`${base}/blog/${encodeURIComponent(p.slug)}/edit`);
