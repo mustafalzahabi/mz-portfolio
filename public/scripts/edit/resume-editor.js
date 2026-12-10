@@ -14,13 +14,19 @@ import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo, setCfg } from "./core.js";
 import { dropdown } from "../account.js";
 import { createRibbon, rbButton, rbGroup, remember, phone } from "./ribbon.js";
-import { paginate, themeUnits, withNext, PERIOD, GAP } from "./paginate.js";
+import { paginate, themeUnits, withNext, GAP } from "./paginate.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
 let open = null;
 const SECTION_ICONS = { work: "folder", projects: "layers", education: "doc", skills: "zap", volunteer: "user", awards: "star", certificates: "check", publications: "file", languages: "globe", interests: "tag", references: "quote" };
-const PAGE_WIDTH = 816;
+// paper sizes at 96 px per inch; the choice is kept on this device (View → Page size)
+export const PAPER = {
+  letter: { label: "Letter", w: 816, h: 1056, css: "letter" },
+  a4: { label: "A4", w: 794, h: 1123, css: "A4" },
+  legal: { label: "Legal", w: 816, h: 1344, css: "legal" },
+};
+let sheet = PAPER.letter;
 const INLINE_LISTS = new Set(["keywords", "roles", "courses"]);
 
 let viewer = null; // the same window, read-only, for visitors at {portfolio}/resume
@@ -113,6 +119,12 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
 
   // ---------- the page ----------
   const page = h("article.ed-doc-page", { "aria-label": "Resume page", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true", translate: "no" });
+  sheet = PAPER[remember("mz-doc-paper")] || PAPER.letter;
+  const paperVars = () => {
+    page.style.setProperty("--sheet-w", `${sheet.w}px`);
+    page.style.setProperty("--sheet-h", `${sheet.h}px`);
+  };
+  paperVars();
   const nav = h("nav.ed-doc-nav", { "aria-label": "Sections" });
 
   function entry(s, i, count) {
@@ -520,8 +532,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       return;
     }
     const top0 = () => page.getBoundingClientRect().top;
-    const n = paginate(units, (el) => el.getBoundingClientRect().top - top0(), { margin: 64, heightOf: withNext });
-    page.style.minHeight = `${n * PERIOD - GAP}px`;
+    const n = paginate(units, (el) => el.getBoundingClientRect().top - top0(), { margin: 64, pageH: sheet.h, heightOf: withNext });
+    page.style.minHeight = `${n * (sheet.h + GAP) - GAP}px`;
     editSheets = n;
     thumbsLater();
     markThumb();
@@ -598,7 +610,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const showStats = () => {
     const words = allFields().reduce((n, el) => n + (el.textContent.match(/\S+/g) || []).length, 0);
     statusWords.textContent = `${words} ${words === 1 ? "word" : "words"}`;
-    statusPrint.textContent = pages ? `Prints on ${pages} ${pages === 1 ? "page" : "pages"} · ${labelOf(themeOf())} · Letter` : "";
+    statusPrint.textContent = pages ? `Prints on ${pages} ${pages === 1 ? "page" : "pages"} · ${labelOf(themeOf())} · ${sheet.label}` : "";
     statusPrint.title = "As the chosen theme prints it";
   };
   function stats() {
@@ -608,7 +620,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => {
         measure.onload = () => {
           try {
-            pages = Math.max(1, Math.ceil(measure.contentDocument.documentElement.scrollHeight / 1056));
+            pages = Math.max(1, Math.ceil(measure.contentDocument.documentElement.scrollHeight / sheet.h));
           } catch { pages = null; }
           showStats();
         };
@@ -633,7 +645,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       const d = frame.contentDocument;
       const want = label.toLowerCase();
       const el = k === "basics" ? null : [...d.querySelectorAll("h1, h2, h3, h4")].find((x) => x.textContent.trim().toLowerCase().includes(want));
-      const scale = paper.getBoundingClientRect().width / PAGE_WIDTH || 1;
+      const scale = paper.getBoundingClientRect().width / sheet.w || 1;
       if (el) y = el.getBoundingClientRect().top * scale;
     } catch { /* a registry theme: its page can't be read, so go to the top */ }
     canvas.scrollTo({ top: Math.max(0, paper.offsetTop + y - 16), behavior: "smooth" });
@@ -770,6 +782,33 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     modeBtn.title = toEdit ? "Back to editing the page" : "See it as it prints, in the chosen theme";
   }
   showModeBtn();
+  // View → Page size: the sheets on screen and the printed paper
+  const paperBtns = Object.entries(PAPER).map(([k, x]) => {
+    const b = btn("file", x.label, () => setPaper(k), { keep: false, title: `${x.label} (${(x.w / 96).toFixed(2).replace(/\.?0+$/, "")} × ${(x.h / 96).toFixed(2).replace(/\.?0+$/, "")} in)` });
+    b.dataset.paper = k;
+    b.setAttribute("aria-pressed", String(PAPER[k] === sheet));
+    return b;
+  });
+  const paperGroup = group("Page size", ...paperBtns);
+  function setPaper(k) {
+    sheet = PAPER[k];
+    remember("mz-doc-paper", k);
+    paperBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.paper === k)));
+    paperVars();
+    measure.style.width = `${sheet.w}px`;
+    sizePrint(frame);
+    sheets();
+    fit();
+    stats();
+  }
+  /** Printing uses the chosen paper. */
+  function sizePrint(f) {
+    try {
+      const d = f.contentDocument;
+      const st = d.getElementById("mz-paper") || d.head.appendChild(Object.assign(d.createElement("style"), { id: "mz-paper" }));
+      st.textContent = `@page { size: ${sheet.css}; }`;
+    } catch { /* not readable */ }
+  }
   const navToggle = btn("sidebar", "Navigation", () => toggleNav(), { keep: false });
   const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: (e) => (phone() ? toggleNav() : railClick("bookmarks")(e)) }, svgIcon(ICONS.bookmark));
   const printNow = async () => {
@@ -953,6 +992,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     ]],
     ["view", "View", [
       group("Mode", modeBtn),
+      paperGroup,
       group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
     ]],
     ["print", "Export", [
@@ -975,7 +1015,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
         themeGroup,
         allowPrint ? group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false })) : null,
       ].filter(Boolean)],
-      ["view", "View", [group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false }))]]);
+      ["view", "View", [group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })), paperGroup]]);
   }
   const rb = createRibbon({
     tabs: TABS,
@@ -1066,7 +1106,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   };
   function drawThumbs() {
     if (dialog.classList.contains("is-nav-hidden") || navView !== "pages") return;
-    const s = THUMB_W / PAGE_WIDTH;
+    const s = THUMB_W / sheet.w;
     const inPreview = mode === "preview";
     const n = inPreview ? previewSheets : editSheets;
     let html = "";
@@ -1078,18 +1118,18 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     source?.removeAttribute("id");
     source?.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
     pageList.replaceChildren(...Array.from({ length: n }, (_, k) => {
-      const view = h("div.ed-doc-thumb-view", { style: { width: `${PAGE_WIDTH}px`, height: `${n * PERIOD}px`, transform: `scale(${s}) translateY(${-k * PERIOD}px)` } });
-      if (inPreview) view.appendChild(h("iframe", { srcdoc: html, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "", style: { width: `${PAGE_WIDTH}px`, height: `${n * PERIOD}px` } }));
+      const view = h("div.ed-doc-thumb-view", { style: { width: `${sheet.w}px`, height: `${n * (sheet.h + GAP)}px`, transform: `scale(${s}) translateY(${-k * (sheet.h + GAP)}px)` } });
+      if (inPreview) view.appendChild(h("iframe", { srcdoc: html, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "", style: { width: `${sheet.w}px`, height: `${n * (sheet.h + GAP)}px` } }));
       else view.appendChild(k === n - 1 ? source : source.cloneNode(true));
       return h("button.ed-doc-thumb", { type: "button", dataset: { k: String(k) }, "aria-label": `Page ${k + 1}`, onclick: () => goToSheet(k) },
-        h("span.ed-doc-thumb-paper", { style: { width: `${THUMB_W}px`, height: `${Math.round(1056 * s)}px` } }, view),
+        h("span.ed-doc-thumb-paper", { style: { width: `${THUMB_W}px`, height: `${Math.round(sheet.h * s)}px` } }, view),
         h("span.ed-doc-thumb-num", String(k + 1)));
     }));
     markThumb();
   }
   function sheetTop(k) {
-    if (mode === "preview") return paper.offsetTop + k * PERIOD * (paper.getBoundingClientRect().width / PAGE_WIDTH || 1);
-    return page.offsetTop + k * PERIOD;
+    if (mode === "preview") return paper.offsetTop + k * (sheet.h + GAP) * (paper.getBoundingClientRect().width / sheet.w || 1);
+    return page.offsetTop + k * (sheet.h + GAP);
   }
   function goToSheet(k) {
     if (phone()) toggleNav(false);
@@ -1121,14 +1161,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   function fit() {
     const avail = canvas.clientWidth - 32;
     if (avail <= 0 || preview.hidden) return;
-    const scale = Math.min(1, avail / PAGE_WIDTH);
-    let height = 1056;
+    const scale = Math.min(1, avail / sheet.w);
+    let height = sheet.h;
     let n = 1;
     try {
       const d = frame.contentDocument;
       // the preview splits into sheets where print would break
-      n = paginate(themeUnits(d), (el) => el.getBoundingClientRect().top + d.defaultView.scrollY, { margin: 48, heightOf: withNext });
-      height = n * PERIOD - GAP;
+      n = paginate(themeUnits(d), (el) => el.getBoundingClientRect().top + d.defaultView.scrollY, { margin: 48, pageH: sheet.h, heightOf: withNext });
+      height = n * (sheet.h + GAP) - GAP;
       previewSheets = n;
       thumbsLater();
       requestAnimationFrame(markThumb);
@@ -1144,9 +1184,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) bg = c;
     }
     paper.style.setProperty("--ed-canvas-bg", bg || "transparent");
-    for (let k = 1; k < n; k++) paper.appendChild(h("div.ed-re-gap", { style: { top: `${(k * PERIOD - GAP) * scale}px`, height: `${GAP * scale}px` } }));
-    Object.assign(frame.style, { width: `${PAGE_WIDTH}px`, height: `${height}px`, transform: `scale(${scale})` });
-    Object.assign(paper.style, { width: `${PAGE_WIDTH * scale}px`, height: `${height * scale}px` });
+    for (let k = 1; k < n; k++) paper.appendChild(h("div.ed-re-gap", { style: { top: `${(k * (sheet.h + GAP) - GAP) * scale}px`, height: `${GAP * scale}px` } }));
+    Object.assign(frame.style, { width: `${sheet.w}px`, height: `${height}px`, transform: `scale(${scale})` });
+    Object.assign(paper.style, { width: `${sheet.w * scale}px`, height: `${height * scale}px` });
   }
   let token = 0;
   function renderPreview() {
@@ -1163,6 +1203,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
           w.addEventListener("beforeprint", () => w.document.querySelectorAll("[data-pg]").forEach((el) => { el.style.marginTop = ""; delete el.dataset.pg; }));
           w.addEventListener("afterprint", () => fit());
         } catch { /* opaque */ }
+        sizePrint(frame);
         fit();
         done();
       };

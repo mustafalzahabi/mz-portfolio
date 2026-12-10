@@ -15,38 +15,40 @@ export const PERIOD = PAGE_H + GAP;
  * @param {(el: Element) => number} topOf   an element's top, in page pixels
  * @param {object} o
  * @param {number} o.margin           top and bottom margin of each sheet
+ * @param {number} [o.pageH]          sheet height in px (Letter 1056, A4 1123, Legal 1344)
  * @param {(el: Element) => number} [o.heightOf]
  * @returns {number} how many sheets
  */
-export function paginate(units, topOf, { margin, heightOf = (el) => el.getBoundingClientRect().height }) {
+export function paginate(units, topOf, { margin, pageH = PAGE_H, heightOf = (el) => el.getBoundingClientRect().height }) {
+  const period = pageH + GAP;
   for (const u of units) {
     if (u.dataset.pg) {
       u.style.marginTop = "";
       delete u.dataset.pg;
     }
   }
-  const room = PAGE_H - 2 * margin;
+  const room = pageH - 2 * margin;
   let bottom = 0;
   for (const u of units) {
     if (!u.isConnected || !u.getClientRects().length) continue;
     // margins can collapse with the block before: push again until it lands
     for (let tries = 0; tries < 3; tries++) {
       const top = topOf(u);
-      const k = Math.floor(top / PERIOD);
-      const sheetTop = k * PERIOD + margin;
-      const sheetEnd = k * PERIOD + PAGE_H - margin;
+      const k = Math.floor(top / period);
+      const sheetTop = k * period + margin;
+      const sheetEnd = k * period + pageH - margin;
       const h = heightOf(u);
       const inGap = top >= sheetEnd; // in the bottom margin or the gap
       const crosses = top + h > sheetEnd && top > sheetTop + 1 && h <= room;
       if (!inGap && !crosses) break;
-      const next = (k + 1) * PERIOD + margin;
+      const next = (k + 1) * period + margin;
       const cur = parseFloat(getComputedStyle(u).marginTop) || 0;
       u.style.marginTop = `${cur + (next - top)}px`;
       u.dataset.pg = "1";
     }
     bottom = Math.max(bottom, topOf(u) + heightOf(u));
   }
-  return Math.max(1, Math.ceil((bottom + margin) / PERIOD));
+  return Math.max(1, Math.ceil((bottom + margin) / period));
 }
 
 /** The leaf blocks of a themed resume (headings keep with what follows). */

@@ -2403,7 +2403,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   /* the light palette as it is (not the dark-mode one): a page stays paper */
   --doc-ink: var(--core); --doc-paper: var(--base); --doc-muted: color-mix(in oklab, var(--core) 62%, var(--base));
   --doc-line: color-mix(in oklab, var(--core) 14%, var(--base)); --doc-accent: var(--accent-ink, var(--accent));
-  position: relative; box-sizing: border-box; width: min(100%, 816px); min-height: 1056px; margin: 0 auto;
+  position: relative; box-sizing: border-box; width: min(100%, var(--sheet-w, 816px)); min-height: var(--sheet-h, 1056px); margin: 0 auto;
   padding: 64px 72px; background: var(--doc-paper); color: var(--doc-ink); color-scheme: light;
   font-family: Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.5;
   box-shadow: 0 1px 3px color-mix(in oklab, var(--core) 14%, transparent), 0 8px 28px color-mix(in oklab, var(--core) 12%, transparent);
@@ -2945,7 +2945,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 
 /* resume: separate sheets, like print (816 × 1056 with a 24px gap) */
 .ed-doc-page.is-sheets {
-  background: repeating-linear-gradient(to bottom, var(--doc-paper) 0 1056px, transparent 1056px 1080px);
+  background: repeating-linear-gradient(to bottom, var(--doc-paper) 0 var(--sheet-h, 1056px), transparent var(--sheet-h, 1056px) calc(var(--sheet-h, 1056px) + 24px));
   box-shadow: none;
   filter: drop-shadow(0 1px 2px color-mix(in oklab, var(--core) 14%, transparent)) drop-shadow(0 6px 18px color-mix(in oklab, var(--core) 10%, transparent));
 }
@@ -2971,7 +2971,8 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 @media (max-width: 899px) { .ed-doc .ed-doc-rail .ed-doc-rail-pages { display: none; } }
 /* the rail is the switcher on wide screens: the open view is marked there, its name tops the panel */
 .ed-doc-nav-views { display: none; }
-.ed-doc-rail-toggle[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--color-a); }
+.ed-doc-rail-toggle[aria-pressed="true"] { background: var(--color-a); color: var(--color-b); box-shadow: none; }
+.ed-doc-rail-toggle[aria-pressed="true"]:hover { background: var(--color-a); color: var(--color-b); }
 @media (max-width: 899px) { .ed-doc .ed-doc-nav-views { display: flex; } .ed-doc .ed-doc-nav-panel .ed-doc-nav-title { display: none; } }
 /* the status bar, like Word's */
 .ed-doc-pageno { font-weight: 600; color: var(--color-c); white-space: nowrap; }
