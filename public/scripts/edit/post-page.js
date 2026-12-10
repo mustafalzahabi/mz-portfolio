@@ -17,6 +17,7 @@ import { chips, imageMenu } from "./direct.js";
 import { attachDatePicker } from "./datepicker.js";
 import { createRibbon, rbButton, rbGroup, rbCheck, createZoom, remember, phone } from "./ribbon.js";
 import { editPopover } from "./popover.js";
+import { dropdown } from "../account.js";
 
 let open = null;
 export const postEditorOpen = () => !!open;
@@ -122,6 +123,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     p.body = md;
     touch();
   };
+  surface.addEventListener("input", () => outlineLater());
   surface.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(fromSurface, 250);
@@ -134,6 +136,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     else document.execCommand("insertText", false, e.clipboardData?.getData("text/plain") || "");
   });
   surface.addEventListener("click", (e) => e.target.closest("a") && e.preventDefault());
+  mdArea.addEventListener("input", () => outlineLater());
   mdArea.addEventListener("input", () => {
     p.body = mdArea.value;
     touch();
@@ -149,6 +152,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     mdArea.hidden = !on;
     mdBtn.setAttribute("aria-pressed", String(on));
     (on ? mdArea : surface).focus();
+    drawOutline();
   }
 
   const page = h("article.ed-post-page",
@@ -258,27 +262,74 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const b = (icon, label, key, opts) => rbButton(icon, label, C[key], opts);
 
   // ---------- Post tab: address, original link, draft, public, delete ----------
-  const slugInput = h("input.input.ed-rb-input", { type: "text", spellcheck: "false", placeholder: "post-address", "aria-label": "Address", value: p.slug || slugify(p.title || "") });
+  const slugInput = h("input.input", { type: "text", spellcheck: "false", placeholder: "post-address", "aria-label": "Address", value: p.slug || slugify(p.title || "") });
   slugInput.addEventListener("change", () => { p.slug = slugify(slugInput.value); slugInput.value = p.slug; touch(); });
-  const canonical = h("input.input.ed-rb-input", { type: "url", placeholder: "https://… (if first published elsewhere)", "aria-label": "Original link", value: p.canonical || "" });
+  const canonical = h("input.input", { type: "url", placeholder: "https://…", "aria-label": "Original link", value: p.canonical || "" });
   canonical.addEventListener("change", () => {
     const err = validateField("url", canonical.value.trim());
     if (err) return toast(err, "error");
     p.canonical = canonical.value.trim();
     touch();
   });
-  const field = (label, input) => h("label.ed-rb-field", h("span", label), input);
-  const draftBtn = rbButton(p.draft ? "eyeOff" : "eye", "Draft", () => {
-    p.draft = !p.draft;
-    draftBtn.setAttribute("aria-pressed", String(!!p.draft));
-    draftBtn.title = p.draft ? "A draft: hidden from the blog" : "Shown on the blog";
+  // Status: one button that says what the post is, a menu to change it (like Word's Publish state)
+  const statusLabel = h("span");
+  const statusBtn = h("button.ed-doc-btn.is-big.ed-post-status", { type: "button" }, h("span.ed-post-status-icon"), statusLabel);
+  const status = dropdown({
+    button: statusBtn,
+    label: "Post status",
+    className: ".ed-post-status-menu",
+    items: [
+      { label: h("span.ed-size-item", { dataset: { v: "live" } }, h("strong", "Published"), h("small", "Shown on your blog")), icon: "globe", onclick: () => setDraft(false) },
+      { label: h("span.ed-size-item", { dataset: { v: "draft" } }, h("strong", "Draft"), h("small", "Hidden: only you can see it")), icon: "eyeOff", onclick: () => setDraft(true) },
+      ...(isNew && storage()?.canBePrivate ? ["sep", { label: h("span.ed-size-item", { dataset: { v: "secret" } }, h("strong", "Secret gist"), h("small", "Not listed on GitHub; it won't show on the portfolio")), icon: "eye", onclick: () => { p.isPublic = p.isPublic === false; showStatus(); touch(); } }] : []),
+    ],
+  });
+  function showStatus() {
+    statusLabel.textContent = `${p.draft ? "Draft" : "Published"} ▾`;
+    statusBtn.querySelector(".ed-post-status-icon").replaceChildren(svgIcon(ICONS[p.draft ? "eyeOff" : "globe"]));
+    statusBtn.classList.toggle("is-draft", !!p.draft);
+    statusBtn.title = p.draft ? "Draft: hidden from your blog" : "Published: shown on your blog";
+    status.querySelectorAll(".ed-size-item").forEach((el) => {
+      const on = el.dataset.v === "secret" ? p.isPublic === false : (el.dataset.v === "draft") === !!p.draft;
+      el.closest(".account-item")?.classList.toggle("is-current", on);
+    });
+  }
+  function setDraft(v) {
+    p.draft = v;
+    showStatus();
     touch();
-  }, { big: true, keep: false, pressed: !!p.draft, title: p.draft ? "A draft: hidden from the blog" : "Shown on the blog" });
-  const publicBtn = isNew ? rbButton("globe", "Public", () => {
-    p.isPublic = p.isPublic === false;
-    publicBtn.setAttribute("aria-pressed", String(p.isPublic !== false));
-    touch();
-  }, { keep: false, pressed: p.isPublic !== false, title: storage()?.canBePrivate ? "Public gist (secret gists don't show on the portfolio)" : "Public" }) : null;
+  }
+  showStatus();
+  // Address and original link: buttons that show the value; a small box edits it
+  const blogBase = () => `${location.origin}${location.pathname.replace(/\/blog(\/.*)?$/, "")}/blog/`;
+  const addrValue = h("small.ed-post-meta-value");
+  const addrBtn = rbButton("link", "Address", () => {
+    const url = h("p.ed-pop-note.ed-post-url");
+    const showUrl = () => (url.textContent = blogBase() + (slugify(slugInput.value) || "…"));
+    slugInput.oninput = showUrl;
+    showUrl();
+    editPopover(addrBtn, { title: "Post address", fields: [slugInput, url], note: "Letters, numbers and dashes. Changing it changes the link people use.",
+      actions: [{ label: "Copy link", icon: "copy", onclick: () => navigator.clipboard?.writeText(blogBase() + p.slug).then(() => toast("Link copied.")) }] });
+    slugInput.focus();
+  }, { big: true, keep: false, title: "The post's web address" });
+  addrBtn.appendChild(addrValue);
+  const origValue = h("small.ed-post-meta-value");
+  const origBtn = rbButton("external", "Original", () => {
+    editPopover(origBtn, { title: "Original link", fields: [canonical], note: "If this post first appeared somewhere else, add that page here. Search engines then credit the original.",
+      actions: [p.canonical ? { label: "Remove", icon: "trash", danger: true, onclick: () => { canonical.value = ""; p.canonical = ""; showMeta(); touch(); } } : null] });
+    canonical.focus();
+  }, { big: true, keep: false, title: "Where this post first appeared, if somewhere else" });
+  origBtn.appendChild(origValue);
+  function showMeta() {
+    addrValue.textContent = `/${p.slug || slugify(slugInput.value) || "…"}`;
+    let host = "";
+    try { host = p.canonical ? new URL(p.canonical).hostname.replace(/^www\./, "") : ""; } catch { /* not a URL */ }
+    origValue.textContent = host || "None";
+    origBtn.classList.toggle("is-unset", !host);
+  }
+  slugInput.addEventListener("change", showMeta);
+  canonical.addEventListener("change", showMeta);
+  showMeta();
   const remove = async () => {
     if (!confirm(`Delete "${p.title}"? This deletes the ${storage()?.postNoun || "post"} and can't be undone.`)) return;
     try {
@@ -326,6 +377,68 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
 
   // ---------- the ribbon ----------
   const mdBtn = rbButton("markdown", "Markdown", () => setMarkdown(!markdownMode), { big: true, keep: false, pressed: markdownMode, title: "Edit the text as Markdown" });
+  // ---------- Sections: the post's headings, like Word's navigation pane ----------
+  const outline = h("div.ed-doc-nav-list.ed-post-outline");
+  const navPanel = h("div.ed-doc-nav-panel", { id: "ed-post-nav-panel" }, h("p.ed-doc-nav-title", "Sections"), outline);
+  const nav = h("nav.ed-doc-nav.ed-post-nav", { "aria-label": "Sections" }, navPanel);
+  function headings() {
+    if (markdownMode) {
+      let inCode = false;
+      return mdArea.value.split("\n").map((line, i) => {
+        if (/^\s*```/.test(line)) inCode = !inCode;
+        const m = !inCode && line.match(/^(#{1,4})\s+(.+?)\s*#*\s*$/);
+        return m ? { level: m[1].length, text: m[2].replace(/[*_`]/g, ""), line: i } : null;
+      }).filter(Boolean);
+    }
+    return [...surface.querySelectorAll("h1, h2, h3, h4")].map((el) => ({ level: Number(el.tagName[1]), text: el.textContent.trim(), el })).filter((x) => x.text);
+  }
+  function goToHeading(x) {
+    if (phone()) toggleNav(false);
+    if (x.el) {
+      x.el.scrollIntoView({ behavior: "smooth", block: "start" });
+      const r = document.createRange();
+      r.selectNodeContents(x.el);
+      r.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+      surface.focus({ preventScroll: true });
+    } else {
+      const lines = mdArea.value.split("\n");
+      const at = lines.slice(0, x.line).reduce((n, l) => n + l.length + 1, 0);
+      mdArea.focus({ preventScroll: true });
+      mdArea.setSelectionRange(at, at + lines[x.line].length);
+      const lh = parseFloat(getComputedStyle(mdArea).lineHeight) || 24;
+      mdArea.scrollIntoView({ block: "start" });
+      canvas.scrollTop += x.line * lh - canvas.clientHeight / 4;
+    }
+  }
+  let outlineItems = [];
+  function drawOutline() {
+    outlineItems = headings();
+    const top = Math.min(...outlineItems.map((x) => x.level), 4);
+    outline.replaceChildren(...(outlineItems.length
+      ? outlineItems.map((x) => h("a.ed-doc-nav-link.ed-post-outline-link", { href: "#", style: { paddingInlineStart: `${0.6 + (x.level - top) * 0.9}rem` }, dataset: { level: x.level }, onclick: (e) => { e.preventDefault(); goToHeading(x); } }, h("span", x.text)))
+      : [h("p.ed-post-outline-empty", "Headings you add (Home → Heading) show here, so you can jump between sections.")]));
+    markOutline();
+  }
+  let outlineTimer = null;
+  const outlineLater = () => { clearTimeout(outlineTimer); outlineTimer = setTimeout(drawOutline, 300); };
+  function markOutline() {
+    const links = [...outline.querySelectorAll(".ed-post-outline-link")];
+    let cur = -1;
+    if (!markdownMode) outlineItems.forEach((x, i) => { if (x.el && x.el.getBoundingClientRect().top < canvas.getBoundingClientRect().top + canvas.clientHeight / 3) cur = i; });
+    links.forEach((l, i) => (i === cur ? l.setAttribute("aria-current", "true") : l.removeAttribute("aria-current")));
+  }
+  function toggleNav(show) {
+    const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
+    dialog.classList.toggle("is-nav-hidden", hidden);
+    if (!phone()) remember("mz-post-nav", hidden ? "hidden" : "shown");
+    navBox.checked = !hidden;
+    navTopBtn.setAttribute("aria-expanded", String(!hidden));
+  }
+  const [navCheck, navBox] = rbCheck("Navigation pane", (on) => toggleNav(on));
+  const navTopBtn = h("button.ed-doc-navbtn", { type: "button", title: "Sections", "aria-label": "Sections", "aria-controls": "ed-post-nav-panel", "aria-expanded": "false", onclick: () => toggleNav() }, svgIcon(ICONS.list));
+
   // ---------- zoom, as in the resume editor (the post has no pages, so no fit modes) ----------
   const applyZoom = (z) => {
     page.style.zoom = phone() || z === 1 ? "" : String(z);
@@ -355,13 +468,13 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
         rbGroup("Blocks", b("codeBlock", "Code block", "codeBlock", { big: true }), b("divider", "Divider", "divider")),
       ]],
       ["post", "Post", [
-        rbGroup("Visibility", draftBtn, publicBtn),
-        rbGroup("Address", field("Address", slugInput), field("Original link", canonical)),
+        rbGroup("Status", status),
+        rbGroup("Link", addrBtn, origBtn),
         isNew ? null : rbGroup("Remove", rbButton("trash", "Delete post", remove, { big: true, keep: false, cls: ".is-danger" })),
       ]],
       ["view", "View", [
         rbGroup("Text", mdBtn),
-        rbGroup("Show", ribbonCheck),
+        rbGroup("Show", navCheck, ribbonCheck),
         rbGroup("Zoom", actualBig, rbButton("minus", "Zoom out", () => zoom.step(-1), { keep: false }), rbButton("plus", "Zoom in", () => zoom.step(1), { keep: false })),
       ]],
     ],
@@ -383,9 +496,9 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const canvas = h("main.ed-doc-canvas", page);
   const dialog = h("dialog.ed-doc.ed-post-doc.is-nav-hidden", { "aria-label": "Post editor" },
     h("header.ed-doc-ribbon",
-      h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.blog), "Post"), rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
+      h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.blog), "Post"), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
       rb.body),
-    h("div.ed-doc-body", canvas),
+    h("div.ed-doc-body", nav, canvas),
     h("footer.ed-doc-status", h("span.ed-doc-where", "Ctrl+S saves"), h("span.ed-rb-spacer"), words, minutes, zoom.bar));
   canvas.addEventListener("wheel", (e) => {
     if (!e.ctrlKey || phone()) return;
@@ -429,11 +542,15 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   document.body.appendChild(dialog);
   rb.restore();
   applyZoom(zoom.value);
+  canvas.addEventListener("scroll", () => requestAnimationFrame(markOutline), { passive: true });
+  canvas.addEventListener("pointerdown", () => phone() && !dialog.classList.contains("is-nav-hidden") && toggleNav(false));
   if (markdownMode) {
     mdArea.value = p.body;
     surface.hidden = true;
     mdArea.hidden = false;
   } else drawSurface();
+  drawOutline();
+  toggleNav(!phone() && remember("mz-post-nav") !== "hidden");
   dialog.showModal();
   open = dialog;
   (isNew && !p.title ? title : markdownMode ? mdArea : surface).focus();
