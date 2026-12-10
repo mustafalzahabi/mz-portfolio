@@ -726,14 +726,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const themesBtn = h("button.ed-doc-btn.is-big.ed-theme-pick", { type: "button", title: "Choose a theme", "aria-haspopup": "dialog", onclick: openThemes },
     themePic, h("span.ed-theme-pick-label", themeNow, h("span.ed-theme-caret", { "aria-hidden": "true" }, "▾")));
   const themeGroup = group("Theme", themesBtn, resetBtn);
-  const viewBtn = (v, icon, label) => {
-    // in the editor, a preview button pressed again goes back to editing
-    const el = btn(icon, label, () => setMode(!readOnly && v === "preview" && mode === "preview" ? "edit" : v), { big: true, keep: false });
-    el.dataset.v = v;
-    el.dataset.label = label;
-    el.setAttribute("aria-pressed", String(v === mode));
-    return el;
-  };
+  // View: one button that alternates between the preview and the editable page
+  const modeBtn = h("button.ed-doc-btn.is-big", { type: "button", onclick: () => setMode(mode === "preview" ? "edit" : "preview") });
+  function showModeBtn() {
+    const toEdit = mode === "preview";
+    modeBtn.replaceChildren(svgIcon(ICONS[toEdit ? "pencil" : "eye"]), h("span", toEdit ? "Edit" : "Preview"));
+    modeBtn.title = toEdit ? "Back to editing the page" : "See it as it prints, in the chosen theme";
+  }
+  showModeBtn();
   const navToggle = btn("sidebar", "Navigation", () => toggleNav(), { keep: false });
   const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: () => toggleNav() }, svgIcon(ICONS.bookmark));
   const ribbonToggle = btn("chevronUp", "Collapse ribbon", () => toggleRibbon(), { keep: false, cls: ".is-icon" });
@@ -908,19 +908,19 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       group("Undo", btn("undo", "Undo", () => undo()), btn("redo", "Redo", () => redo())),
       group(entryLabel, newBtn, bulletBtn, upBtn, downBtn, dupBtn, delBtn),
       group("Section", sectionDelBtn),
+      themeGroup,
     ]],
     ["insert", "Insert", [
       group("Entry", insertNew),
       partsGroup,
       group("Sections", sectionMenu),
     ]],
-    ["design", "Design", [themeGroup, group("Check", viewBtn("preview", "eye", "Print preview"))]],
     ["view", "View", [
-      group("Views", viewBtn("edit", "pencil", "Edit"), viewBtn("preview", "eye", "Print preview")),
+      group("Mode", modeBtn),
       group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
     ]],
     ["print", "Print", [
-      group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false }), viewBtn("preview", "eye", "Preview")),
+      group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false })),
       group("Export", btn("download", "resume.json", () => download(), { big: true, keep: false, title: "Download your resume as resume.json" })),
     ]],
   ];
@@ -1051,14 +1051,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   };
   function setMode(v) {
     mode = v;
-    dialog.querySelectorAll(".ed-rb-panel [data-v]").forEach((b) => {
-      b.setAttribute("aria-pressed", String(b.dataset.v === v));
-      if (!readOnly && b.dataset.v === "preview") {
-        const back = v === "preview";
-        b.querySelector("span:not(.icon)").textContent = back ? "Back to editing" : b.dataset.label;
-        b.title = back ? "Back to editing" : b.dataset.label;
-      }
-    });
+    showModeBtn();
     page.hidden = v !== "edit";
     preview.hidden = v !== "preview";
     dialog.dataset.mode = v;
