@@ -768,15 +768,15 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     // which card is where: "This site" and "resume.json" tags, and what the scope allows
     const markCards = () => panel.querySelectorAll(".ed-theme-card").forEach((c) => {
       const n = c.dataset.name, tags = [];
-      if (n === themeOf()) tags.push("This site");
-      if (n === (jsonTheme() || "")) tags.push("resume.json");
+      if (n === themeOf()) tags.push("mz-portfolio");
+      if (n === (jsonTheme() || "")) tags.push("jsonresume");
       const w = c.querySelector(".ed-theme-where");
       if (w) w.replaceChildren(...tags.map((t) => h("span", t)));
       c.setAttribute("aria-pressed", String(themeScope === "json" ? n === jsonTheme() : n === themeOf()));
       // the registry can't draw this site's own theme
       const own = n === OWN_THEME.name && themeScope !== "site";
       c.disabled = own && themeScope === "json";
-      c.title = own ? (themeScope === "json" ? "Only this site can show mz-portfolio Default" : "Applies to this site only; resume.json keeps its theme") : "";
+      c.title = own ? (themeScope === "json" ? "Only mz-portfolio can show mz-portfolio Default" : "Applies to mz-portfolio only; jsonresume keeps its theme") : "";
     });
     const odd = [...new Set([current, defaultTheme()])].filter((n) => n && n !== OWN_THEME.name && !OFFICIAL_THEMES.includes(n));
     const extra = odd.map((n) => card(n, labelOf(n), h("span.ed-theme-noimg", svgIcon(ICONS.doc))));
@@ -803,7 +803,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       extHead.hidden = extNote.hidden = grid.hidden;
       empty.hidden = shown > 0;
     });
-    const scopeBtns = [["site", "This site"], ["json", "resume.json"], ["both", "Both"]].map(([k, label]) => h("button.ed-theme-scope-btn", {
+    const scopeBtns = [["site", "mz-portfolio"], ["json", "jsonresume"], ["both", "Both"]].map(([k, label]) => h("button.ed-theme-scope-btn", {
       type: "button", role: "radio", "aria-checked": String(k === themeScope),
       onclick: () => { themeScope = k; remember("mz-theme-scope", k); scopeBtns.forEach((b, i) => b.setAttribute("aria-checked", String(["site", "json", "both"][i] === k))); scopeHint(); markCards(); },
     }, label));
@@ -811,9 +811,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const scopeHint = () => {
       const json = jsonTheme();
       hint.textContent = {
-        site: "Only how your resume looks here. resume.json keeps " + (json ? labelOf(json) : "no theme") + ".",
-        json: "The theme saved in resume.json, used by jsonresume.org and other tools. This site keeps " + labelOf(themeOf()) + ".",
-        both: "This site and resume.json use the same theme.",
+        site: "Only how your resume looks on mz-portfolio. jsonresume keeps " + (json ? labelOf(json) : "no theme") + ".",
+        json: "The theme saved in your resume.json, used by jsonresume.org and other tools. mz-portfolio keeps " + labelOf(themeOf()) + ".",
+        both: "mz-portfolio and jsonresume use the same theme.",
       }[themeScope];
     };
     scopeHint();
