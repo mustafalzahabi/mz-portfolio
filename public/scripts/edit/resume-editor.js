@@ -198,6 +198,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
         h("div.ed-doc-rail", navToggleRail, pagesRail),
         h("div.ed-doc-nav-panel", { id: "ed-doc-nav-panel" },
           h("div.ed-doc-nav-views", { role: "tablist", "aria-label": "Navigation" }, ...viewTabs),
+          navTitle,
           bookmarkList, pageList));
     }
     showNavView();
@@ -523,6 +524,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     page.style.minHeight = `${n * PERIOD - GAP}px`;
     editSheets = n;
     thumbsLater();
+    markThumb();
   }
   page.addEventListener("copy", (e) => {
     e.preventDefault();
@@ -586,19 +588,24 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   // status bar: words, and pages as the chosen theme prints them (measured off-screen)
   const statusWords = h("span.ed-doc-words");
   const statusNote = h("span.ed-doc-note", { role: "status", "aria-live": "polite" });
-  const statusBar = h("footer.ed-doc-status", where, statusNote, statusWords);
+  // like Word: the page you're on first, then where the caret is; counts on the right
+  const statusPage = h("span.ed-doc-pageno", { "aria-live": "off" });
+  const statusPrint = h("span.ed-doc-prints");
+  const statusBar = h("footer.ed-doc-status", statusPage, where, statusNote, h("span.ed-rb-spacer"), statusWords, statusPrint);
   const measure = h("iframe.ed-doc-measure", { "aria-hidden": "true", tabindex: "-1", sandbox: "allow-same-origin", title: "" });
   let pages = null;
   let measureTimer = null;
   const showStats = () => {
     const words = allFields().reduce((n, el) => n + (el.textContent.match(/\S+/g) || []).length, 0);
-    statusWords.textContent = `${words} words${pages ? ` · about ${pages} ${pages === 1 ? "page" : "pages"} printed` : ""}`;
+    statusWords.textContent = `${words} ${words === 1 ? "word" : "words"}`;
+    statusPrint.textContent = pages ? `Prints on ${pages} ${pages === 1 ? "page" : "pages"} · ${labelOf(themeOf())} · Letter` : "";
+    statusPrint.title = "As the chosen theme prints it";
   };
   function stats() {
     showStats();
     clearTimeout(measureTimer);
     measureTimer = setTimeout(() => {
-      renderResume(prune(structuredClone(doc())), themeOf()).then((r) => {
+      renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => {
         measure.onload = () => {
           try {
             pages = Math.max(1, Math.ceil(measure.contentDocument.documentElement.scrollHeight / 1056));
@@ -1016,9 +1023,10 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
 
   // ---------- navigation: Bookmarks (sections) or Pages (the sheets), like a PDF reader ----------
   let navView = remember("mz-doc-nav-view") === "pages" ? "pages" : "bookmarks";
-  const bookmarkList = h("div.ed-doc-nav-list", { role: "tabpanel", "aria-label": "Bookmarks" });
+  const bookmarkList = h("div.ed-doc-nav-list", { role: "tabpanel", "aria-label": "Sections" });
+  const navTitle = h("p.ed-doc-nav-title");
   const pageList = h("div.ed-doc-thumbs", { role: "tabpanel", "aria-label": "Pages" });
-  const viewTabs = [["bookmarks", "Bookmarks"], ["pages", "Pages"]].map(([v, label]) => h("button.ed-doc-nav-view", {
+  const viewTabs = [["bookmarks", "Sections"], ["pages", "Pages"]].map(([v, label]) => h("button.ed-doc-nav-view", {
     type: "button", role: "tab", dataset: { v }, onclick: () => setNavView(v),
   }, label));
   function setNavView(v) {
@@ -1029,6 +1037,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   function showNavView() {
     viewTabs.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === navView)));
     bookmarkList.hidden = navView !== "bookmarks";
+    navTitle.textContent = navView === "pages" ? "Pages" : "Sections";
     pageList.hidden = navView !== "pages";
     const open = !dialog?.classList.contains("is-nav-hidden");
     navToggleRail.setAttribute("aria-pressed", String(open && navView === "bookmarks"));
@@ -1087,11 +1096,11 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     canvas.scrollTo({ top: Math.max(0, sheetTop(k) - 16), behavior: "smooth" });
   }
   function markThumb() {
-    const thumbs = [...pageList.children];
-    if (!thumbs.length) return;
+    const n = mode === "preview" ? previewSheets : editSheets;
     let cur = 0;
-    thumbs.forEach((_, k) => { if (canvas.scrollTop + canvas.clientHeight / 3 >= sheetTop(k)) cur = k; });
-    thumbs.forEach((t, k) => (k === cur ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
+    for (let k = 0; k < n; k++) if (canvas.scrollTop + canvas.clientHeight / 3 >= sheetTop(k)) cur = k;
+    statusPage.textContent = phone() && mode === "edit" ? "" : `Page ${cur + 1} of ${n}`;
+    [...pageList.children].forEach((t, k) => (k === cur ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   }
   function toggleNav(show) {
     const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
@@ -1099,7 +1108,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     if (!phone()) remember("mz-doc-nav", hidden ? "hidden" : "shown");
     navToggle.setAttribute("aria-pressed", String(!hidden));
     navToggleRail.setAttribute("aria-expanded", String(!hidden));
-    navToggleRail.title = navToggleRail.ariaLabel = "Bookmarks";
+    navToggleRail.title = navToggleRail.ariaLabel = "Sections";
     showNavView();
   }
 
@@ -1122,6 +1131,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       height = n * PERIOD - GAP;
       previewSheets = n;
       thumbsLater();
+      requestAnimationFrame(markThumb);
     } catch {
       /* a registry theme: its page can't be read, so it shows as one long sheet */
       n = 1;

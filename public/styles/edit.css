@@ -2969,3 +2969,10 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-doc-thumb[aria-current="page"] .ed-doc-thumb-paper { box-shadow: 0 0 0 2px var(--color-a); }
 @media (max-width: 899px) { .ed-doc-thumbs { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
 @media (max-width: 899px) { .ed-doc .ed-doc-rail .ed-doc-rail-pages { display: none; } }
+/* the rail is the switcher on wide screens: the open view is marked there, its name tops the panel */
+.ed-doc-nav-views { display: none; }
+.ed-doc-rail-toggle[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--color-a); }
+@media (max-width: 899px) { .ed-doc .ed-doc-nav-views { display: flex; } .ed-doc .ed-doc-nav-panel .ed-doc-nav-title { display: none; } }
+/* the status bar, like Word's */
+.ed-doc-pageno { font-weight: 600; color: var(--color-c); white-space: nowrap; }
+.ed-doc-prints { white-space: nowrap; }
