@@ -708,6 +708,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     }
     dialog.addEventListener("keydown", onKey, true);
     dialog.appendChild(panel);
+    // "External themes" sticks just under the search bar
+    panel.style.setProperty("--theme-head-h", `${panel.querySelector(".ed-theme-head").offsetHeight}px`);
     search.focus();
     grid.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center" });
   }

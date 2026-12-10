@@ -2825,3 +2825,4 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-theme-gallery > * { flex: none; }
 .ed-theme-gallery .ed-theme-grid { flex: none; overflow: visible; min-height: auto; }
 .ed-theme-head { position: sticky; top: 0; z-index: 1; padding: 1rem 0 0.5rem; background: var(--color-b); }
+.ed-theme-heading { position: sticky; top: var(--theme-head-h, 4.5rem); z-index: 1; margin: 0; padding: 0.4rem 0; background: var(--color-b); border-bottom: 1px solid var(--line-soft); }
