@@ -380,7 +380,9 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   // ---------- Sections: the post's headings, like Word's navigation pane ----------
   const outline = h("div.ed-doc-nav-list.ed-post-outline");
   const navPanel = h("div.ed-doc-nav-panel", { id: "ed-post-nav-panel" }, h("p.ed-doc-nav-title", "Sections"), outline);
-  const nav = h("nav.ed-doc-nav.ed-post-nav", { "aria-label": "Sections" }, navPanel);
+  // as in the resume editor: a rail with the Sections button, the list unfolds beside it
+  const railBtn = h("button.ed-doc-rail-toggle", { type: "button", title: "Sections", "aria-label": "Sections", "aria-controls": "ed-post-nav-panel", onclick: () => toggleNav() }, svgIcon(ICONS.bookmark));
+  const nav = h("nav.ed-doc-nav.ed-post-nav", { "aria-label": "Sections" }, h("div.ed-doc-rail", railBtn), navPanel);
   function headings() {
     if (markdownMode) {
       let inCode = false;
@@ -417,7 +419,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     outlineItems = headings();
     const top = Math.min(...outlineItems.map((x) => x.level), 4);
     outline.replaceChildren(...(outlineItems.length
-      ? outlineItems.map((x) => h("a.ed-doc-nav-link.ed-post-outline-link", { href: "#", style: { paddingInlineStart: `${0.6 + (x.level - top) * 0.9}rem` }, dataset: { level: x.level }, onclick: (e) => { e.preventDefault(); goToHeading(x); } }, h("span", x.text)))
+      ? outlineItems.map((x) => h("a.ed-doc-nav-link.ed-post-outline-link", { href: "#", style: { marginInlineStart: `${(x.level - top) * 0.9}rem` }, dataset: { level: x.level }, onclick: (e) => { e.preventDefault(); goToHeading(x); } }, svgIcon(ICONS.heading), h("span", x.text)))
       : [h("p.ed-post-outline-empty", "Headings you add (Home → Heading) show here, so you can jump between sections.")]));
     markOutline();
   }
@@ -435,6 +437,8 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     if (!phone()) remember("mz-post-nav", hidden ? "hidden" : "shown");
     navBox.checked = !hidden;
     navTopBtn.setAttribute("aria-expanded", String(!hidden));
+    railBtn.setAttribute("aria-expanded", String(!hidden));
+    railBtn.setAttribute("aria-pressed", String(!hidden));
   }
   const [navCheck, navBox] = rbCheck("Navigation pane", (on) => toggleNav(on));
   const navTopBtn = h("button.ed-doc-navbtn", { type: "button", title: "Sections", "aria-label": "Sections", "aria-controls": "ed-post-nav-panel", "aria-expanded": "false", onclick: () => toggleNav() }, svgIcon(ICONS.list));
