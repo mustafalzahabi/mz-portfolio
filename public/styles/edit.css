@@ -2951,3 +2951,21 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 }
 .ed-re-paper { position: relative; overflow: visible; background: transparent; box-shadow: none; filter: drop-shadow(0 1px 2px color-mix(in oklab, var(--core) 14%, transparent)) drop-shadow(0 6px 18px color-mix(in oklab, var(--core) 10%, transparent)); }
 .ed-re-gap { position: absolute; left: -2px; right: -2px; z-index: 1; background: var(--ed-canvas-bg, var(--color-s)); pointer-events: none; }
+
+/* navigation: Bookmarks or Pages, like a PDF reader */
+.ed-doc-rail-toggle[aria-pressed="true"] { background: var(--tint-a); color: var(--ink-a); }
+.ed-doc-nav-views { display: flex; gap: 2px; margin: 0 0 0.6rem; padding: 2px; border-radius: 0.5rem; background: color-mix(in oklab, var(--color-c) 6%, transparent); }
+.ed-doc-nav-view { flex: 1; min-height: 30px; border: 0; border-radius: 0.4rem; background: none; color: var(--ink-muted); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.ed-doc-nav-view[aria-selected="true"] { background: var(--color-b); color: var(--color-c); font-weight: 600; box-shadow: 0 1px 2px color-mix(in oklab, var(--color-c) 12%, transparent); }
+.ed-doc-nav-list[hidden], .ed-doc-thumbs[hidden] { display: none; }
+.ed-doc-thumbs { display: grid; justify-items: center; gap: 0.9rem; padding: 0.25rem 0 1rem; }
+.ed-doc-thumb { display: grid; justify-items: center; gap: 0.3rem; padding: 4px; border: 0; border-radius: 0.4rem; background: none; cursor: pointer; color: var(--ink-muted); font: inherit; font-size: 0.78rem; }
+.ed-doc-thumb-paper { position: relative; display: block; overflow: hidden; background: var(--base); box-shadow: 0 0 0 1px var(--line-soft), 0 2px 6px color-mix(in oklab, var(--core) 12%, transparent); pointer-events: none; }
+.ed-doc-thumb-view { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.ed-doc-thumb-view .ed-doc-page { margin: 0; box-shadow: none; filter: none; }
+.ed-doc-thumb-view iframe { border: 0; display: block; background: white; }
+.ed-doc-thumb:hover .ed-doc-thumb-paper { box-shadow: 0 0 0 2px var(--line), 0 2px 6px color-mix(in oklab, var(--core) 12%, transparent); }
+.ed-doc-thumb[aria-current="page"] { color: var(--ink-a); font-weight: 600; }
+.ed-doc-thumb[aria-current="page"] .ed-doc-thumb-paper { box-shadow: 0 0 0 2px var(--color-a); }
+@media (max-width: 899px) { .ed-doc-thumbs { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
+@media (max-width: 899px) { .ed-doc .ed-doc-rail .ed-doc-rail-pages { display: none; } }

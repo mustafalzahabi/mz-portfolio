@@ -192,10 +192,15 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       e.preventDefault();
       goTo(k, label);
     };
-    nav.replaceChildren(
-      h("div.ed-doc-rail", navToggleRail),
-      h("div.ed-doc-nav-panel", { id: "ed-doc-nav-panel" }, h("p.ed-doc-nav-title", "Sections"),
-        ...marks.map(([k, label, icon]) => h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: go(k, label) }, svgIcon(ICONS[icon] || ICONS.doc), h("span", label)))));
+    bookmarkList.replaceChildren(...marks.map(([k, label, icon]) => h("a.ed-doc-nav-link", { href: `#doc-${k}`, onclick: go(k, label) }, svgIcon(ICONS[icon] || ICONS.doc), h("span", label))));
+    if (!nav.firstChild) {
+      nav.append(
+        h("div.ed-doc-rail", navToggleRail, pagesRail),
+        h("div.ed-doc-nav-panel", { id: "ed-doc-nav-panel" },
+          h("div.ed-doc-nav-views", { role: "tablist", "aria-label": "Navigation" }, ...viewTabs),
+          bookmarkList, pageList));
+    }
+    showNavView();
     refreshInsert();
   }
 
@@ -510,11 +515,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     if (!on) {
       page.querySelectorAll("[data-pg]").forEach((el) => { el.style.marginTop = ""; delete el.dataset.pg; });
       page.style.minHeight = "";
+      editSheets = 1;
       return;
     }
     const top0 = () => page.getBoundingClientRect().top;
     const n = paginate(units, (el) => el.getBoundingClientRect().top - top0(), { margin: 64, heightOf: withNext });
     page.style.minHeight = `${n * PERIOD - GAP}px`;
+    editSheets = n;
+    thumbsLater();
   }
   page.addEventListener("copy", (e) => {
     e.preventDefault();
@@ -756,7 +764,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   }
   showModeBtn();
   const navToggle = btn("sidebar", "Navigation", () => toggleNav(), { keep: false });
-  const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: () => toggleNav() }, svgIcon(ICONS.bookmark));
+  const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: (e) => (phone() ? toggleNav() : railClick("bookmarks")(e)) }, svgIcon(ICONS.bookmark));
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
     frame.contentWindow?.print();
@@ -940,7 +948,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       group("Mode", modeBtn),
       group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
     ]],
-    ["print", "Print", [
+    ["print", "Export", [
       group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false })),
       group("Export", btn("download", "resume.json", () => download(), { big: true, keep: false, title: "Download your resume as resume.json" })),
     ]],
@@ -1005,13 +1013,94 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   function toggleRibbon(show) {
     rb.toggle(show);
   }
+
+  // ---------- navigation: Bookmarks (sections) or Pages (the sheets), like a PDF reader ----------
+  let navView = remember("mz-doc-nav-view") === "pages" ? "pages" : "bookmarks";
+  const bookmarkList = h("div.ed-doc-nav-list", { role: "tabpanel", "aria-label": "Bookmarks" });
+  const pageList = h("div.ed-doc-thumbs", { role: "tabpanel", "aria-label": "Pages" });
+  const viewTabs = [["bookmarks", "Bookmarks"], ["pages", "Pages"]].map(([v, label]) => h("button.ed-doc-nav-view", {
+    type: "button", role: "tab", dataset: { v }, onclick: () => setNavView(v),
+  }, label));
+  function setNavView(v) {
+    navView = v;
+    remember("mz-doc-nav-view", v);
+    showNavView();
+  }
+  function showNavView() {
+    viewTabs.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === navView)));
+    bookmarkList.hidden = navView !== "bookmarks";
+    pageList.hidden = navView !== "pages";
+    const open = !dialog?.classList.contains("is-nav-hidden");
+    navToggleRail.setAttribute("aria-pressed", String(open && navView === "bookmarks"));
+    pagesRail.setAttribute("aria-pressed", String(open && navView === "pages"));
+    if (navView === "pages" && open) thumbsLater(0);
+  }
+  /** A rail button opens its view; pressed again, it closes the panel. */
+  const railClick = (v) => () => {
+    const open = !dialog.classList.contains("is-nav-hidden");
+    if (open && navView === v) return toggleNav(false);
+    navView = v;
+    remember("mz-doc-nav-view", v);
+    toggleNav(true);
+    showNavView();
+  };
+  const pagesRail = h("button.ed-doc-rail-toggle.ed-doc-rail-pages", { type: "button", title: "Pages", "aria-label": "Pages", "aria-controls": "ed-doc-nav-panel", onclick: railClick("pages") }, svgIcon(ICONS.file));
+
+  // thumbnails: each sheet drawn small from what's on screen
+  const THUMB_W = 112;
+  let editSheets = 1;
+  let previewSheets = 1;
+  let thumbTimer = null;
+  const thumbsLater = (ms = 500) => {
+    clearTimeout(thumbTimer);
+    thumbTimer = setTimeout(drawThumbs, ms);
+  };
+  function drawThumbs() {
+    if (dialog.classList.contains("is-nav-hidden") || navView !== "pages") return;
+    const s = THUMB_W / PAGE_WIDTH;
+    const inPreview = mode === "preview";
+    const n = inPreview ? previewSheets : editSheets;
+    let html = "";
+    if (inPreview) {
+      try { html = `<!doctype html>${frame.contentDocument.documentElement.outerHTML}`; } catch { html = ""; }
+    }
+    const source = inPreview ? null : page.cloneNode(true);
+    source?.removeAttribute("contenteditable");
+    source?.removeAttribute("id");
+    source?.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+    pageList.replaceChildren(...Array.from({ length: n }, (_, k) => {
+      const view = h("div.ed-doc-thumb-view", { style: { width: `${PAGE_WIDTH}px`, height: `${n * PERIOD}px`, transform: `scale(${s}) translateY(${-k * PERIOD}px)` } });
+      if (inPreview) view.appendChild(h("iframe", { srcdoc: html, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "", style: { width: `${PAGE_WIDTH}px`, height: `${n * PERIOD}px` } }));
+      else view.appendChild(k === n - 1 ? source : source.cloneNode(true));
+      return h("button.ed-doc-thumb", { type: "button", dataset: { k: String(k) }, "aria-label": `Page ${k + 1}`, onclick: () => goToSheet(k) },
+        h("span.ed-doc-thumb-paper", { style: { width: `${THUMB_W}px`, height: `${Math.round(1056 * s)}px` } }, view),
+        h("span.ed-doc-thumb-num", String(k + 1)));
+    }));
+    markThumb();
+  }
+  function sheetTop(k) {
+    if (mode === "preview") return paper.offsetTop + k * PERIOD * (paper.getBoundingClientRect().width / PAGE_WIDTH || 1);
+    return page.offsetTop + k * PERIOD;
+  }
+  function goToSheet(k) {
+    if (phone()) toggleNav(false);
+    canvas.scrollTo({ top: Math.max(0, sheetTop(k) - 16), behavior: "smooth" });
+  }
+  function markThumb() {
+    const thumbs = [...pageList.children];
+    if (!thumbs.length) return;
+    let cur = 0;
+    thumbs.forEach((_, k) => { if (canvas.scrollTop + canvas.clientHeight / 3 >= sheetTop(k)) cur = k; });
+    thumbs.forEach((t, k) => (k === cur ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
+  }
   function toggleNav(show) {
     const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
     dialog.classList.toggle("is-nav-hidden", hidden);
     if (!phone()) remember("mz-doc-nav", hidden ? "hidden" : "shown");
     navToggle.setAttribute("aria-pressed", String(!hidden));
     navToggleRail.setAttribute("aria-expanded", String(!hidden));
-    navToggleRail.title = navToggleRail.ariaLabel = hidden ? "Show section names" : "Hide section names";
+    navToggleRail.title = navToggleRail.ariaLabel = "Bookmarks";
+    showNavView();
   }
 
 
@@ -1031,6 +1120,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       // the preview splits into sheets where print would break
       n = paginate(themeUnits(d), (el) => el.getBoundingClientRect().top + d.defaultView.scrollY, { margin: 48, heightOf: withNext });
       height = n * PERIOD - GAP;
+      previewSheets = n;
+      thumbsLater();
     } catch {
       /* a registry theme: its page can't be read, so it shows as one long sheet */
       n = 1;
@@ -1053,7 +1144,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     status.textContent = "Updating…";
     return renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => new Promise((done) => {
       if (mine !== token) return done();
-      frame.setAttribute("sandbox", r.native ? "allow-same-origin allow-modals" : "allow-modals");
+      // scripts never run in the preview (no allow-scripts); same-origin only lets this page read it to split it into sheets
+      frame.setAttribute("sandbox", "allow-same-origin allow-modals");
       frame.onload = () => {
         // printing gets the theme as it is, without the on-screen sheet spacing
         try {
@@ -1079,12 +1171,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     showModeBtn();
     page.hidden = v !== "edit";
     if (v === "edit") requestAnimationFrame(sheets);
+    thumbsLater(v === "edit" ? 300 : 900);
     preview.hidden = v !== "preview";
     dialog.dataset.mode = v;
     return v === "preview" ? renderPreview() : Promise.resolve();
   }
 
   const canvas = h("main.ed-doc-canvas", page, preview);
+  canvas.addEventListener("scroll", () => requestAnimationFrame(markThumb), { passive: true });
   const dialog = h("dialog.ed-doc", { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
   const ro = new ResizeObserver(() => {
     fit();
