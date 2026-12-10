@@ -775,8 +775,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       c.setAttribute("aria-pressed", String(themeScope === "json" ? n === jsonTheme() : n === themeOf()));
       // the registry can't draw this site's own theme
       const own = n === OWN_THEME.name && themeScope !== "site";
-      c.disabled = own && themeScope === "json";
-      c.title = own ? (themeScope === "json" ? "Only mz-portfolio can show mz-portfolio Default" : "Applies to mz-portfolio only; jsonresume keeps its theme") : "";
+      c.disabled = own;
+      c.title = own ? "jsonresume can't show mz-portfolio Default: choose mz-portfolio above to use it" : "";
     });
     const odd = [...new Set([current, defaultTheme()])].filter((n) => n && n !== OWN_THEME.name && !OFFICIAL_THEMES.includes(n));
     const extra = odd.map((n) => card(n, labelOf(n), h("span.ed-theme-noimg", svgIcon(ICONS.doc))));
