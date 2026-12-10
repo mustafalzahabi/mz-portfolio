@@ -727,8 +727,10 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     themePic, h("span.ed-theme-pick-label", themeNow, h("span.ed-theme-caret", { "aria-hidden": "true" }, "▾")));
   const themeGroup = group("Theme", themesBtn, resetBtn);
   const viewBtn = (v, icon, label) => {
-    const el = btn(icon, label, () => setMode(v), { big: true, keep: false });
+    // in the editor, a preview button pressed again goes back to editing
+    const el = btn(icon, label, () => setMode(!readOnly && v === "preview" && mode === "preview" ? "edit" : v), { big: true, keep: false });
     el.dataset.v = v;
+    el.dataset.label = label;
     el.setAttribute("aria-pressed", String(v === mode));
     return el;
   };
@@ -912,7 +914,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       partsGroup,
       group("Sections", sectionMenu),
     ]],
-    ["design", "Design", [themeGroup, group("Check", btn("eye", "Print preview", () => setMode("preview"), { big: true, keep: false }))]],
+    ["design", "Design", [themeGroup, group("Check", viewBtn("preview", "eye", "Print preview"))]],
     ["view", "View", [
       group("Views", viewBtn("edit", "pencil", "Edit"), viewBtn("preview", "eye", "Print preview")),
       group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
@@ -950,7 +952,12 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const panels = TABS.map(([k, , groups]) => h("div.ed-rb-panel", { role: "tabpanel", id: `ed-rb-panel-${k}`, "aria-labelledby": `ed-rb-tab-${k}`, hidden: k !== tab }, ...groups));
   // buttons in the ribbon don't take the caret out of the page
   panels.forEach((x) => x.addEventListener("mousedown", (e) => e.target.closest("button") && e.preventDefault()));
+  // an editing tool used during the preview: show the page again first
+  panels.forEach((x, i) => !readOnly && ["home", "insert"].includes(TABS[i][0]) && x.addEventListener("click", (e) => {
+    if (mode === "preview" && e.target.closest("button")) setMode("edit");
+  }, true));
   function selectTab(k) {
+    if (!readOnly && mode === "preview" && (k === "home" || k === "insert")) setMode("edit");
     tab = k;
     remember(readOnly ? "mz-doc-view-tab" : "mz-doc-tab", k);
     tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(TABS[i][0] === k)));
@@ -1044,7 +1051,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   };
   function setMode(v) {
     mode = v;
-    dialog.querySelectorAll(".ed-rb-panel [data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+    dialog.querySelectorAll(".ed-rb-panel [data-v]").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.v === v));
+      if (!readOnly && b.dataset.v === "preview") {
+        const back = v === "preview";
+        b.querySelector("span:not(.icon)").textContent = back ? "Back to editing" : b.dataset.label;
+        b.title = back ? "Back to editing" : b.dataset.label;
+      }
+    });
     page.hidden = v !== "edit";
     preview.hidden = v !== "preview";
     dialog.dataset.mode = v;
@@ -1086,6 +1100,11 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       return;
     }
     if (readOnly) return;
+    if (e.key === "Escape" && mode === "preview" && !dialog.querySelector(".ed-theme-gallery")) {
+      e.preventDefault(); // Esc leaves the preview, not the editor
+      setMode("edit");
+      return;
+    }
     if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
       e.shiftKey ? redo() : undo();
