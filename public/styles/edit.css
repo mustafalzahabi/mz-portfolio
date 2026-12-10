@@ -3159,3 +3159,9 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-post-print-paper { margin: 0 auto; }
 .ed-post-print-mark { position: absolute; left: 0; right: 0; z-index: 2; text-align: center; font-family: Georgia, serif; line-height: 1; color: dimgray; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 10%; }
 .ed-post-page[hidden] { display: none !important; }
+
+/* tab editor (the post window): HTML typed in place in a code face; a web address shows its settings */
+.ed-post-page .ed-post-html { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.6; white-space: pre; overflow-x: auto; tab-size: 2; }
+.ed-post-web[hidden] { display: none; }
+.ed-post-web { margin-top: 0.5rem; }
+.ed-tab-doc .ed-post-title { margin-bottom: 1rem; }

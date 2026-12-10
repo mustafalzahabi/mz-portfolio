@@ -32,18 +32,23 @@ export const postEditorOpen = () => !!open;
  * @param {() => void} o.onDeleted
  * @param {() => void} o.onClose         the window was closed
  */
-export async function editPostOnPage(article, post, { onSaved, onDeleted, onClose = () => {} }) {
+export async function editPostOnPage(article, post, { onSaved, onDeleted, onClose = () => {}, tab = null }) {
   if (open) return;
   article.classList.add("ed-post-editing");
   let p;
-  try {
-    p = await loadPost(post);
-  } catch (e) {
-    toast(e.message, "error");
-    return;
+  if (tab) {
+    // a custom tab: its name and its text; HTML tabs keep their HTML until it's edited elsewhere
+    p = { title: tab.label(), body: tab.type() === "html" ? htmlToMarkdown(tab.content()) : tab.content(), tags: [], draft: false };
+  } else {
+    try {
+      p = await loadPost(post);
+    } catch (e) {
+      toast(e.message, "error");
+      return;
+    }
   }
-  const isNew = !p.gistId;
-  const kind = () => `post-${slugify(p.slug || p.title || "new")}`;
+  const isNew = !tab && !p.gistId;
+  const kind = () => (tab ? `tab-${tab.slug}` : `post-${slugify(p.slug || p.title || "new")}`);
 
   // ---------- save state, in the title bar ----------
   const saveState = h("span.ed-doc-save", { role: "status", "aria-live": "polite" });
@@ -51,8 +56,17 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     saveState.textContent = text;
     saveState.dataset.tone = tone;
   };
-  showState(isNew ? "New post · not published" : "Published", isNew ? "warn" : "ok");
+  showState(tab ? "" : isNew ? "New post · not published" : "Published", isNew ? "warn" : "ok");
   const touch = () => {
+    if (tab) {
+      // a tab is part of the portfolio: it publishes with it
+      if (htmlMode) tab.set("html", htmlArea.value);
+      else if (!htmlKept()) tab.set("markdown", p.body);
+      tab.setLabel(p.title);
+      showState("Changed · publish your portfolio to keep it", "warn");
+      stats();
+      return;
+    }
     p.dirty = true;
     savePostDraft(p);
     showState("Draft kept on this device · not saved", "warn");
@@ -78,7 +92,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     el.classList.toggle("is-empty", !el.textContent.trim());
     return el;
   };
-  const title = plain("h1", p.title, "Post title", (v) => (p.title = v), ".ed-post-title");
+  const title = plain("h1", p.title, tab ? "Tab name" : "Post title", (v) => (p.title = v), ".ed-post-title");
   const lead = plain("p", p.description, "A one-line description (shown on the blog and in link previews)", (v) => (p.description = v), ".ed-post-lead");
 
   const date = h("input.ed-date-input.ed-post-date", { size: 10, type: "text", inputmode: "numeric", placeholder: "YYYY-MM-DD", "aria-label": "Date", value: p.date || "" });
@@ -114,6 +128,22 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const growMd = () => { mdArea.style.height = "auto"; mdArea.style.height = `${mdArea.scrollHeight}px`; };
   mdArea.addEventListener("input", growMd);
   let markdownMode = remember("mz-post-md") === "1";
+  // tabs also have HTML: typed in the same place; it's the tab's own HTML until Write or Markdown change the text
+  const htmlArea = h("textarea.ed-post-md.ed-post-html", { spellcheck: "false", autocapitalize: "off", "aria-label": "Tab content (HTML)", hidden: true, rows: 1, placeholder: "<h2>Hello</h2>\n<p>Write HTML here. CSS and JavaScript run in the live tab.</p>" });
+  const growHtml = () => { htmlArea.style.height = "auto"; htmlArea.style.height = `${htmlArea.scrollHeight}px`; };
+  let htmlMode = false;
+  let htmlSource = tab && tab.type() === "html" ? tab.content() : null; // the tab's HTML, kept as typed
+  let htmlBase = htmlSource === null ? null : p.body;                    // the text it showed as, to tell if it changed
+  const htmlKept = () => htmlSource !== null && p.body === htmlBase;
+  const prettyHtml = (x) => x.replace(/></g, ">\n<").replace(/\n<\/(li|a|strong|em|code|s)>/g, "</$1>");
+  htmlArea.addEventListener("input", () => {
+    growHtml();
+    htmlSource = htmlArea.value;
+    p.body = htmlToMarkdown(htmlSource);
+    htmlBase = p.body;
+    outlineLater();
+    touch();
+  });
   const drawSurface = () => {
     surface.innerHTML = p.body.trim() ? markdownToHtml(p.body) : "";
     surface.classList.toggle("is-empty", !p.body.trim());
@@ -146,7 +176,8 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     touch();
   });
   function setMarkdown(on) {
-    if (!on) p.body = mdArea.value;
+    if (htmlMode) leaveHtml();
+    else if (!on) p.body = mdArea.value;
     else fromSurface();
     markdownMode = on;
     remember("mz-post-md", on ? "1" : "0");
@@ -154,16 +185,38 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     else drawSurface();
     surface.hidden = on;
     mdArea.hidden = !on;
+    htmlArea.hidden = true;
     if (on) requestAnimationFrame(growMd);
     showMode();
     (on ? mdArea : surface).focus();
     drawOutline();
   }
 
-  const page = h("article.ed-post-page",
-    title, lead,
-    h("p.ed-post-meta", h("label.ed-inline-label", svgIcon(ICONS.clock), date), " · ", readTime),
-    tags, cover, surface, mdArea);
+  function setHtml() {
+    if (htmlMode) return;
+    if (markdownMode) p.body = mdArea.value;
+    else fromSurface();
+    htmlMode = true;
+    htmlArea.value = htmlKept() ? htmlSource : prettyHtml(markdownToHtml(p.body));
+    surface.hidden = mdArea.hidden = true;
+    htmlArea.hidden = false;
+    requestAnimationFrame(growHtml);
+    showMode();
+    htmlArea.focus();
+    drawOutline();
+  }
+  function leaveHtml() {
+    htmlMode = false;
+    htmlArea.hidden = true;
+  }
+  // web-address tabs show their settings in place of the text
+  const webBox = tab?.webPane ? h("div.ed-post-web", tab.webPane) : null;
+  const page = tab
+    ? h("article.ed-post-page.ed-tab-doc", title, webBox, surface, mdArea, htmlArea)
+    : h("article.ed-post-page",
+      title, lead,
+      h("p.ed-post-meta", h("label.ed-inline-label", svgIcon(ICONS.clock), date), " · ", readTime),
+      tags, cover, surface, mdArea);
 
   // ---------- formatting, on whichever surface is showing ----------
   const sel = () => getSelection();
@@ -189,34 +242,39 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     return false;
   };
   const block = (tag) => exec("formatBlock", inBlock(tag) ? "p" : tag);
+  const textView = () => (htmlMode ? htmlArea : mdArea);
   const md = (before, after = "", fallback = "") => {
-    const { selectionStart: a, selectionEnd: b, value: v } = mdArea;
+    const area = textView();
+    const { selectionStart: a, selectionEnd: b, value: v } = area;
     const inner = v.slice(a, b) || fallback;
-    mdArea.value = v.slice(0, a) + before + inner + after + v.slice(b);
-    mdArea.focus();
-    mdArea.setSelectionRange(a + before.length, a + before.length + inner.length);
-    mdArea.dispatchEvent(new Event("input"));
+    area.value = v.slice(0, a) + before + inner + after + v.slice(b);
+    area.focus();
+    area.setSelectionRange(a + before.length, a + before.length + inner.length);
+    area.dispatchEvent(new Event("input"));
   };
   const linePrefix = (prefix) => {
-    const a = mdArea.value.lastIndexOf("\n", mdArea.selectionStart - 1) + 1;
-    mdArea.setSelectionRange(a, a);
+    const area = textView();
+    const a = area.value.lastIndexOf("\n", area.selectionStart - 1) + 1;
+    area.setSelectionRange(a, a);
     md(prefix);
   };
-  const run = (writeFn, mdFn) => () => (markdownMode ? mdFn() : writeFn());
+  // the HTML view gets tags; Markdown its marks; Write formats directly
+  const run = (writeFn, mdFn, htmlFn = mdFn) => () => (htmlMode ? htmlFn() : markdownMode ? mdFn() : writeFn());
+  const tag = (t, fallback) => () => md(`<${t}>`, `</${t}>`, fallback);
   const C = {
-    undo: () => (markdownMode ? (mdArea.focus(), document.execCommand("undo")) : exec("undo")),
-    redo: () => (markdownMode ? (mdArea.focus(), document.execCommand("redo")) : exec("redo")),
-    bold: run(() => exec("bold"), () => md("**", "**", "bold")),
-    italic: run(() => exec("italic"), () => md("*", "*", "italic")),
-    strike: run(() => exec("strikeThrough"), () => md("~~", "~~", "text")),
-    code: run(() => exec("insertHTML", `<code>${escapeHtml(sel().toString() || "code")}</code>&#8203;`), () => md("`", "`", "code")),
-    heading: run(() => block("h2"), () => linePrefix("## ")),
-    subheading: run(() => block("h3"), () => linePrefix("### ")),
-    list: run(() => exec("insertUnorderedList"), () => linePrefix("- ")),
-    ordered: run(() => exec("insertOrderedList"), () => linePrefix("1. ")),
-    quote: run(() => block("blockquote"), () => linePrefix("> ")),
-    codeBlock: run(() => block("pre"), () => md("\n```\n", "\n```\n", "code")),
-    divider: run(() => exec("insertHorizontalRule"), () => md("\n\n---\n\n")),
+    undo: () => (markdownMode || htmlMode ? (textView().focus(), document.execCommand("undo")) : exec("undo")),
+    redo: () => (markdownMode || htmlMode ? (textView().focus(), document.execCommand("redo")) : exec("redo")),
+    bold: run(() => exec("bold"), () => md("**", "**", "bold"), tag("strong", "bold")),
+    italic: run(() => exec("italic"), () => md("*", "*", "italic"), tag("em", "italic")),
+    strike: run(() => exec("strikeThrough"), () => md("~~", "~~", "text"), tag("s", "text")),
+    code: run(() => exec("insertHTML", `<code>${escapeHtml(sel().toString() || "code")}</code>&#8203;`), () => md("`", "`", "code"), tag("code", "code")),
+    heading: run(() => block("h2"), () => linePrefix("## "), tag("h2", "Heading")),
+    subheading: run(() => block("h3"), () => linePrefix("### "), tag("h3", "Subheading")),
+    list: run(() => exec("insertUnorderedList"), () => linePrefix("- "), () => md("<ul>\n  <li>", "</li>\n</ul>", "item")),
+    ordered: run(() => exec("insertOrderedList"), () => linePrefix("1. "), () => md("<ol>\n  <li>", "</li>\n</ol>", "item")),
+    quote: run(() => block("blockquote"), () => linePrefix("> "), tag("blockquote", "quote")),
+    codeBlock: run(() => block("pre"), () => md("\n```\n", "\n```\n", "code"), () => md("<pre><code>", "</code></pre>", "code")),
+    divider: run(() => exec("insertHorizontalRule"), () => md("\n\n---\n\n"), () => md("\n<hr>\n")),
   };
   const clip = {
     cut: () => document.execCommand("cut"),
@@ -224,7 +282,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     paste: async () => {
       try {
         const text = await navigator.clipboard.readText();
-        if (markdownMode) md(text);
+        if (markdownMode || htmlMode) md(text);
         else exec("insertText", text);
       } catch {
         toast("Your browser keeps the clipboard private here: press Ctrl+V (⌘V) to paste.");
@@ -254,12 +312,14 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     url.addEventListener("change", finish);
   }
   const linkBtn = rbButton("link", "Link", () => ask(linkBtn, "Link", (href, label) => {
+    if (htmlMode) return md(`<a href="${escapeHtml(href)}">`, "</a>", label || "link text");
     if (markdownMode) return md("[", `](${href})`, label || "link text");
     restore();
     if (sel().isCollapsed || label) exec("insertHTML", `<a href="${escapeHtml(href)}">${escapeHtml(label || sel().toString() || href)}</a>`);
     else exec("createLink", href);
   }));
   const imageBtn = rbButton("image", "Picture", () => ask(imageBtn, "Picture", (src, alt) => {
+    if (htmlMode) return md(`<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`);
     if (markdownMode) return md(`![${alt.replace(/[[\]]/g, "")}](${src})`);
     restore();
     exec("insertHTML", `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`);
@@ -352,8 +412,9 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   };
 
   // ---------- save ----------
-  const saveBtn = h("button.btn.btn-primary.ed-doc-publish", { type: "button" }, isNew ? "Publish post" : "Save post");
+  const saveBtn = h("button.btn.btn-primary.ed-doc-publish", { type: "button" }, tab ? "Done" : isNew ? "Publish post" : "Save post");
   async function save() {
+    if (tab) return dialog.close(); // the tab's changes are already in the portfolio; it publishes with it
     if (!markdownMode) fromSurface();
     if (!p.title.trim()) {
       title.focus();
@@ -383,26 +444,29 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
 
   // ---------- the ribbon ----------
   // View → one switch for how the post shows: written, as Markdown, or as it prints
-  const printView = createPostPrint({ post: () => { if (!markdownMode) fromSurface(); else p.body = mdArea.value; return p; }, onPages: (t) => (pagesInfo.textContent = t) });
+  const printView = createPostPrint({ post: () => { if (htmlMode) { /* p.body follows the HTML */ } else if (!markdownMode) fromSurface(); else p.body = mdArea.value; return p; }, onPages: (t) => (pagesInfo.textContent = t) });
   const pagesInfo = h("span.ed-doc-prints");
   const modeBtns = {
     write: rbButton("pencil", "Write", () => toMode("write"), { big: true, keep: false, title: "Write with formatting, as it shows on the blog" }),
     markdown: rbButton("markdown", "Markdown", () => toMode("markdown"), { big: true, keep: false, title: "The same text as Markdown" }),
+    html: tab ? rbButton("code", "HTML", () => toMode("html"), { big: true, keep: false, title: "The same content as HTML: edit tags, add CSS and JavaScript" }) : null,
     print: rbButton("print", "Print layout", () => toMode("print"), { big: true, keep: false, title: "How it looks printed, page by page (Ctrl+P)" }),
   };
   function toMode(m) {
     if (m === "print") return rb.selectTab("print");
     if (printView.shown) rb.selectTab("home");
-    if ((m === "markdown") !== markdownMode) setMarkdown(m === "markdown");
+    if (m === "html") setHtml();
+    else if (htmlMode || (m === "markdown") !== markdownMode) setMarkdown(m === "markdown");
+    if (tab) remember("mz-tab-view", m);
     showMode();
   }
   function showMode() {
-    const now = printView.shown ? "print" : markdownMode ? "markdown" : "write";
-    Object.entries(modeBtns).forEach(([k, b2]) => b2.setAttribute("aria-pressed", String(k === now)));
+    const now = printView.shown ? "print" : htmlMode ? "html" : markdownMode ? "markdown" : "write";
+    Object.entries(modeBtns).forEach(([k, b2]) => b2?.setAttribute("aria-pressed", String(k === now)));
   }
   function onTab(k) {
     if (k === "print" && !printView.shown) {
-      if (!markdownMode) fromSurface();
+      if (!markdownMode && !htmlMode) fromSurface();
       page.hidden = true;
       printView.show();
       canvas.scrollTop = 0;
@@ -419,6 +483,12 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const railBtn = h("button.ed-doc-rail-toggle", { type: "button", title: "Sections", "aria-label": "Sections", "aria-controls": "ed-post-nav-panel", onclick: () => toggleNav() }, svgIcon(ICONS.bookmark));
   const nav = h("nav.ed-doc-nav.ed-post-nav", { "aria-label": "Sections" }, h("div.ed-doc-rail", railBtn), navPanel);
   function headings() {
+    if (htmlMode) {
+      const out = [];
+      const re = /<h([1-4])[^>]*>([\s\S]*?)<\/h\1>/gi;
+      for (let m; (m = re.exec(htmlArea.value));) out.push({ level: Number(m[1]), text: m[2].replace(/<[^>]+>/g, "").trim(), at: m.index });
+      return out.filter((x) => x.text);
+    }
     if (markdownMode) {
       let inCode = false;
       return mdArea.value.split("\n").map((line, i) => {
@@ -439,6 +509,12 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       getSelection().removeAllRanges();
       getSelection().addRange(r);
       surface.focus({ preventScroll: true });
+    } else if (x.at !== undefined) {
+      htmlArea.focus({ preventScroll: true });
+      htmlArea.setSelectionRange(x.at, x.at);
+      const before = htmlArea.value.slice(0, x.at).split("\n").length;
+      const lh = parseFloat(getComputedStyle(htmlArea).lineHeight) || 22;
+      canvas.scrollTop = htmlArea.offsetTop + before * lh - canvas.clientHeight / 4;
     } else {
       const lines = mdArea.value.split("\n");
       const at = lines.slice(0, x.line).reduce((n, l) => n + l.length + 1, 0);
@@ -505,17 +581,17 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
         rbGroup("Paragraph", b("heading", "Heading", "heading", { big: true }), b("heading", "Subheading", "subheading"), b("list", "Bullets", "list"), b("listOrdered", "Numbered", "ordered"), b("quote", "Quote", "quote")),
       ]],
       ["insert", "Insert", [
-        rbGroup("Media", imageBtn, linkBtn, rbButton("camera", "Cover", () => cover.querySelector("button")?.click(), { keep: false, title: "Add or change the cover image" })),
+        rbGroup("Media", imageBtn, linkBtn, tab ? null : rbButton("camera", "Cover", () => cover.querySelector("button")?.click(), { keep: false, title: "Add or change the cover image" })),
         rbGroup("Blocks", b("codeBlock", "Code block", "codeBlock", { big: true }), b("divider", "Divider", "divider")),
       ]],
-      ["post", "Post", [
+      tab ? ["tab", "Tab", tab.tools] : ["post", "Post", [
         rbGroup("Status", status),
         rbGroup("Link", addrBtn, origBtn),
         isNew ? null : rbGroup("Remove", rbButton("trash", "Delete post", remove, { big: true, keep: false, cls: ".is-danger" })),
       ]],
       ["print", "Print", printView.groups],
       ["view", "View", [
-        rbGroup("View", modeBtns.write, modeBtns.markdown, modeBtns.print),
+        rbGroup("View", modeBtns.write, modeBtns.markdown, modeBtns.html, modeBtns.print),
         rbGroup("Show", navCheck, ribbonCheck),
         rbGroup("Zoom", actualBig, rbButton("minus", "Zoom out", () => zoom.step(-1), { keep: false }), rbButton("plus", "Zoom in", () => zoom.step(1), { keep: false })),
       ]],
@@ -534,14 +610,15 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   stats();
 
   // ---------- the window ----------
-  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: "Close the post", "aria-label": "Close the post", onclick: () => dialog.close() }, svgIcon(ICONS.close));
+  const closeLabel = tab ? "Close the tab editor" : "Close the post";
+  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: closeLabel, "aria-label": closeLabel, onclick: () => dialog.close() }, svgIcon(ICONS.close));
   const canvas = h("main.ed-doc-canvas", page, printView.el);
-  const dialog = h("dialog.ed-doc.ed-post-doc.is-nav-hidden", { "aria-label": "Post editor" },
+  const dialog = h(`dialog.ed-doc.ed-post-doc.is-nav-hidden${tab ? ".ed-tab-doc-window" : ""}`, { "aria-label": tab ? "Tab editor" : "Post editor" },
     h("header.ed-doc-ribbon",
-      h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.blog), "Post"), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
+      h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS[tab ? "doc" : "blog"]), tab ? "Tab" : "Post"), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
       rb.body),
     h("div.ed-doc-body", nav, canvas),
-    h("footer.ed-doc-status", h("span.ed-doc-where", "Ctrl+S saves"), h("span.ed-rb-spacer"), pagesInfo, words, minutes, zoom.bar));
+    h("footer.ed-doc-status", h("span.ed-doc-where", tab ? "Publish your portfolio to keep changes" : "Ctrl+S saves"), h("span.ed-rb-spacer"), pagesInfo, words, minutes, zoom.bar));
   canvas.addEventListener("wheel", (e) => {
     if (!e.ctrlKey || phone()) return;
     e.preventDefault();
@@ -565,10 +642,10 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     } else if (k === "s") {
       e.preventDefault();
       save();
-    } else if ((k === "b" || k === "i") && (surface.contains(e.target) || e.target === mdArea)) {
+    } else if ((k === "b" || k === "i") && (surface.contains(e.target) || e.target === mdArea || e.target === htmlArea)) {
       e.preventDefault();
       C[k === "b" ? "bold" : "italic"]();
-    } else if (k === "k" && (surface.contains(e.target) || e.target === mdArea)) {
+    } else if (k === "k" && (surface.contains(e.target) || e.target === mdArea || e.target === htmlArea)) {
       e.preventDefault();
       linkBtn.click();
     }
@@ -579,7 +656,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   });
   dialog.addEventListener("close", () => {
     clearTimeout(timer);
-    if (!markdownMode) fromSurface();
+    if (!markdownMode && !htmlMode) fromSurface();
     dialog.remove();
     open = null;
     article.classList.remove("ed-post-editing");
@@ -593,16 +670,33 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   applyZoom(zoom.value);
   canvas.addEventListener("scroll", () => requestAnimationFrame(markOutline), { passive: true });
   canvas.addEventListener("pointerdown", () => phone() && !dialog.classList.contains("is-nav-hidden") && toggleNav(false));
+  // a tab opens in the view it was last edited in; an HTML tab in HTML
+  const tabView = tab && (tab.type() === "html" ? "html" : remember("mz-tab-view"));
+  if (tab) markdownMode = tabView === "markdown";
   if (markdownMode) {
     mdArea.value = p.body;
     surface.hidden = true;
     mdArea.hidden = false;
     requestAnimationFrame(growMd);
   } else drawSurface();
+  if (tabView === "html") setHtml();
+  // Tab → Content: text (the three views) or a web address (its settings in place of the text)
+  if (tab) {
+    const showWeb = (on) => {
+      webBox.hidden = !on;
+      surface.hidden = on || markdownMode || htmlMode;
+      mdArea.hidden = on || !markdownMode || htmlMode;
+      htmlArea.hidden = on || !htmlMode;
+      Object.entries(modeBtns).forEach(([k, b2]) => { if (b2 && k !== "print") b2.disabled = on; });
+      drawOutline();
+    };
+    tab.hook.showWeb = showWeb;
+    showWeb(tab.isWeb());
+  }
   drawOutline();
   toggleNav(!phone() && remember("mz-post-nav") !== "hidden");
   dialog.showModal();
   open = dialog;
-  (isNew && !p.title ? title : markdownMode ? mdArea : surface).focus();
+  if (!tab?.isWeb?.()) (isNew && !p.title ? title : htmlMode ? htmlArea : markdownMode ? mdArea : surface).focus();
   if (phone()) canvas.scrollTop = 0;
 }

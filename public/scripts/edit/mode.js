@@ -13,7 +13,6 @@ import { ICONS, networkIcon } from "../icons.js";
 import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
 import { markdownToHtml } from "../markdown.js";
-import { richEditor } from "./rich-editor.js";
 import { rbButton, rbGroup } from "./ribbon.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
 import { session, storage, myPortfolioPath, DRAFT_FILE as SHARED_DRAFT_FILE } from "../storage.js";
@@ -526,19 +525,6 @@ function decorateTab(slug) {
     ? `\`\`\`${t.language || ""}\n${t.content.replace(/\n$/, "")}\n\`\`\``
     : t.type === "markdown" ? t.content || "" : "";
 
-  // HTML: the code, and the live demo below (the page renders it from what's saved)
-  const htmlArea = h("textarea.input.ed-rich-md.ed-code-text", { spellcheck: "false", autocapitalize: "off", "aria-label": "HTML, CSS and JavaScript", placeholder: "<h1>Hello</h1>\n<style>h1 { color: tomato }</style>" });
-  htmlArea.value = t.type === "html" ? t.content || "" : "";
-  htmlArea.addEventListener("input", () => {
-    raw().content = htmlArea.value;
-    changed({ key: `tab.${i}.content` });
-  });
-  const htmlPane = h("div.ed-tab-pane", htmlArea,
-    h("div.ed-tab-row",
-      h("label.ed-tab-field", h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })),
-      h("p.ed-hint", "Runs in a locked-down frame below. It updates when you leave the code.")));
-  htmlArea.addEventListener("change", () => changed());
-
   // Web address: one field, and how visitors get there
   const url = h("input.input", { type: "url", inputmode: "url", placeholder: "https://…", "aria-label": "Web address", value: isWeb ? t.url || "" : "" });
   const how = (type) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String((isWeb ? t.type : "embed") === type), onclick: () => {
@@ -577,48 +563,51 @@ function decorateTab(slug) {
       ? "The tab opens the site in a new browser tab."
       : "Shown here when the site allows it. Video, music, design and document sites use their official players. Sites that refuse get a preview card that opens them."));
 
-  const mode = isWeb ? "web" : t.type === "html" ? "html" : undefined;
-  let converted = t.type !== "code";
-  const editor = richEditor({
-    id: "tab-rb",
-    storageKey: "mz-tab-editor",
-    label: "Tab content",
-    value: startMd,
-    mode,
-    uploadImage: (file) => uploadImage(`tab-${slug}`, file),
-    extraModes: [
-      { key: "html", label: "HTML", icon: "code", title: "A live HTML, CSS and JavaScript demo", pane: htmlPane },
-      { key: "web", label: "Web address", icon: "globe", title: "Show another site here, or link to it", pane: webPane },
-    ],
-    extraTabs: [tabTools],
-    onInput: (md) => {
-      if (!converted) {
-        converted = true;
-        raw().type = "markdown";
-        delete raw().language;
-      }
-      raw().content = md;
-      changed({ key: `tab.${i}.content` });
+  // the tab opens in the same window as blog posts: Write, Markdown and HTML views of one content,
+  // or a web address; Tab (ribbon) holds what kind it is, the order and delete
+  const hook = {};
+  const kindBtn = (web) => rbButton(web ? "globe" : "pencil", web ? "Web address" : "Text", () => {
+    if (web === (raw().type === "link" || raw().type === "embed")) return;
+    if (web) {
+      hook.showWeb?.(true);
+      requestAnimationFrame(() => url.focus());
+    } else {
+      raw().content = typeof raw().content === "string" ? raw().content : "";
+      setType("markdown");
+      hook.showWeb?.(false);
+    }
+    kinds.forEach((x, k) => x.setAttribute("aria-pressed", String((k === 1) === web)));
+  }, { big: true, keep: false, pressed: web === isWeb, title: web ? "Show another site here, or link to it" : "Text you write: Write, Markdown or HTML" });
+  const kinds = [kindBtn(false), kindBtn(true)];
+  tabTools[2].unshift(rbGroup("Content", ...kinds));
+  if (fromFile) toast("This tab shows a file from GitHub. Typing here replaces it with your own text.");
+  editPostOnPage(page, null, {
+    tab: {
+      slug,
+      hook,
+      tools: tabTools[2],
+      webPane,
+      isWeb: () => raw().type === "link" || raw().type === "embed",
+      label: () => raw().label || "",
+      setLabel: (v) => {
+        if (!v || v === raw().label) return;
+        raw().label = v;
+        changed({ key: `tab.${i}.label` });
+      },
+      type: () => (raw().type === "code" ? "markdown" : raw().type),
+      content: () => (raw().type === "code" ? startMd : typeof raw().content === "string" ? raw().content : ""),
+      set: (type, content) => {
+        if (raw().type === "link" || raw().type === "embed") return;
+        const r = raw();
+        if (r.type !== type) { r.type = type; delete r.language; delete r.url; }
+        if (r.content === content) return;
+        r.content = content;
+        changed({ key: `tab.${i}.content` });
+      },
     },
-    onMode: (m) => {
-      body.hidden = m === "write" || m === "markdown";
-      if (m === "write" || m === "markdown") {
-        if (raw().type !== "markdown" && raw().type !== "code") {
-          raw().content = editor.value;
-          setType("markdown");
-        }
-      } else if (m === "html") setType("html");
-      else if (m === "web") {
-        if (/^https:\/\//.test(raw().url || "")) setType(raw().type === "link" ? "link" : "embed");
-        requestAnimationFrame(() => url.focus());
-      }
-    },
+    // closing goes back to the portfolio, still editing it
+    onClose: () => navigate(`${api.state.base}/edit`),
   });
-  if (fromFile) {
-    body.before(h("p.ed-hint.ed-keep", "This tab shows a file from GitHub. Edit it there, or switch to Write to type its content here instead."));
-  }
-  body.hidden = !fromFile && (editor.mode === "write" || editor.mode === "markdown");
-  page.querySelector(".tab-page-head")?.after(editor.el);
 }
 
 /** A number box for heights (200 to 2000 px). */
