@@ -63,6 +63,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   };
   const prevChange = hooks.onChange;
+  const phone = () => matchMedia("(max-width: 899px)").matches;
   const themeOf = () => (readOnly && viewTheme) || normalizeConfig(doc().meta || {}).config.resume.theme;
   let typing = false;
   let mode = readOnly ? "preview" : "edit";
@@ -579,6 +580,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
 
   // ---------- ribbon ----------
   function goTo(k, label) {
+    if (phone()) toggleNav(false); // the sheet gives way to the page
     if (mode === "edit") {
       const target = page.querySelector(`#doc-${k}`);
       target?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -672,6 +674,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       ...extra,
       ...OFFICIAL_THEMES.map((n) => card(n, labelOf(n), thumb(n))));
     const extHead = h("h3.ed-theme-heading", "External themes");
+    const extNote = h("p.ed-theme-note", "Official JSON Resume themes, drawn by jsonresume.org from your published resume.");
     const empty = h("p.ed-theme-empty", { hidden: true }, "No theme by that name.");
     search.addEventListener("input", () => {
       const q = search.value.trim().toLowerCase();
@@ -685,16 +688,13 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
         g.hidden = !inGroup;
         shown += inGroup;
       }
-      extHead.hidden = grid.hidden;
+      extHead.hidden = extNote.hidden = grid.hidden;
       empty.hidden = shown > 0;
     });
-    const note = readOnly
-      ? "External themes are drawn by jsonresume.org."
-      : "Your pick is this site's theme; meta.theme (used by jsonresume.org) stays as it is. External themes are drawn by jsonresume.org from your published resume; Print preview shows your draft in the closest look we have.";
     const panel = h("div.ed-theme-gallery", { role: "dialog", "aria-label": "Choose a theme" },
       h("div.ed-theme-head", h("strong", "Themes"), search,
         h("button.ed-doc-btn.is-icon", { type: "button", "aria-label": "Close themes", title: "Close", onclick: () => close() }, svgIcon(ICONS.close))),
-      h("p.ed-theme-note", note), ownGrid, extHead, grid, empty);
+      ownGrid, extHead, extNote, grid, empty);
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -930,7 +930,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   if (!TABS.some(([k]) => k === tab)) tab = "home";
   const tabBtns = TABS.map(([k, label]) => h("button.ed-rb-tab", {
     type: "button", role: "tab", id: `ed-rb-tab-${k}`, "aria-controls": `ed-rb-panel-${k}`, "aria-selected": String(k === tab),
-    onclick: () => selectTab(k), ondblclick: () => toggleRibbon(),
+    // phones: tapping the open tab again tucks its tools away, like Word on a phone
+    onclick: () => (phone() && k === tab && !dialog.classList.contains("is-ribbon-collapsed") ? toggleRibbon(false) : selectTab(k)),
+    ondblclick: () => !phone() && toggleRibbon(),
   }, label));
   const panels = TABS.map(([k, , groups]) => h("div.ed-rb-panel", { role: "tabpanel", id: `ed-rb-panel-${k}`, "aria-labelledby": `ed-rb-tab-${k}`, hidden: k !== tab }, ...groups));
   // buttons in the ribbon don't take the caret out of the page
@@ -981,14 +983,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   function toggleRibbon(show) {
     const collapsed = show === undefined ? !dialog.classList.contains("is-ribbon-collapsed") : !show;
     dialog.classList.toggle("is-ribbon-collapsed", collapsed);
-    remember("mz-doc-ribbon", collapsed ? "collapsed" : "open");
+    if (!phone()) remember("mz-doc-ribbon", collapsed ? "collapsed" : "open");
     ribbonToggle.replaceChildren(svgIcon(ICONS[collapsed ? "chevronDown" : "chevronUp"]), h("span", collapsed ? "Show ribbon" : "Collapse ribbon"));
     ribbonToggle.title = collapsed ? "Show ribbon" : "Collapse ribbon";
   }
   function toggleNav(show) {
     const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
     dialog.classList.toggle("is-nav-hidden", hidden);
-    remember("mz-doc-nav", hidden ? "hidden" : "shown");
+    if (!phone()) remember("mz-doc-nav", hidden ? "hidden" : "shown");
     navToggle.setAttribute("aria-pressed", String(!hidden));
     navToggleRail.setAttribute("aria-expanded", String(!hidden));
     navToggleRail.title = navToggleRail.ariaLabel = hidden ? "Show section names" : "Hide section names";
@@ -1084,8 +1086,10 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   });
 
   document.body.appendChild(dialog);
-  toggleRibbon(remember("mz-doc-ribbon") !== "collapsed");
-  toggleNav(matchMedia("(max-width: 899px)").matches ? false : remember("mz-doc-nav") !== "hidden");
+  toggleRibbon(phone() || remember("mz-doc-ribbon") !== "collapsed");
+  toggleNav(phone() ? false : remember("mz-doc-nav") !== "hidden");
+  // phones: the sections sheet closes when you tap the page
+  canvas.addEventListener("pointerdown", () => phone() && !dialog.classList.contains("is-nav-hidden") && toggleNav(false));
   draw();
   showTheme();
   showSave();

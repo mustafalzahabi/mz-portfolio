@@ -1043,6 +1043,8 @@ function decorateProfile() {
     ...SECTIONS.filter((s) => !shown.has(s.key) && !hidden.includes(s.key)),
     ...(document.querySelector("#app .tabs") ? [] : [{ key: "page", label: "Page (its own tab)" }]),
   ];
+  // only ever one: an earlier pass (or a stale render) may have left its own
+  document.querySelectorAll("#view .ed-add-section-row").forEach((r) => r.remove());
   const sections = document.querySelector("#view .sections");
   if (sections && (addable.length || hidden.length)) {
     sections.appendChild(addSectionMenu(addable, hidden.map((key) => ({ key, label: SPEC[key]?.label || cap(key) })), {
