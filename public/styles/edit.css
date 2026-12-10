@@ -3062,3 +3062,5 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-theme-peek-frame { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: transparent; transition: opacity 0.2s ease; }
 .ed-theme-peek.is-loading .ed-theme-peek-frame { opacity: 0.35; }
 @media (prefers-reduced-motion: reduce) { .ed-theme-peek { animation: none; } .ed-theme-peek-frame { transition: none; } }
+.ed-theme-peek-pic { display: block; width: 100%; height: auto; }
+.ed-theme-peek-pic[hidden], .ed-theme-peek-frame[hidden] { display: none; }

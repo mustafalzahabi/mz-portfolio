@@ -11,7 +11,7 @@ import { ICONS } from "../icons.js";
 import { renderResume, CURATED_THEMES, OWN_THEME } from "../resume/index.js";
 import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-themes.js";
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
-import { ed, hooks, changed, undo, redo, setCfg } from "./core.js";
+import { ed, hooks, changed, undo, redo, setCfg, githubForPreview } from "./core.js";
 import { dropdown } from "../account.js";
 import { createRibbon, rbButton, rbGroup, remember, phone } from "./ribbon.js";
 import { paginate, themeUnits, withNext, GAP } from "./paginate.js";
@@ -62,6 +62,8 @@ export function openResumeViewer(o) {
 export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
   if (open || (readOnly && viewer)) return;
   const doc = () => (readOnly ? resume : ed.resume);
+  // official themes are drawn by jsonresume.org from a published resume: the viewer's, or the owner's GitHub
+  const regLogin = () => (readOnly ? login : githubForPreview()?.login || "");
   const themeParam = () => new URLSearchParams(location.search).get("theme");
   let viewTheme = (readOnly && themeParam()) || theme;
   const setThemeParam = (name) => {
@@ -831,7 +833,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     markCards();
     // a live look beside the gallery: rest on a card for a moment to see your resume in it
     const peekFrame = h("iframe.ed-theme-peek-frame", { title: "Theme preview", sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true" });
-    const peekBox = h("div.ed-theme-peek-box", peekFrame);
+    const peekPic = h("img.ed-theme-peek-pic", { alt: "", hidden: true, decoding: "async" });
+    const peekBox = h("div.ed-theme-peek-box", peekFrame, peekPic);
     const peekName = h("strong");
     const peekNote = h("span.ed-theme-peek-note");
     const peek = h("aside.ed-theme-peek", { "aria-live": "polite" }, h("div.ed-theme-peek-head", peekName, peekNote), peekBox);
@@ -844,10 +847,21 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       peekName.textContent = labelOf(name);
       peekNote.textContent = isNow ? "Current" : "Preview · click to apply";
       peek.classList.add("is-loading");
-      const got = peekCache.get(name) || renderResume(prune(structuredClone(doc())), name, { login: readOnly ? login : "" }).then((r) => r.html);
+      const got = peekCache.get(name) || renderResume(prune(structuredClone(doc())), name, { login: regLogin() }).then((r) => (r.theme === name || name === OWN_THEME.name ? { html: r.html, official: !!r.official } : { pic: picOf(name), notice: r.notice }));
       peekCache.set(name, got);
-      got.then((html) => {
+      got.then(({ html, pic, notice, official }) => {
         if (mine !== peekToken) return;
+        peekPic.hidden = !pic;
+        peekFrame.hidden = !!pic;
+        if (pic) {
+          // jsonresume.org can't draw it for this resume yet: its sample picture instead
+          peekPic.src = pic;
+          peekNote.textContent = `${isNow ? "Current" : "Sample picture · click to apply"} — ${notice.replace(/, so it's shown in this site's look\.|; until then it's shown in this site's look\./, ".")}`;
+          peekBox.style.setProperty("--peek-h", "0px");
+          peek.classList.remove("is-loading");
+          return;
+        }
+        if (official) peekNote.textContent += " · from your published resume";
         peekFrame.onload = () => {
           if (mine !== peekToken) return;
           const scale = peekBox.clientWidth / sheet.w;

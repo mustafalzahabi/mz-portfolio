@@ -1,11 +1,11 @@
-// ============================================================================
-// SERVICE WORKER â€” app shell offline + cached raw content
+﻿// ============================================================================
+// SERVICE WORKER Ã¢â‚¬â€ app shell offline + cached raw content
 // Navigations: network first, falling back to the cached shell (every path is
 // the SPA). Same-origin assets and raw GitHub/gist content: stale-while-
 // revalidate. GitHub API calls are not cached here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v91";
+const CACHE_NAME = "mz-portfolio-v92";
 const SHELL = "/index.html";
 // Everything the app loads, so a first visit works offline. tools/check.mjs
 // keeps this list in sync with the files on disk.
@@ -215,7 +215,7 @@ async function checkSubscriptions() {
       const fresh = items.filter((i) => !blog.seen.includes(i.guid));
       if (!fresh.length) continue;
       const one = fresh.length === 1;
-      await self.registration.showNotification(one ? `New post · ${blog.name}` : `${fresh.length} new posts · ${blog.name}`, {
+      await self.registration.showNotification(one ? `New post Â· ${blog.name}` : `${fresh.length} new posts Â· ${blog.name}`, {
         body: one ? fresh[0].title : fresh.slice(0, 3).map((i) => i.title).join("\n"),
         icon: "/assets/images/logo.svg",
         tag: blog.feed,

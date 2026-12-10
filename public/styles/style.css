@@ -1,4 +1,4 @@
-/*
+﻿/*
  * TwOP Architecture Color Scheme
  * The only stylesheet the page links. Component styles are imported parts
  * (they must come first: @import is only valid at the top of a file).
@@ -18,7 +18,7 @@
 @import url("resume-overlay.css?v=7");
 @import url("editor.css?v=7");
 @import url("account.css?v=11");
-@import url("edit.css?v=51");
+@import url("edit.css?v=52");
 @import url("ui.css?v=6");
 @import url("landing.css?v=6");
 @import url("ai.css?v=2");
@@ -28,7 +28,7 @@
    Ten input tokens (light mode). Dark mode is generated automatically with the
    TwOP "Functional Engine" formulas (oklch lightness inversion + chroma
    scaling), inlined as relative colors so every current browser supports it.
-   Usage: 50% canvas (b, s) · 40% structure (c, d, p, o, r, f) · 10% action (a, v)
+   Usage: 50% canvas (b, s) Â· 40% structure (c, d, p, o, r, f) Â· 10% action (a, v)
    NOTE: No external colors shall be used at all.
    ============================================================================ */
 :root {
@@ -52,7 +52,7 @@
   /* Contextual Pennant (Optional) */
   --prime: #3b3a5a;   /* brand: hero, logo accents, large type */
 
-  /* Colors Sail — static fallback (light only) for browsers without
+  /* Colors Sail â€” static fallback (light only) for browsers without
      relative color syntax; overridden in the @supports block below. */
   --color-b: var(--base);
   --color-c: var(--core);
@@ -89,7 +89,7 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
-/* Functional Engine (Control) — TwOP --dm-* formulas, inlined */
+/* Functional Engine (Control) â€” TwOP --dm-* formulas, inlined */
 @supports (color: oklch(from red l c h)) {
   :root {
     /* canvas */
@@ -111,13 +111,13 @@
   }
 }
 
-/* Derived shades — only mixes of the generated outputs */
+/* Derived shades â€” only mixes of the generated outputs */
 :root {
   --ink-muted: color-mix(in oklab, var(--color-c) 72%, var(--color-d));
   --ink-soft: color-mix(in oklab, var(--color-c) 55%, var(--color-b));
   --line: var(--color-d);
   --line-soft: color-mix(in oklab, var(--color-d) 45%, var(--color-b));
-  --line-strong: color-mix(in oklab, var(--color-d) 72%, var(--color-c)); /* form fields: ≥3:1 in both modes */
+  --line-strong: color-mix(in oklab, var(--color-d) 72%, var(--color-c)); /* form fields: â‰¥3:1 in both modes */
   --card: light-dark(color-mix(in oklab, var(--color-s) 55%, var(--color-b)), var(--color-s));
   --well: color-mix(in oklab, var(--color-s) 70%, var(--color-d));
   --tint-a: color-mix(in oklab, var(--color-a) 12%, var(--color-b));
