@@ -607,8 +607,11 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const statusPage = h("span.ed-doc-pageno", { "aria-live": "off" });
   const statusPrint = h("span.ed-doc-prints");
   // zoom, like Word's: − slider + and the percentage (click it for 100%)
-  let zoom = Math.min(2, Math.max(0.5, Number(remember("mz-doc-zoom")) || 1));
-  const zoomRange = h("input.ed-zoom-range", { type: "range", min: "50", max: "200", step: "10", value: String(Math.round(zoom * 100)), "aria-label": "Zoom", oninput: () => setZoom(zoomRange.value / 100) });
+  let zoom = Math.min(5, Math.max(0.1, Number(remember("mz-doc-zoom")) || 1));
+  // like Word's slider: 100% sits in the middle, 10% on the left, 500% on the right
+  const toSlider = (z) => (z <= 1 ? ((z - 0.1) / 0.9) * 50 : 50 + ((z - 1) / 4) * 50);
+  const fromSlider = (v) => (v <= 50 ? 0.1 + (v / 50) * 0.9 : 1 + ((v - 50) / 50) * 4);
+  const zoomRange = h("input.ed-zoom-range", { type: "range", min: "0", max: "100", step: "any", value: String(toSlider(zoom)), "aria-label": "Zoom", oninput: () => setZoom(Math.abs(zoomRange.value - 50) < 2 ? 1 : fromSlider(Number(zoomRange.value))) });
   const zoomPct = h("button.ed-zoom-pct", { type: "button", title: "Zoom to 100%", onclick: () => setZoom(1) });
   const zoomStep = (d, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => setZoom(Math.round(zoom * 10 + d) / 10) }, icon);
   const zoomBar = h("span.ed-zoom", zoomStep(-1, "−", "Zoom out"), zoomRange, zoomStep(1, "+", "Zoom in"), zoomPct);
@@ -792,9 +795,10 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   }
   showModeBtn();
   function setZoom(z) {
-    zoom = Math.min(2, Math.max(0.5, Math.round(z * 100) / 100));
+    zoom = Math.min(5, Math.max(0.1, Math.round(z * 100) / 100));
     remember("mz-doc-zoom", String(zoom));
-    zoomRange.value = String(Math.round(zoom * 100));
+    zoomRange.value = String(toSlider(zoom));
+    zoomRange.setAttribute("aria-valuetext", `${Math.round(zoom * 100)}%`);
     zoomPct.textContent = `${Math.round(zoom * 100)}%`;
     page.style.zoom = phone() || zoom === 1 ? "" : String(zoom);
     sheets();
@@ -802,7 +806,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   }
   const zoomGroup = group("Zoom",
     btn("search", "100%", () => setZoom(1), { big: true, keep: false, title: "Zoom to 100%" }),
-    btn("file", "Page width", () => setZoom(Math.max(0.5, Math.min(2, (canvas.clientWidth - 48) / sheet.w))), { keep: false, title: "Zoom so the page fills the width" }),
+    btn("file", "Page width", () => setZoom(Math.max(0.1, Math.min(5, (canvas.clientWidth - 48) / sheet.w))), { keep: false, title: "Zoom so the page fills the width" }),
     btn("minus", "Zoom out", () => setZoom(zoom - 0.1), { keep: false, cls: ".is-icon" }),
     btn("plus", "Zoom in", () => setZoom(zoom + 0.1), { keep: false, cls: ".is-icon" }));
   // View → Page size: the sheets on screen and the printed paper
