@@ -312,20 +312,21 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       actions: [{ label: "Copy link", icon: "copy", onclick: () => navigator.clipboard?.writeText(blogBase() + p.slug).then(() => toast("Link copied.")) }] });
     slugInput.focus();
   }, { big: true, keep: false, title: "The post's web address" });
-  addrBtn.appendChild(addrValue);
   const origValue = h("small.ed-post-meta-value");
   const origBtn = rbButton("external", "Original", () => {
     editPopover(origBtn, { title: "Original link", fields: [canonical], note: "If this post first appeared somewhere else, add that page here. Search engines then credit the original.",
       actions: [p.canonical ? { label: "Remove", icon: "trash", danger: true, onclick: () => { canonical.value = ""; p.canonical = ""; showMeta(); touch(); } } : null] });
     canonical.focus();
   }, { big: true, keep: false, title: "Where this post first appeared, if somewhere else" });
-  origBtn.appendChild(origValue);
   function showMeta() {
     addrValue.textContent = `/${p.slug || slugify(slugInput.value) || "…"}`;
     let host = "";
     try { host = p.canonical ? new URL(p.canonical).hostname.replace(/^www\./, "") : ""; } catch { /* not a URL */ }
     origValue.textContent = host || "None";
     origBtn.classList.toggle("is-unset", !host);
+    // the values show in the box and on hover, not on the buttons
+    addrBtn.title = `Web address: …/blog${addrValue.textContent}`;
+    origBtn.title = host ? `First published on ${host}` : "Where this post first appeared, if somewhere else";
   }
   slugInput.addEventListener("change", showMeta);
   canonical.addEventListener("change", showMeta);
