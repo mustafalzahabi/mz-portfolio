@@ -615,21 +615,25 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const stepZoom = (dir) => setZoom(dir > 0 ? PRESETS.find((p) => p > zoom + 0.001) ?? 5 : [...PRESETS].reverse().find((p) => p < zoom - 0.001) ?? 0.1);
   const zoomStep = (dir, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => stepZoom(dir) }, svgIcon(ICONS[icon]));
   const fitBtn = (m, icon, label, keys) => h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: `${label} (${keys})`, "aria-label": label, "aria-pressed": "false", dataset: { fit: m }, onclick: () => setFit(m) }, svgIcon(ICONS[icon]));
-  const fitBtns = [fitBtn("page", "fitPage", "Fit page", "Ctrl+0"), fitBtn("width", "fitWidth", "Fit width", "Ctrl+2")];
-  const zoomPctLabel = h("span");
+  const fitBtns = [fitBtn("page", "fitPage", "Fit page", "Ctrl+0"), fitBtn("width", "fitWidth", "Fit width", "Ctrl+2"), fitBtn("actual", "actualSize", "Actual size, 100%", "Ctrl+1")];
+  fitBtns[2].onclick = () => setZoom(1);
+  // the percentage is typed (any value from 10 to 500); ▾ lists the presets
+  const zoomPctLabel = h("input.ed-zoom-input", { type: "text", inputmode: "numeric", "aria-label": "Zoom percentage, 10 to 500",
+    onfocus: () => zoomPctLabel.select(),
+    onkeydown: (e) => {
+      if (e.key === "Enter") { e.preventDefault(); const v = parseFloat(zoomPctLabel.value); zoomPctLabel.blur(); if (v > 0) setZoom(v / 100); zoomPctLabel.value = `${Math.round(zoom * 100)}%`; }
+      else if (e.key === "Escape") { e.stopPropagation(); zoomPctLabel.blur(); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); stepZoom(e.key === "ArrowUp" ? 1 : -1); zoomPctLabel.select(); }
+    },
+    onblur: () => (zoomPctLabel.value = `${Math.round(zoom * 100)}%`) });
+  const showPct = () => { if (document.activeElement !== zoomPctLabel) zoomPctLabel.value = `${Math.round(zoom * 100)}%`; };
   const zoomPct = dropdown({
-    button: h("button.ed-zoom-pct", { type: "button", title: "Zoom presets" }, zoomPctLabel, " ▾"),
-    label: "Zoom",
+    button: h("button.ed-zoom-more", { type: "button", title: "Zoom presets" }, svgIcon(ICONS.chevronDown)),
+    label: "Zoom presets",
     className: ".ed-zoom-menu",
-    items: [
-      { label: "Fit page", icon: "fitPage", onclick: () => setFit("page") },
-      { label: "Fit width", icon: "fitWidth", onclick: () => setFit("width") },
-      { label: "Actual size (100%)", icon: "file", onclick: () => setZoom(1) },
-      "sep",
-      ...[5, 4, 3, 2, 1.5, 1.25, 1, 0.75, 0.5, 0.25, 0.1].map((z) => ({ label: `${Math.round(z * 100)}%`, onclick: () => setZoom(z) })),
-    ],
+    items: [5, 4, 3, 2, 1.5, 1.25, 1, 0.75, 0.5, 0.25, 0.1].map((z) => ({ label: `${Math.round(z * 100)}%`, onclick: () => setZoom(z) })),
   });
-  const zoomBar = h("span.ed-zoom", ...fitBtns, h("span.ed-zoom-sep", { "aria-hidden": "true" }), zoomStep(-1, "minus", "Zoom out (Ctrl+−)"), zoomRange, zoomStep(1, "plus", "Zoom in (Ctrl+=)"), zoomPct);
+  const zoomBar = h("span.ed-zoom", ...fitBtns, h("span.ed-zoom-sep", { "aria-hidden": "true" }), zoomStep(-1, "minus", "Zoom out (Ctrl+−)"), zoomRange, zoomStep(1, "plus", "Zoom in (Ctrl+=)"), h("span.ed-zoom-box", zoomPctLabel, zoomPct));
   // the page box, as in Acrobat: ‹ [2] of 4 ›, type a number to go there
   const pageInput = h("input.ed-page-input", { type: "text", inputmode: "numeric", "aria-label": "Page number", value: "1",
     onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); goToSheet(Math.min(Math.max(1, parseInt(pageInput.value, 10) || 1), sheetCount()) - 1); pageInput.blur(); } else if (e.key === "Escape") { e.stopPropagation(); markThumb(); pageInput.blur(); } },
@@ -822,8 +826,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     remember("mz-doc-zoom", String(zoom));
     zoomRange.value = String(toSlider(zoom));
     zoomRange.setAttribute("aria-valuetext", `${Math.round(zoom * 100)}%`);
-    zoomPctLabel.textContent = `${Math.round(zoom * 100)}%`;
-    [...fitBtns, ...fitRibbon].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fit === fitMode)));
+    showPct();
+    [...fitBtns, ...fitRibbon].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fit === fitMode || (b.dataset.fit === "actual" && !fitMode && zoom === 1))));
     actualBtn.setAttribute("aria-pressed", String(!fitMode && zoom === 1));
     page.style.zoom = phone() || zoom === 1 ? "" : String(zoom);
     sheets();
@@ -845,7 +849,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const z = fitZoom(fitMode);
     if (Math.abs(z - zoom) > 0.01) setZoom(z, true);
   }
-  const actualBtn = btn("file", "Actual size", () => setZoom(1), { big: true, keep: false, title: "100%, the real size (Ctrl+1)" });
+  const actualBtn = btn("actualSize", "Actual size", () => setZoom(1), { big: true, keep: false, title: "100%, the real size (Ctrl+1)" });
   const fitRibbon = [
     btn("fitPage", "Fit page", () => setFit("page"), { keep: false, title: "The whole page in view (Ctrl+0)" }),
     btn("fitWidth", "Fit width", () => setFit("width"), { keep: false, title: "The page fills the width (Ctrl+2)" }),
@@ -1334,8 +1338,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     e.preventDefault();
     stepZoom(e.deltaY < 0 ? 1 : -1);
   }, { passive: false });
-  zoomPctLabel.textContent = `${Math.round(zoom * 100)}%`;
-  [...fitBtns, ...fitRibbon].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fit === fitMode)));
+  showPct();
+  [...fitBtns, ...fitRibbon].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fit === fitMode || (b.dataset.fit === "actual" && !fitMode && zoom === 1))));
   actualBtn.setAttribute("aria-pressed", String(!fitMode && zoom === 1));
   if (zoom !== 1 && !phone()) page.style.zoom = String(zoom);
   const dialog = h("dialog.ed-doc", { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);

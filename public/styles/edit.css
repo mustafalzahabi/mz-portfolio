@@ -3011,3 +3011,14 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-zoom .account { display: inline-flex; }
 .ed-zoom-pct { padding-inline: 0.35rem; white-space: nowrap; }
 .ed-zoom-menu .account-menu { min-inline-size: 11rem; max-block-size: 70vh; overflow-y: auto; }
+
+/* typed zoom percentage with a ▾ for presets */
+.ed-zoom-box { display: inline-flex; align-items: center; border: 1px solid var(--line-soft); border-radius: 4px; }
+.ed-zoom-box:focus-within { border-color: var(--color-a); }
+.ed-zoom-input { inline-size: 4.2ch; block-size: 22px; padding: 0 0.15rem 0 0.35rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: end; }
+.ed-zoom-input:focus { outline: none; }
+.ed-zoom-more { display: grid; place-items: center; inline-size: 18px; block-size: 22px; padding: 0; border: 0; border-inline-start: 1px solid var(--line-soft); background: none; color: inherit; cursor: pointer; }
+.ed-zoom-more:hover { background: var(--tint-a); }
+.ed-zoom-more svg { inline-size: 12px; block-size: 12px; }
+.ed-zoom-menu .account-menu { min-inline-size: 6.5rem; }
+.ed-zoom-menu .account-item { min-block-size: 30px; padding-block: 0.2rem; justify-content: flex-end; }
