@@ -637,8 +637,17 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   // ---------- themes: this site's look, or any official JSON Resume theme ----------
   const labelOf = (n) => (n === OWN_THEME.name ? OWN_THEME.label : CURATED_THEMES.find((t) => t.name === n)?.label || themeLabel(n));
   const themeNow = h("span.ed-theme-now-name");
+  const themePic = h("span.ed-theme-pick-pic");
+  const picOf = (n) => (n === OWN_THEME.name ? "/assets/themes/mz-portfolio-default.webp" : OFFICIAL_THEMES.includes(n) ? themeThumbnail(n) : "");
+  function showPic(n) {
+    const src = picOf(n);
+    themePic.replaceChildren(src
+      ? h("img", { src, alt: "", decoding: "async", onerror: (e) => e.target.replaceWith(svgIcon(ICONS.palette)) })
+      : svgIcon(ICONS.palette));
+  }
   const showTheme = () => {
     themeNow.textContent = labelOf(themeOf());
+    showPic(themeOf());
     resetBtn.hidden = !readOnly || themeOf() === theme;
   };
   function chooseTheme(name) {
@@ -713,8 +722,10 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     search.focus();
     grid.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center" });
   }
-  const themesBtn = btn("palette", "Themes", openThemes, { big: true, keep: false, title: "Choose a theme" });
-  const themeGroup = group("Theme", h("div.ed-theme-now", h("span.ed-theme-now-label", "Theme"), themeNow), themesBtn, resetBtn);
+  // one button, like Word's Design → Themes: the current theme's picture, its name and a ▾
+  const themesBtn = h("button.ed-doc-btn.is-big.ed-theme-pick", { type: "button", title: "Choose a theme", "aria-haspopup": "dialog", onclick: openThemes },
+    themePic, h("span.ed-theme-pick-label", themeNow, h("span.ed-theme-caret", { "aria-hidden": "true" }, "▾")));
+  const themeGroup = group("Theme", themesBtn, resetBtn);
   const viewBtn = (v, icon, label) => {
     const el = btn(icon, label, () => setMode(v), { big: true, keep: false });
     el.dataset.v = v;
