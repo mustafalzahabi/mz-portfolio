@@ -832,25 +832,25 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       scopeBar, ownGrid, extHead, extNote, grid, empty);
     markCards();
     // a live look beside the gallery: rest on a card for a moment to see your resume in it
-    const peekFrame = h("iframe.ed-theme-peek-frame", { title: "Theme preview", sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true" });
+    // two devices: a desktop monitor (drawn 1200px wide) and a phone (390px), each scrolls on its own
+    const device = (kind, w, label) => {
+      const frame = h("iframe.ed-theme-peek-frame", { title: `${label} preview`, sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true" });
+      const screen = h("div.ed-theme-peek-screen", frame);
+      const el = h(`figure.ed-theme-device.is-${kind}`, h("div.ed-theme-device-body", screen), h("figcaption", label));
+      return { el, frame, screen, w };
+    };
+    const desk = device("desktop", 1200, "Desktop");
+    const mobile = device("phone", 390, "Phone");
     const peekPic = h("img.ed-theme-peek-pic", { alt: "", hidden: true, decoding: "async" });
-    const peekBox = h("div.ed-theme-peek-box", peekFrame, peekPic);
+    const peekBox = h("div.ed-theme-peek-box", desk.el, mobile.el, peekPic);
     const peekName = h("strong");
     const peekNote = h("span.ed-theme-peek-note");
     let peekTimer = null, peekToken = 0, peeking = "";
     // the look as on a desktop screen (themes fold to one column below ~900px)
-    const PEEK_W = 1200;
     const applyBtn = h("button.btn.btn-primary.ed-theme-peek-apply", { type: "button", onclick: () => { if (peeking && !applyBtn.disabled) { chooseTheme(peeking); close(); } } }, "Apply");
-    const expandBtn = h("button.ed-doc-btn.is-icon.ed-theme-peek-expand", { type: "button", "aria-pressed": "false", onclick: () => setWide(!peek.classList.contains("is-wide")) }, svgIcon(ICONS.actualSize));
     const backBtn = h("button.ed-doc-btn.is-icon.ed-theme-peek-back", { type: "button", title: "Back to themes", "aria-label": "Back to themes", onclick: () => hideSheet() }, svgIcon(ICONS.arrowLeft));
     const peek = h("aside.ed-theme-peek", { "aria-live": "polite" },
-      h("div.ed-theme-peek-head", backBtn, h("div.ed-theme-peek-title", peekName, peekNote), expandBtn, applyBtn), peekBox);
-    function setWide(on) {
-      peek.classList.toggle("is-wide", on);
-      expandBtn.setAttribute("aria-pressed", String(on));
-      expandBtn.title = expandBtn.ariaLabel = on ? "Back to the side" : "Bigger preview";
-      if (peeking) { const n = peeking; peeking = ""; showPeek(n); }
-    }
+      h("div.ed-theme-peek-head", backBtn, h("div.ed-theme-peek-title", peekName, peekNote), applyBtn), peekBox);
     // phones and touch: tapping a card opens its preview full screen, with Apply
     const touch = !matchMedia("(min-width: 1100px) and (hover: hover)").matches;
     function showSheet(name) {
@@ -860,7 +860,6 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       showPeek(name);
       applyBtn.focus();
     }
-    setWide(false);
     function hideSheet() {
       peek.classList.remove("is-sheet");
       peek.remove();
@@ -880,29 +879,31 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       got.then(({ html, pic, notice, official }) => {
         if (mine !== peekToken) return;
         peekPic.hidden = !pic;
-        peekFrame.hidden = !!pic;
+        desk.el.hidden = mobile.el.hidden = !!pic;
         if (pic) {
           // jsonresume.org can't draw it for this resume yet: its sample picture instead
           peekPic.src = pic;
           peekNote.textContent = `${isNow ? "Current" : "Sample picture"} — ${notice.replace(/, so it's shown in this site's look\.|; until then it's shown in this site's look\./, ".")}`;
-          peekBox.style.setProperty("--peek-h", "0px");
           peek.classList.remove("is-loading");
           return;
         }
         if (official) peekNote.textContent += " · from your published resume";
-        // laid out at desktop width before it loads, then measured
-        Object.assign(peekFrame.style, { width: `${PEEK_W}px`, height: `${Math.round(PEEK_W * 1.3)}px` });
-        peekFrame.onload = () => {
-          if (mine !== peekToken) return;
-          const scale = peekBox.clientWidth / PEEK_W;
-          let ht = PEEK_W * 1.3;
-          try { ht = Math.max(peekBox.clientHeight / scale, peekFrame.contentDocument.documentElement.scrollHeight); } catch { /* opaque */ }
-          Object.assign(peekFrame.style, { height: `${ht}px`, transform: `scale(${scale})` });
-          peekBox.style.setProperty("--peek-h", `${ht * scale}px`);
-          peekBox.scrollTop = 0;
-          peek.classList.remove("is-loading");
-        };
-        peekFrame.srcdoc = html;
+        let left = 2;
+        for (const d of [desk, mobile]) {
+          // laid out at the device's width before it loads, then scaled into its screen
+          Object.assign(d.frame.style, { width: `${d.w}px`, height: `${d.w * 2}px`, transform: "" });
+          d.frame.onload = () => {
+            if (mine !== peekToken) return;
+            const scale = d.screen.clientWidth / d.w;
+            let ht = d.w * 2;
+            try { ht = Math.max(d.screen.clientHeight / scale, d.frame.contentDocument.documentElement.scrollHeight); } catch { /* opaque */ }
+            Object.assign(d.frame.style, { height: `${ht}px`, transform: `scale(${scale})` });
+            d.screen.style.setProperty("--peek-h", `${ht * scale}px`);
+            d.screen.scrollTop = 0;
+            if (!--left) peek.classList.remove("is-loading");
+          };
+          d.frame.srcdoc = html;
+        }
       }).catch(() => { if (mine === peekToken) { peekNote.textContent = "Couldn't draw this one"; peek.classList.remove("is-loading"); } });
     }
     const peekSoon = (name, ms = 450) => { clearTimeout(peekTimer); peekTimer = setTimeout(() => showPeek(name), ms); };
@@ -918,7 +919,6 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       e.preventDefault();
       e.stopPropagation();
       if (peek.classList.contains("is-sheet")) hideSheet();
-      else if (peek.classList.contains("is-wide")) setWide(false);
       else close();
     };
     // a click anywhere outside the gallery closes it (the Themes button toggles it)

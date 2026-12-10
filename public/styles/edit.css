@@ -3096,3 +3096,36 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-doc .ed-doc-nav-panel { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
   .ed-doc.ed-post-doc .ed-doc-navbtn { display: none; }
 }
+
+/* theme preview: a desktop monitor and a phone, each with its own scrolling screen */
+.ed-theme-peek { width: 24rem; }
+.ed-theme-gallery.has-peek { right: calc(max(1rem, calc(50vw - 34rem)) + 25rem); }
+.ed-theme-peek-box { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; overflow: hidden; background: none; box-shadow: none; border-radius: 0; }
+.ed-theme-peek-box::after { content: none; }
+.ed-theme-device { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; margin: 0; min-height: 0; }
+.ed-theme-device[hidden] { display: none; }
+.ed-theme-device figcaption { font-size: 0.72rem; color: var(--ink-b); letter-spacing: 0.02em; }
+.ed-theme-device-body { position: relative; box-sizing: border-box; padding: 6px; background: var(--color-c); box-shadow: 0 0 0 1px var(--line-soft), 0 8px 20px color-mix(in oklab, var(--color-c) 25%, transparent); }
+.ed-theme-peek-screen { position: relative; width: 100%; height: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; background: var(--doc-paper, var(--color-b)); }
+.ed-theme-peek-screen::after { content: ""; display: block; height: var(--peek-h, 0); }
+/* monitor: 16:10 screen on a small stand */
+.ed-theme-device.is-desktop { flex: none; width: 100%; }
+.ed-theme-device.is-desktop .ed-theme-device-body { width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; }
+.ed-theme-device.is-desktop .ed-theme-peek-screen { border-radius: 3px; }
+.ed-theme-device.is-desktop .ed-theme-device-body::after { content: ""; position: absolute; left: 50%; bottom: -14px; width: 26%; height: 8px; transform: translateX(-50%); border-radius: 0 0 6px 6px; background: color-mix(in oklab, var(--color-c) 80%, var(--color-b)); }
+.ed-theme-device.is-desktop figcaption { margin-top: 12px; }
+/* phone: tall rounded body that takes the space left */
+.ed-theme-device.is-phone { flex: 1; width: 100%; }
+.ed-theme-device.is-phone .ed-theme-device-body { flex: 1; min-height: 0; height: 100%; max-width: 100%; aspect-ratio: 9 / 19.5; border-radius: 22px; padding: 7px; }
+.ed-theme-device.is-phone .ed-theme-peek-screen { border-radius: 16px; }
+/* phones: the full-screen sheet scrolls, the two devices stack */
+.ed-theme-peek.is-sheet .ed-theme-peek-box { overflow-y: auto; justify-content: flex-start; }
+.ed-theme-peek.is-sheet .ed-theme-device.is-phone { flex: none; }
+.ed-theme-peek.is-sheet .ed-theme-device.is-phone .ed-theme-device-body { height: min(70dvh, 560px); flex: none; }
+.ed-theme-peek.is-sheet .ed-theme-device.is-desktop { max-width: 34rem; }
+/* the screen never sizes its device: it sits inside the bezel */
+.ed-theme-device-body { min-height: 0; }
+.ed-theme-device .ed-theme-peek-screen { position: absolute; inset: 6px; width: auto; height: auto; }
+.ed-theme-device.is-phone .ed-theme-peek-screen { inset: 7px; }
+.ed-theme-device.is-phone { display: flex; min-height: 0; }
+.ed-theme-device.is-phone .ed-theme-device-body { flex: 1 1 0; width: auto; height: auto; }
