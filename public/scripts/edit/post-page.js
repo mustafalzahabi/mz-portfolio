@@ -15,7 +15,7 @@ import { storage } from "../storage.js";
 import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY, uploadImage } from "./core.js";
 import { chips, imageMenu } from "./direct.js";
 import { attachDatePicker } from "./datepicker.js";
-import { createRibbon, rbButton, rbGroup, remember, phone } from "./ribbon.js";
+import { createRibbon, rbButton, rbGroup, rbCheck, createZoom, remember, phone } from "./ribbon.js";
 import { editPopover } from "./popover.js";
 
 let open = null;
@@ -326,6 +326,19 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
 
   // ---------- the ribbon ----------
   const mdBtn = rbButton("markdown", "Markdown", () => setMarkdown(!markdownMode), { big: true, keep: false, pressed: markdownMode, title: "Edit the text as Markdown" });
+  // ---------- zoom, as in the resume editor (the post has no pages, so no fit modes) ----------
+  const applyZoom = (z) => {
+    page.style.zoom = phone() || z === 1 ? "" : String(z);
+    actualBtns.forEach((x) => x.setAttribute("aria-pressed", String(z === 1)));
+  };
+  const actualIcon = h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: "Actual size, 100% (Ctrl+1)", "aria-label": "Actual size, 100%", onclick: () => zoom.set(1) }, svgIcon(ICONS.actualSize));
+  const actualBig = rbButton("actualSize", "100%", () => zoom.set(1), { big: true, keep: false, title: "Actual size (Ctrl+1)" });
+  const actualBtns = [actualIcon, actualBig];
+  const zoom = createZoom({ storageKey: "mz-post-zoom", onChange: applyZoom, extras: [actualIcon] });
+  const [ribbonCheck, ribbonBox] = rbCheck("Ribbon", (on) => {
+    rb.toggle(on);
+    requestAnimationFrame(() => (ribbonBox.checked = true)); // shown only while the ribbon is
+  });
   const rb = createRibbon({
     id: "post-rb",
     storageKey: "mz-post-doc",
@@ -346,16 +359,22 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
         rbGroup("Address", field("Address", slugInput), field("Original link", canonical)),
         isNew ? null : rbGroup("Remove", rbButton("trash", "Delete post", remove, { big: true, keep: false, cls: ".is-danger" })),
       ]],
-      ["view", "View", [rbGroup("Text", mdBtn), rbGroup("Show", rbButton("menu", "Ribbon", () => rb.toggle(), { keep: false }))]],
+      ["view", "View", [
+        rbGroup("Text", mdBtn),
+        rbGroup("Show", ribbonCheck),
+        rbGroup("Zoom", actualBig, rbButton("minus", "Zoom out", () => zoom.step(-1), { keep: false }), rbButton("plus", "Zoom in", () => zoom.step(1), { keep: false })),
+      ]],
     ],
   });
 
   // ---------- status bar ----------
   const words = h("span.ed-doc-words");
+  const minutes = h("span.ed-doc-prints");
   function stats() {
     const n = markdownToText(p.body).split(/\s+/).filter(Boolean).length;
     words.textContent = `${n} ${n === 1 ? "word" : "words"}`;
     readTime.textContent = `${readingTime(p.body)} min read`;
+    minutes.textContent = readTime.textContent;
   }
   stats();
 
@@ -367,13 +386,23 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.blog), "Post"), rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
       rb.body),
     h("div.ed-doc-body", canvas),
-    h("footer.ed-doc-status", words, h("span.ed-doc-where", "Ctrl+S saves")));
+    h("footer.ed-doc-status", h("span.ed-doc-where", "Ctrl+S saves"), h("span.ed-rb-spacer"), words, minutes, zoom.bar));
+  canvas.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey || phone()) return;
+    e.preventDefault();
+    zoom.step(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
 
   dialog.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
     const k = e.key.toLowerCase();
-    if (k === "s") {
+    // zoom keys, as in the resume editor
+    const z = !e.altKey && !phone() && { "1": () => zoom.set(1), "0": () => zoom.set(1), "=": () => zoom.step(1), "+": () => zoom.step(1), "-": () => zoom.step(-1) }[k];
+    if (z) {
+      e.preventDefault();
+      z();
+    } else if (k === "s") {
       e.preventDefault();
       save();
     } else if ((k === "b" || k === "i") && (surface.contains(e.target) || e.target === mdArea)) {
@@ -399,6 +428,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
 
   document.body.appendChild(dialog);
   rb.restore();
+  applyZoom(zoom.value);
   if (markdownMode) {
     mdArea.value = p.body;
     surface.hidden = true;

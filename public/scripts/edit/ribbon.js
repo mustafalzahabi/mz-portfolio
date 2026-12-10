@@ -7,6 +7,7 @@
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
+import { dropdown } from "../account.js";
 
 export const phone = () => matchMedia("(max-width: 899px)").matches;
 
@@ -90,4 +91,59 @@ export function createRibbon({ tabs, host, storageKey = "", id = "ed-rb", onSele
     restore: () => toggle(phone() || !storageKey || remember(`${storageKey}-ribbon`) !== "collapsed"),
     get tab() { return tab; },
   };
+}
+
+/** A Word-style checkbox for a ribbon group such as View → Show. Returns [label, input]. */
+export function rbCheck(label, onchange, checked = true) {
+  const box = h("input", { type: "checkbox", checked, onchange: () => onchange(box.checked) });
+  return [h("label.ed-rb-check", box, h("span", label)), box];
+}
+
+/**
+ * Word's zoom for the status bar: − slider + and a typed percentage with presets.
+ * 100% sits in the middle of the slider; 10% to 500%.
+ * @param {object} o
+ * @param {string} o.storageKey            remembers the zoom
+ * @param {(z: number) => void} o.onChange
+ * @param {Node[]} [o.extras]               buttons placed before the slider (fit, actual size)
+ */
+export function createZoom({ storageKey, onChange, extras = [] }) {
+  const PRESETS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
+  const clamp = (z) => Math.min(5, Math.max(0.1, Math.round(z * 100) / 100));
+  let zoom = clamp(Number(remember(storageKey)) || 1);
+  const toSlider = (z) => (z <= 1 ? ((z - 0.1) / 0.9) * 50 : 50 + ((z - 1) / 4) * 50);
+  const fromSlider = (v) => (v <= 50 ? 0.1 + (v / 50) * 0.9 : 1 + ((v - 50) / 50) * 4);
+  const range = h("input.ed-zoom-range", { type: "range", min: "0", max: "100", step: "any", "aria-label": "Zoom",
+    oninput: () => set(Math.abs(range.value - 50) < 2 ? 1 : fromSlider(Number(range.value))) });
+  const input = h("input.ed-zoom-input", { type: "text", inputmode: "numeric", "aria-label": "Zoom percentage, 10 to 500",
+    onfocus: () => input.select(),
+    onkeydown: (e) => {
+      if (e.key === "Enter") { e.preventDefault(); const v = parseFloat(input.value); input.blur(); if (v > 0) set(v / 100); show(); }
+      else if (e.key === "Escape") { e.stopPropagation(); input.blur(); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); step(e.key === "ArrowUp" ? 1 : -1); input.select(); }
+    },
+    onblur: () => show() });
+  const menu = dropdown({
+    button: h("button.ed-zoom-more", { type: "button", title: "Zoom presets" }, svgIcon(ICONS.chevronDown)),
+    label: "Zoom presets",
+    className: ".ed-zoom-menu",
+    items: [5, 4, 3, 2, 1.5, 1.25, 1, 0.75, 0.5, 0.25, 0.1].map((z) => ({ label: `${Math.round(z * 100)}%`, onclick: () => set(z) })),
+  });
+  const stepBtn = (dir, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => step(dir) }, svgIcon(ICONS[icon]));
+  const bar = h("span.ed-zoom", ...extras, extras.length ? h("span.ed-zoom-sep", { "aria-hidden": "true" }) : null,
+    stepBtn(-1, "minus", "Zoom out (Ctrl+−)"), range, stepBtn(1, "plus", "Zoom in (Ctrl+=)"), h("span.ed-zoom-box", input, menu));
+  function show() {
+    range.value = String(toSlider(zoom));
+    range.setAttribute("aria-valuetext", `${Math.round(zoom * 100)}%`);
+    if (document.activeElement !== input) input.value = `${Math.round(zoom * 100)}%`;
+  }
+  function set(z) {
+    zoom = clamp(z);
+    remember(storageKey, String(zoom));
+    show();
+    onChange(zoom);
+  }
+  const step = (dir) => set(dir > 0 ? PRESETS.find((p) => p > zoom + 0.001) ?? 5 : [...PRESETS].reverse().find((p) => p < zoom - 0.001) ?? 0.1);
+  show();
+  return { bar, set, step, get value() { return zoom; } };
 }

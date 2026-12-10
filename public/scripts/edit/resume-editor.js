@@ -13,7 +13,7 @@ import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo, setCfg, githubForPreview } from "./core.js";
 import { dropdown } from "../account.js";
-import { createRibbon, rbButton, rbGroup, remember, phone } from "./ribbon.js";
+import { createRibbon, rbButton, rbGroup, rbCheck, remember, phone } from "./ribbon.js";
 import { paginate, themeUnits, withNext, GAP } from "./paginate.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
@@ -1036,13 +1036,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     } catch { /* not readable */ }
   }
   // View → Show: checkboxes, as Word does
-  const check = (label, onchange) => {
-    const box = h("input", { type: "checkbox", onchange: () => onchange(box.checked) });
-    return [h("label.ed-rb-check", box, h("span", label)), box];
-  };
-  const [navCheck, navToggle] = check("Navigation pane", (on) => toggleNav(on));
-  const [ribbonCheck, ribbonBox] = check("Ribbon", (on) => toggleRibbon(on));
-  ribbonBox.checked = true;
+  const [navCheck, navToggle] = rbCheck("Navigation pane", (on) => toggleNav(on));
+  const [ribbonCheck, ribbonBox] = rbCheck("Ribbon", (on) => toggleRibbon(on));
   const showGroup = () => group("Show", navCheck, ribbonCheck);
   // phones: the sections and pages drawer opens from the top bar
   const navTopBtn = h("button.ed-doc-navbtn", { type: "button", title: "Sections and pages", "aria-label": "Sections and pages", "aria-controls": "ed-doc-nav-panel", "aria-expanded": "false", onclick: () => toggleNav() }, svgIcon(ICONS.list));
