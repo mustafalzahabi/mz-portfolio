@@ -2977,3 +2977,25 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 /* the status bar, like Word's */
 .ed-doc-pageno { font-weight: 600; color: var(--color-c); white-space: nowrap; }
 .ed-doc-prints { white-space: nowrap; }
+
+/* View → Page setup: Size ▾ menu, the current size ticked */
+.ed-size-menu .account-item { min-width: 13rem; }
+.ed-size-item { display: grid; gap: 0.1rem; }
+.ed-size-item small { color: var(--ink-b); font-size: 0.8em; }
+.ed-size-menu .account-item.is-current { background: var(--tint-a); }
+.ed-size-menu .account-item.is-current::after { content: "✓"; margin-inline-start: auto; color: var(--ink-a); font-weight: 700; }
+
+/* View → Show: plain checkboxes, stacked like Word's */
+.ed-rb-check { display: flex; align-items: center; gap: 0.5rem; min-height: 28px; padding: 0 0.4rem; border-radius: 4px; cursor: pointer; white-space: nowrap; font-size: 0.875rem; }
+.ed-rb-check:hover { background: var(--tint-a); }
+.ed-rb-check input { inline-size: 16px; block-size: 16px; margin: 0; accent-color: var(--color-a); cursor: pointer; }
+.ed-rb-items:has(> .ed-rb-check) { display: flex; justify-content: center; gap: 0.15rem; flex-direction: column; align-items: flex-start; }
+
+/* zoom in the status bar, like Word's */
+.ed-doc-canvas { overflow-x: auto; }
+.ed-zoom { display: inline-flex; align-items: center; gap: 0.3rem; margin-inline-start: 0.5rem; }
+.ed-zoom-step { inline-size: 24px; block-size: 24px; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; font-size: 1rem; cursor: pointer; }
+.ed-zoom-step:hover, .ed-zoom-pct:hover { background: var(--tint-a); }
+.ed-zoom-range { inline-size: 110px; accent-color: var(--color-a); cursor: pointer; }
+.ed-zoom-pct { min-inline-size: 3.2rem; min-block-size: 24px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: end; cursor: pointer; }
+.ed-doc-page.is-sheets { width: var(--sheet-w, 816px); max-width: none; flex-shrink: 0; }

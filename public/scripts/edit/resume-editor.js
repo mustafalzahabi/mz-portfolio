@@ -531,10 +531,13 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       editSheets = 1;
       return;
     }
+    const z = page.style.zoom;
+    page.style.zoom = "";
     const top0 = () => page.getBoundingClientRect().top;
     const n = paginate(units, (el) => el.getBoundingClientRect().top - top0(), { margin: 64, pageH: sheet.h, heightOf: withNext });
     page.style.minHeight = `${n * (sheet.h + GAP) - GAP}px`;
     editSheets = n;
+    page.style.zoom = z;
     thumbsLater();
     markThumb();
   }
@@ -603,15 +606,21 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   // like Word: the page you're on first, then where the caret is; counts on the right
   const statusPage = h("span.ed-doc-pageno", { "aria-live": "off" });
   const statusPrint = h("span.ed-doc-prints");
-  const statusBar = h("footer.ed-doc-status", statusPage, where, statusNote, h("span.ed-rb-spacer"), statusWords, statusPrint);
+  // zoom, like Word's: − slider + and the percentage (click it for 100%)
+  let zoom = Math.min(2, Math.max(0.5, Number(remember("mz-doc-zoom")) || 1));
+  const zoomRange = h("input.ed-zoom-range", { type: "range", min: "50", max: "200", step: "10", value: String(Math.round(zoom * 100)), "aria-label": "Zoom", oninput: () => setZoom(zoomRange.value / 100) });
+  const zoomPct = h("button.ed-zoom-pct", { type: "button", title: "Zoom to 100%", onclick: () => setZoom(1) });
+  const zoomStep = (d, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => setZoom(Math.round(zoom * 10 + d) / 10) }, icon);
+  const zoomBar = h("span.ed-zoom", zoomStep(-1, "−", "Zoom out"), zoomRange, zoomStep(1, "+", "Zoom in"), zoomPct);
+  const statusBar = h("footer.ed-doc-status", statusPage, where, statusNote, h("span.ed-rb-spacer"), statusWords, statusPrint, zoomBar);
   const measure = h("iframe.ed-doc-measure", { "aria-hidden": "true", tabindex: "-1", sandbox: "allow-same-origin", title: "" });
   let pages = null;
   let measureTimer = null;
   const showStats = () => {
     const words = allFields().reduce((n, el) => n + (el.textContent.match(/\S+/g) || []).length, 0);
     statusWords.textContent = `${words} ${words === 1 ? "word" : "words"}`;
-    statusPrint.textContent = pages ? `Prints on ${pages} ${pages === 1 ? "page" : "pages"} · ${labelOf(themeOf())} · ${sheet.label}` : "";
-    statusPrint.title = "As the chosen theme prints it";
+    statusPrint.textContent = `${labelOf(themeOf())} · ${sheet.label}`;
+    statusPrint.title = pages ? `Theme and paper · prints on ${pages} ${pages === 1 ? "page" : "pages"}` : "Theme and paper";
   };
   function stats() {
     showStats();
@@ -782,18 +791,43 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     modeBtn.title = toEdit ? "Back to editing the page" : "See it as it prints, in the chosen theme";
   }
   showModeBtn();
+  function setZoom(z) {
+    zoom = Math.min(2, Math.max(0.5, Math.round(z * 100) / 100));
+    remember("mz-doc-zoom", String(zoom));
+    zoomRange.value = String(Math.round(zoom * 100));
+    zoomPct.textContent = `${Math.round(zoom * 100)}%`;
+    page.style.zoom = phone() || zoom === 1 ? "" : String(zoom);
+    sheets();
+    fit();
+  }
+  const zoomGroup = group("Zoom",
+    btn("search", "100%", () => setZoom(1), { big: true, keep: false, title: "Zoom to 100%" }),
+    btn("file", "Page width", () => setZoom(Math.max(0.5, Math.min(2, (canvas.clientWidth - 48) / sheet.w))), { keep: false, title: "Zoom so the page fills the width" }),
+    btn("minus", "Zoom out", () => setZoom(zoom - 0.1), { keep: false, cls: ".is-icon" }),
+    btn("plus", "Zoom in", () => setZoom(zoom + 0.1), { keep: false, cls: ".is-icon" }));
   // View → Page size: the sheets on screen and the printed paper
-  const paperBtns = Object.entries(PAPER).map(([k, x]) => {
-    const b = btn("file", x.label, () => setPaper(k), { keep: false, title: `${x.label} (${(x.w / 96).toFixed(2).replace(/\.?0+$/, "")} × ${(x.h / 96).toFixed(2).replace(/\.?0+$/, "")} in)` });
-    b.dataset.paper = k;
-    b.setAttribute("aria-pressed", String(PAPER[k] === sheet));
-    return b;
+  const inches = (px) => (px / 96).toFixed(2).replace(/\.?0+$/, "");
+  const sizeLabel = h("span", "Size ▾");
+  const sizeMenu = dropdown({
+    button: h("button.ed-doc-btn.is-big", { type: "button", title: "Page size" }, svgIcon(ICONS.file), sizeLabel),
+    label: "Page size",
+    className: ".ed-size-menu",
+    items: Object.entries(PAPER).map(([k, x]) => ({
+      label: h("span.ed-size-item", { dataset: { paper: k } }, h("strong", x.label), h("small", `${inches(x.w)} × ${inches(x.h)} in`)),
+      onclick: () => setPaper(k),
+    })),
   });
-  const paperGroup = group("Page size", ...paperBtns);
+  const markSize = () => sizeMenu.querySelectorAll(".ed-size-item").forEach((el) => {
+    const on = PAPER[el.dataset.paper] === sheet;
+    el.closest(".account-item")?.classList.toggle("is-current", on);
+    el.closest(".account-item")?.setAttribute("aria-current", on ? "true" : "false");
+  });
+  markSize();
+  const paperGroup = group("Page setup", sizeMenu);
   function setPaper(k) {
     sheet = PAPER[k];
     remember("mz-doc-paper", k);
-    paperBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.paper === k)));
+    markSize();
     paperVars();
     measure.style.width = `${sheet.w}px`;
     sizePrint(frame);
@@ -809,7 +843,15 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       st.textContent = `@page { size: ${sheet.css}; }`;
     } catch { /* not readable */ }
   }
-  const navToggle = btn("sidebar", "Navigation", () => toggleNav(), { keep: false });
+  // View → Show: checkboxes, as Word does
+  const check = (label, onchange) => {
+    const box = h("input", { type: "checkbox", onchange: () => onchange(box.checked) });
+    return [h("label.ed-rb-check", box, h("span", label)), box];
+  };
+  const [navCheck, navToggle] = check("Navigation pane", (on) => toggleNav(on));
+  const [ribbonCheck, ribbonBox] = check("Ribbon", (on) => toggleRibbon(on));
+  ribbonBox.checked = true;
+  const showGroup = () => group("Show", navCheck, ribbonCheck);
   const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: (e) => (phone() ? toggleNav() : railClick("bookmarks")(e)) }, svgIcon(ICONS.bookmark));
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
@@ -993,7 +1035,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     ["view", "View", [
       group("Mode", modeBtn),
       paperGroup,
-      group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })),
+      showGroup(),
+      zoomGroup,
     ]],
     ["print", "Export", [
       group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false })),
@@ -1015,7 +1058,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
         themeGroup,
         allowPrint ? group("Print", btn("print", "Print / Save as PDF", printNow, { big: true, keep: false })) : null,
       ].filter(Boolean)],
-      ["view", "View", [group("Show", navToggle, btn("menu", "Ribbon", () => toggleRibbon(), { keep: false })), paperGroup]]);
+      ["view", "View", [showGroup(), paperGroup, zoomGroup]]);
   }
   const rb = createRibbon({
     tabs: TABS,
@@ -1059,6 +1102,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     rb.body);
   function toggleRibbon(show) {
     rb.toggle(show);
+    // the box shows only while the ribbon does, so it reads checked next time
+    requestAnimationFrame(() => (ribbonBox.checked = true));
   }
 
   // ---------- navigation: Bookmarks (sections) or Pages (the sheets), like a PDF reader ----------
@@ -1129,7 +1174,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   }
   function sheetTop(k) {
     if (mode === "preview") return paper.offsetTop + k * (sheet.h + GAP) * (paper.getBoundingClientRect().width / sheet.w || 1);
-    return page.offsetTop + k * (sheet.h + GAP);
+    return page.getBoundingClientRect().top - canvas.getBoundingClientRect().top + canvas.scrollTop + k * (sheet.h + GAP) * (Number(page.style.zoom) || 1);
   }
   function goToSheet(k) {
     if (phone()) toggleNav(false);
@@ -1146,7 +1191,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
     dialog.classList.toggle("is-nav-hidden", hidden);
     if (!phone()) remember("mz-doc-nav", hidden ? "hidden" : "shown");
-    navToggle.setAttribute("aria-pressed", String(!hidden));
+    navToggle.checked = !hidden;
     navToggleRail.setAttribute("aria-expanded", String(!hidden));
     navToggleRail.title = navToggleRail.ariaLabel = "Sections";
     showNavView();
@@ -1161,7 +1206,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   function fit() {
     const avail = canvas.clientWidth - 32;
     if (avail <= 0 || preview.hidden) return;
-    const scale = Math.min(1, avail / sheet.w);
+    const scale = phone() ? Math.min(1, avail / sheet.w) : zoom;
     let height = sheet.h;
     let n = 1;
     try {
@@ -1230,6 +1275,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
 
   const canvas = h("main.ed-doc-canvas", page, preview);
   canvas.addEventListener("scroll", () => requestAnimationFrame(markThumb), { passive: true });
+  // Ctrl + wheel zooms, as in Word
+  canvas.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey || phone()) return;
+    e.preventDefault();
+    setZoom(zoom + (e.deltaY < 0 ? 0.1 : -0.1));
+  }, { passive: false });
+  zoomPct.textContent = `${Math.round(zoom * 100)}%`;
+  if (zoom !== 1 && !phone()) page.style.zoom = String(zoom);
   const dialog = h("dialog.ed-doc", { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
   const ro = new ResizeObserver(() => {
     fit();
