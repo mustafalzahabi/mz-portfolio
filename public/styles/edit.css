@@ -3022,3 +3022,13 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-zoom-more svg { inline-size: 12px; block-size: 12px; }
 .ed-zoom-menu .account-menu { min-inline-size: 6.5rem; }
 .ed-zoom-menu .account-item { min-block-size: 30px; padding-block: 0.2rem; justify-content: flex-end; }
+
+/* theme button: a bigger thumbnail with the name beside it, wrapping when long */
+.ed-rb-panel .ed-doc-btn.ed-theme-pick { flex-direction: row; align-items: center; max-width: 10rem; gap: 0.5rem; padding: 0.25rem 0.5rem; text-align: start; }
+.ed-doc .ed-theme-pick-pic { width: 44px; height: 57px; }
+.ed-theme-pick-label { align-items: center; }
+.ed-theme-pick .ed-theme-now-name { font-size: 0.8125rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+@media (max-width: 899px) {
+  .ed-doc .ed-rb-panel .ed-doc-btn.ed-theme-pick { max-width: 8.5rem; }
+  .ed-doc .ed-theme-pick-pic { width: 30px; height: 39px; }
+}
