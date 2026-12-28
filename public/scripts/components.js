@@ -254,7 +254,7 @@ export function buildTabs(vm, cfg, ctx, active = "profile") {
         : { key: tab.slug, href: `${ctx.base}/tab/${encodeURIComponent(tab.slug)}`, label: tab.label },
     );
   }
-  if (tabs.length < 2) return null;
+  if (tabs.length < 2 && !ctx.editing) return null;
 
   const nav = h("nav.tabs", { "aria-label": "Portfolio pages" });
   const list = h("div.tabs-inner");

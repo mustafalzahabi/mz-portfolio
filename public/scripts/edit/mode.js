@@ -40,6 +40,7 @@ function syncResumeEditor() {
     openResumeEditor({
       onPublish: () => publish(),
       onSaveDraft: () => saveDraftKey(),
+      onExit: () => closeEditing(),
       // closing leaves the resume altogether: back to the portfolio, still editing
       onClose: () => {
         if (resumeFromPage) history.back();
@@ -247,6 +248,11 @@ async function offerDraft(local, own) {
 }
 
 /** Done: like Back, when edit mode was entered from this page. */
+/** × in the resume or post window: out of editing, on the same page as visitors see it. */
+function closeEditing() {
+  navigate(editPath(location.href, false));
+}
+
 function exitEdit() {
   if (history.state?.mzEdit) {
     history.back(); // the popstate leaves edit mode (afterRender)
@@ -491,7 +497,7 @@ const tabPath = (i) => {
   return ["meta", "mz-portfolio-config", ...(Array.isArray(c) ? [0] : []), "tabs", i];
 };
 
-async function addTab() {
+async function addTab(kind = "text") {
   const list = tabsList();
   if (list.length >= 8) return toast("A portfolio can have up to 8 extra tabs.", "error");
   const labels = new Set(list.map((t) => t?.label));
@@ -499,22 +505,83 @@ async function addTab() {
   for (let n = 2; labels.has(label); n++) label = `New tab ${n}`;
   list.push({ label, type: "markdown", content: "" });
   ed.tabIndex = list.length - 1;
-  ed.renameNewTab = true; // its name is selected in the tab, ready to type over
+  // a text tab: its name is selected in the tab, ready to type over; a web page: the address first
+  if (kind === "web") ed.newTabWeb = true;
+  else ed.renameNewTab = true;
   changed();
   await rerenderNow();
   const t = cfg().tabs.find((x) => x.index === ed.tabIndex);
   if (t) navigate(`${api.state.base}/tab/${encodeURIComponent(t.slug)}/edit`);
 }
 
-/** Page tabs in the header: link tabs open their settings page, and "+" adds a page. */
+/**
+ * The tabs in the header, while editing: like a browser's. × on a tab deletes it (a custom tab; an
+ * empty one at once, one with content after asking) or hides it (Blog); Home stays. "+ New tab"
+ * at the end adds a text tab or a web page, and brings back a hidden Blog.
+ */
 function decorateTabsNav() {
   const inner = document.querySelector("#app .tabs .tabs-inner");
-  if (!inner || inner.querySelector(".ed-tab-add")) return;
+  if (!inner || inner.querySelector(".ed-tab-new")) return;
   for (const t of cfg().tabs.filter((x) => x.type === "link")) {
     const a = inner.querySelector(`a.tab[data-tab="${CSS.escape(t.slug)}"]`);
     if (a) a.href = `${api.state.base}/tab/${encodeURIComponent(t.slug)}/edit`;
   }
-  inner.appendChild(h("button.tab.ed-tab-add", { type: "button", "aria-label": "Add a tab", title: "Add a tab", onclick: addTab }, svgIcon(ICONS.plus)));
+  for (const a of inner.querySelectorAll("a.tab")) {
+    const key = a.dataset.tab;
+    const isBlog = key === "blog";
+    const t = cfg().tabs.find((x) => x.slug === key);
+    if (!isBlog && !t) continue; // Home can't go
+    const name = (a.querySelector(".tab-label") || a).textContent.trim();
+    const what = isBlog ? `Hide the “${name}” tab` : `Delete the “${name}” tab`;
+    a.classList.add("has-x");
+    a.after(h("button.ed-tab-x", {
+      type: "button", title: what, "aria-label": what,
+      onclick: () => (isBlog ? hideBlog() : deleteTab(t.index)),
+    }, svgIcon(ICONS.close)));
+  }
+  const choice = (title, note) => h("span.ed-size-item", h("strong", title), h("small", note));
+  const blogHidden = !cfg().blog?.enabled && api.state.vm?.posts?.length > 0;
+  inner.appendChild(dropdown({
+    button: h("button.ed-tab-new", { type: "button", title: "Add a tab" }, svgIcon(ICONS.plus), h("span", "New tab")),
+    label: "New tab",
+    className: ".ed-tab-new-menu",
+    items: [
+      { label: choice("Text", "Write it here: formatted, Markdown or HTML"), icon: "pencil", onclick: () => addTab("text") },
+      { label: choice("Web page", "Show another site in the tab, or link to it"), icon: "globe", onclick: () => addTab("web") },
+      ...(blogHidden ? ["sep", { label: choice("Blog", "Your posts. Hidden now: show the tab again"), icon: "blog", onclick: () => showBlog(true) }] : []),
+    ],
+  }));
+}
+
+/** × on a custom tab: an empty one goes at once, one with content after asking. Undo brings it back. */
+async function deleteTab(i) {
+  const t = tabsList()[i];
+  if (!t) return;
+  const empty = !t.url && !(typeof t.content === "string" && t.content.trim());
+  if (!empty) {
+    const choice = await choiceDialog(`Delete the "${t.label}" tab?`, h("p", "The tab and its content are removed when you publish. You can undo this until then."),
+      [["cancel", "Keep it"], ["delete", "Delete tab", "primary"]]);
+    if (choice !== "delete") return;
+  }
+  const slug = cfg().tabs.find((x) => x.index === i)?.slug;
+  tabsList().splice(i, 1);
+  ed.tabIndex = null;
+  changed();
+  toast(`"${t.label}" deleted. ${tip("undo", "Undo")} brings it back.`);
+  if ((api.state.page || "") === `tab:${slug}`) navigate(`${api.state.base}/edit`);
+  else rerenderNow();
+}
+
+/** The Blog tab: hidden with its ×, back from "+ New tab" (or Site settings → Blog). */
+function hideBlog() { showBlog(false); }
+function showBlog(on) {
+  setCfg(["blog", "enabled"], on);
+  changed();
+  toast(on ? "The Blog tab is back." : `Blog tab hidden. + New tab → Blog shows it again, or ${tip("undo", "Undo")}.`);
+  const page = api.state.page || "";
+  if (!on && (page === "blog" || page.startsWith("post:"))) navigate(`${api.state.base}/edit`);
+  else if (on) navigate(`${api.state.base}/blog/edit`);
+  else rerenderNow();
 }
 
 function decorateTab(slug) {
@@ -538,15 +605,7 @@ function decorateTab(slug) {
     ed.tabIndex = j;
     changed();
   };
-  const remove = async () => {
-    const choice = await choiceDialog(`Delete the "${raw().label}" tab?`, h("p", "The tab and its content are removed when you publish. You can undo this until then."),
-      [["cancel", "Keep it"], ["delete", "Delete tab", "primary"]]);
-    if (choice !== "delete") return;
-    tabsList().splice(i, 1);
-    ed.tabIndex = null;
-    changed();
-    navigate(`${api.state.base}/edit`);
-  };
+  const remove = () => deleteTab(i);
   const list = tabsList();
   const tabTools = ["tab", "Tab", [
     rbGroup("Order", rbButton("arrowLeft", "Move left", () => move(-1), { keep: false, pressed: undefined }), rbButton("arrowRight", "Move right", () => move(1), { keep: false })),
@@ -740,7 +799,11 @@ function decorateTab(slug) {
   }
   textModes();
   if (isWeb) showWeb(true);
-  else drawOutline();
+  else if (ed.newTabWeb) {
+    // "+ New tab → Web page": the address box, ready to type
+    ed.newTabWeb = false;
+    kinds[1].click();
+  } else drawOutline();
   ui?.where(`${raw().label || "Tab"} · ${isWeb ? "Web address" : { write: "Write", markdown: "Markdown", html: "HTML", preview: "Preview" }[tabMode()] || "Write"}`);
 }
 
@@ -1665,8 +1728,9 @@ async function mountPostEditor(target, post) {
   }
   // the post opens in its own window (like the resume); the page stays behind it
   editPostOnPage(target, stored, {
-    // closing leaves the post, back to the blog (still editing the portfolio)
+    // ‹ leaves the post, back to the blog (still editing the portfolio); × stops editing
     onClose: () => navigate(`${base}/blog/edit`),
+    onExit: () => closeEditing(),
     // A new or renamed post has a new address: load it fresh there
     onSaved: (p) => {
       if (!post || p.slug !== post.slug) location.assign(`${base}/blog/${encodeURIComponent(p.slug)}/edit`);

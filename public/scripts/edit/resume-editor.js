@@ -61,7 +61,7 @@ export function openResumeViewer(o) {
 }
 
 /** onClose: runs when the person closes the editor (the close button, Escape). */
-export function openResumeEditor({ onClose = () => {}, onPublish = null, onSaveDraft = null, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
+export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish = null, onSaveDraft = null, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
   if (open || (readOnly && viewer)) return;
   const doc = () => (readOnly ? resume : ed.resume);
   // official themes are drawn by jsonresume.org from a published resume: the viewer's, or the owner's GitHub
@@ -1470,11 +1470,13 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, onSaveD
   [...fitBtns, ...fitRibbon].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fit === fitMode || (b.dataset.fit === "actual" && !fitMode && zoom === 1))));
   actualBtn.setAttribute("aria-pressed", String(!fitMode && zoom === 1));
   if (zoom !== 1 && !phone()) page.style.zoom = String(zoom);
-  const closeLabel = readOnly ? "Close the resume" : "Close the resume editor";
+  // the viewer only closes; the editor goes back to the portfolio (‹) or closes editing altogether (×)
+  const closeLabel = readOnly ? "Close the resume" : "Close the editor";
   const editBtn = readOnly && canEdit ? h("button.btn.btn-primary.ed-doc-edit", { type: "button", onclick: () => onEdit() }, svgIcon(ICONS.pencil), "Edit") : null;
   const dialog = win.build({
     actions: [readOnly ? null : saveState, publishBtn, editBtn],
-    close: { label: closeLabel },
+    back: readOnly ? null : { label: "Portfolio", title: "Back to editing the portfolio" },
+    close: { label: closeLabel, onclick: readOnly || !onExit ? null : () => onExit() },
     navEl: nav,
     canvas,
     status: [statusPage, where, statusNote, null, statusWords, statusPrint, zoomBar],

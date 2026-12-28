@@ -41,9 +41,10 @@ const POST_MODES = [
  * @param {object} o
  * @param {(post) => void} o.onSaved     after a save (the post's new address may differ)
  * @param {() => void} o.onDeleted
- * @param {() => void} o.onClose         the window was closed
+ * @param {() => void} o.onClose         back (‹): the window was closed, back to the blog
+ * @param {() => void} [o.onExit]        × : stop editing altogether (the post as visitors see it)
  */
-export async function editPostOnPage(article, post, { onSaved, onDeleted, onClose = () => {} }) {
+export async function editPostOnPage(article, post, { onSaved, onDeleted, onClose = () => {}, onExit = null }) {
   if (open) return;
   article.classList.add("ed-post-editing");
   let p;
@@ -366,7 +367,13 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const canvas = h("main.ed-doc-canvas", page, printView.el);
   const dialog = win.build({
     actions: [win.saveState, saveBtn],
-    close: { label: "Close the post" },
+    back: { label: "Blog", title: "Back to the blog, still editing" },
+    close: { label: "Close the editor", onclick: () => {
+      if (!onExit) return dialog.close();
+      dialog.dataset.quiet = "1"; // not back to the blog: out of editing
+      dialog.close();
+      onExit();
+    } },
     panel: [h("p.ed-doc-nav-title", "Sections"), outline],
     canvas,
     status: [where, null, pagesInfo, words, minutes, zoom.bar],

@@ -191,16 +191,22 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
      * @param {Node[]} [o.rail]        more rail buttons, under the toggle
      * @param {Node[]} [o.panel]       the navigation panel's content
      * @param {Node} [o.canvas]        main.ed-doc-canvas (none: the live page shows through)
+     * @param {object} [o.back]        { label: "Portfolio", title?, onclick? } the editor this one opened from (default: closes)
      * @param {Node[]} [o.status]      status bar items; a null makes the gap between left and right
      * @param {Node[]} [o.extra]       anything else the window holds
      * @param {object} [o.attrs]       attributes for the window element
      */
-    build({ actions = [], close = null, navEl = null, rail = [], panel = [], canvas = null, status = [], extra = [], attrs = {} }) {
+    build({ actions = [], back = null, close = null, navEl = null, rail = [], panel = [], canvas = null, status = [], extra = [], attrs = {} }) {
+      // × on the right closes the editor altogether; ‹ on the left goes back to the editor this one opened from
       const closeBtn = close ? h("button.ed-doc-btn.is-icon.ed-doc-close", {
         type: "button", title: close.label, "aria-label": close.label, onclick: () => (close.onclick ? close.onclick() : el.close()),
       }, svgIcon(ICONS.close)) : null;
+      const backBtn = back ? h("button.ed-doc-btn.ed-doc-back", {
+        type: "button", title: back.title || `Back to ${back.label.toLowerCase()}`, "aria-label": back.title || `Back to ${back.label.toLowerCase()}`,
+        onclick: () => (back.onclick ? back.onclick() : el.close()),
+      }, svgIcon(ICONS.chevronLeft), h("span", back.label)) : null;
       const header = h("header.ed-doc-ribbon",
-        h("div.ed-rb-bar", h("div.ed-doc-brand", h("strong.ed-doc-app", svgIcon(ICONS[icon] || ICONS.doc), h("span", app)), compactSlot), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), modeSlot, ...actions.filter(Boolean), rb.collapseBtn, closeBtn),
+        h("div.ed-rb-bar", backBtn, h("div.ed-doc-brand", h("strong.ed-doc-app", svgIcon(ICONS[icon] || ICONS.doc), h("span", app)), compactSlot), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), modeSlot, ...actions.filter(Boolean), rb.collapseBtn, closeBtn),
         rb.body);
       const navPane = navEl || (nav ? h("nav.ed-doc-nav", { "aria-label": navLabel }, h("div.ed-doc-rail", railBtn, ...rail), h("div.ed-doc-nav-panel", { id: nav.id }, ...panel)) : null);
       const statusBar = h("footer.ed-doc-status", ...status.map((x) => x ?? h("span.ed-rb-spacer")));

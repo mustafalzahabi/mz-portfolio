@@ -197,7 +197,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
 
   const el = win.build({
     actions: [statusEl, saveBtn],
-    close: { label: "Done editing", onclick: act.done },
+    close: { label: "Close the editor", onclick: act.done },
     panel: [list],
     status: [where, note, null, counts],
   });

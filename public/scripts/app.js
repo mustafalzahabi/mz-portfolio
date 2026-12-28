@@ -303,6 +303,7 @@ function ctx() {
   const { config } = state;
   return {
     base: state.base,
+    editing: isEditUrl(), // edit mode shows the tabs even when Home is the only one (to add more)
     locale: config.text.locale,
     present: config.text.present,
     photo: state.photo,
