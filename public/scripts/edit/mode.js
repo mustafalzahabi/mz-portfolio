@@ -199,7 +199,6 @@ async function enterEditNow(kind) {
   if (kind === "preview") {
     if (!ed.resume || ed.source?.type !== "local") begin(structuredClone(state.data.resume || {}), { type: "local" });
   } else {
-    toast("Opening your resume…");
     let own = null;
     try {
       own = await fetchOwnResume();
@@ -627,13 +626,13 @@ function decorateTab(slug) {
     ? `\`\`\`${t.language || ""}\n${t.content.replace(/\n$/, "")}\n\`\`\``
     : t.type === "markdown" ? t.content || "" : "";
 
-  // Web address: one field, and how visitors get there
-  const url = h("input.input", { type: "url", inputmode: "url", placeholder: "https://…", "aria-label": "Web address", value: isWeb ? t.url || "" : "" });
-  const how = (type) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String((isWeb ? t.type : "embed") === type), onclick: () => {
+  // ---- Website: an address bar over the site itself, in the same box as the text
+  const url = h("input.ed-tab-url", { type: "url", inputmode: "url", placeholder: "Paste a web address: https://…", "aria-label": "Web address", value: isWeb ? t.url || "" : "" });
+  const how = (type) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String((isWeb ? t.type : "embed") === type), title: type === "embed" ? "The site shows inside this tab" : "The tab opens the site in a new browser tab", onclick: () => {
     if (!/^https:\/\//i.test(url.value.trim())) return url.focus();
     raw().url = url.value.trim();
     setType(type);
-  } }, svgIcon(ICONS[type === "embed" ? "monitor" : "external"]), type === "embed" ? "Show it here" : "Open it in a new tab");
+  } }, svgIcon(ICONS[type === "embed" ? "monitor" : "external"]), type === "embed" ? "Show it here" : "Link to it");
   const commitUrl = () => {
     const v = url.value.trim();
     if (!v) return;
@@ -657,105 +656,127 @@ function decorateTab(slug) {
   };
   url.addEventListener("change", commitUrl);
   url.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), commitUrl()));
-  const webPane = h("div.ed-tab-pane.ed-tab-web",
-    h("label.ed-tab-field.is-wide", h("span", "Address"), url),
+  const webBar = h("div.ed-tab-webbar", { hidden: true },
+    h("label.ed-tab-urlbox", svgIcon(ICONS.globe), url),
     h("div.ed-seg", { role: "group", "aria-label": "How visitors see it" }, how("embed"), how("link")),
-    t.type === "embed" ? h("label.ed-tab-field", h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })) : null,
-    h("p.ed-hint", t.type === "link"
-      ? "The tab opens the site in a new browser tab."
-      : "Shown here when the site allows it. Video, music, design and document sites use their official players. Sites that refuse get a preview card that opens them."));
+    t.type === "embed" ? h("label.ed-tab-height", h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })) : null);
+  // no address yet: what this mode does, in the box where the site will show
+  const webEmpty = h("div.ed-tab-web-empty", { hidden: true },
+    svgIcon(ICONS.globe),
+    h("strong", "Show another site in this tab"),
+    h("p", "Paste its address above. Video, music, design and document sites use their official players; a site that doesn't allow it gets a card that opens it."));
 
-  // ---- the tab is edited where it shows, inside the portfolio window: Home and Insert get the
-  // text tools, the title bar its modes (Write · Markdown · HTML · Preview), Sections its headings
-  const tabMode = () => remember("mz-tab-view") || "write";
+  // ---- the tab is edited where it shows, inside the portfolio window: one mode switch in the title
+  // bar (Write · Markdown · HTML · Website), Home and Insert get the text tools, Sections its headings
+  const TEXT = ["write", "markdown", "html"];
+  const tabMode = () => (TEXT.includes(remember("mz-tab-view")) ? remember("mz-tab-view") : "write");
   const setTabMode = (m) => remember("mz-tab-view", m);
-  const kindBtn = (web) => rbButton(web ? "globe" : "pencil", web ? "Web address" : "Text", () => {
-    if (web) {
-      showWeb(true);
-      requestAnimationFrame(() => url.focus());
-    } else if (raw().type === "link" || raw().type === "embed") {
-      // back to text: the address is dropped, the text (if any) comes back
-      raw().content = typeof raw().content === "string" ? raw().content : "";
-      setType("markdown");
-    } else showWeb(false);
-  }, { big: true, keep: false, pressed: web === isWeb, title: web ? "Show another site here, or link to it" : "Text you write: Write, Markdown or HTML" });
-  const kinds = [kindBtn(false), kindBtn(true)];
-  ui?.pageTools(rbGroup("Content", ...kinds), ...tabTools[2]);
-  const webBox = h("div.ed-tab-web-box", { hidden: true }, webPane);
-  body.before(webBox);
+  ui?.pageTools(...tabTools[2]);
+  const editBox = h("div.ed-tab-edit.card.ed-keep", webBar, webEmpty);
   let te = null;
-  let editBox = null;
+  let webOn = false;
+  let modeSet = null;
   function showWeb(on) {
-    webBox.hidden = !on;
-    if (editBox) editBox.hidden = on;
-    body.hidden = Boolean(editBox) || (on && raw().type !== "link" && raw().type !== "embed");
-    kinds.forEach((x, k) => x.setAttribute("aria-pressed", String((k === 1) === on)));
-    if (!on) return textModes();
-    // a web address: its settings over the site as shown (Edit), or the site alone (Preview)
-    ui?.tools({});
-    const m = ui?.modes({
-      options: [
-        { key: "edit", label: "Edit", icon: "pencil", title: "The address and how visitors see it" },
-        { key: "preview", label: "Preview", icon: "eye", title: "As visitors see it" },
-      ],
-      value: "edit",
-      onChange: (k) => { webBox.hidden = k === "preview"; m?.set(k); },
-    });
-    // nothing to preview until an address is kept
-    if (raw().type !== "link" && raw().type !== "embed") m?.disable(["preview"]);
+    webOn = on;
+    webBar.hidden = !on;
+    webEmpty.hidden = !on || isWeb;
+    te?.hide(on);
+    showStart();
+    if (on) {
+      ui?.tools({ view: modeSet ? [rbGroup("Mode", ...modeSet.buttons())] : [] });
+      ui?.outline(null);
+      if (!isWeb) requestAnimationFrame(() => url.focus());
+    } else {
+      ui?.tools({ view: modeSet ? [rbGroup("Mode", ...modeSet.buttons())] : [], home: homeTools, insert: insertTools });
+      drawOutline();
+    }
+    ui?.where(`${raw().label || "Tab"} · ${on ? "Website" : { write: "Write", markdown: "Markdown", html: "HTML" }[te?.view || "write"]}`);
   }
-
-  // Preview: the tab exactly as visitors see it (the page drawn again, without the editor)
-  function textModes() {
-    const modes = ui?.modes({
-      options: [
-        { key: "write", label: "Write", icon: "pencil", title: "With formatting, as it shows" },
-        { key: "markdown", label: "Markdown", icon: "markdown", title: "The same text as Markdown" },
-        { key: "html", label: "HTML", icon: "code", title: "The same content as HTML: tags, CSS and JavaScript" },
-        { key: "preview", label: "Preview", icon: "eye", title: "As visitors see it" },
-      ],
-      value: tabMode(),
-      onChange: (k) => {
-        const was = tabMode();
-        setTabMode(k);
-        if (k === "preview" || was === "preview" || !te) {
-          te?.flush();
-          rerenderNow();
-          return;
-        }
-        te.setView(k);
-        modes?.set(k);
-        showStart();
-        drawOutline();
-      },
-    });
-    if (modes) ui.tools({ view: [rbGroup("Mode", ...modes.buttons())], home: te ? homeTools : [], insert: te ? insertTools : [] });
+  function setMode(k) {
+    if (k === "web") {
+      te?.flush();
+      modeSet?.set("web");
+      return showWeb(true);
+    }
+    setTabMode(k);
+    if (isWeb) {
+      // back to text: the address goes (Ctrl+Z brings it back), the text comes back
+      const r = raw();
+      for (const x of ["url", "height", "preview"]) delete r[x];
+      r.content = typeof r.content === "string" ? r.content : "";
+      setType(k === "html" ? "html" : "markdown");
+      return;
+    }
+    modeSet?.set(k);
+    te.setView(k);
+    showWeb(false);
   }
+  modeSet = ui?.modes({
+    options: [
+      { key: "write", label: "Write", icon: "pencil", title: "Formatted text, as visitors see it" },
+      { key: "markdown", label: "Markdown", icon: "markdown", title: "The same text as Markdown" },
+      { key: "html", label: "HTML", icon: "code", title: "HTML, CSS and JavaScript, run as a page in the tab" },
+      { key: "web", label: "Website", icon: "globe", title: "Show another site in this tab, or link to it" },
+    ],
+    value: isWeb ? "web" : tabMode(),
+    onChange: setMode,
+  }) || null;
 
-  // the text itself, typed in the tab's own box
+  // ---- an empty tab: ways to start that fit the mode it's in
   let homeTools = [];
   let insertTools = [];
   const startOpt = (icon, label, sub, onclick) => h("button.ed-tab-start-opt", { type: "button", onclick },
     svgIcon(ICONS[icon]), h("span.ed-tab-start-text", h("strong", label), h("span", sub)));
-  const startBox = h("div.ed-tab-start", { role: "group", "aria-label": "Or start with" },
-    h("p.ed-tab-start-head", "Or start with"),
-    h("div.ed-tab-start-opts",
-      startOpt("code", "Code", "HTML, CSS and JavaScript, shown as a page", () => {
-        setTabMode("html");
-        te.setView("html");
-        ui?.win.modeSet?.set("html");
-        showStart();
-      }),
-      startOpt("globe", "A website", "Show another site in this tab, or link to it", () => kinds[1].click())));
-  const showStart = () => { if (te) startBox.hidden = !te.isEmpty() || te.view === "html"; };
-  function drawOutline() {
+  /** Puts a starting point in the Markdown or HTML box, as if typed (so it's kept, and Ctrl+Z works). */
+  const fill = (area, text) => {
+    area.value = text;
+    area.dispatchEvent(new Event("input"));
+    area.focus();
+    area.setSelectionRange(text.length, text.length);
+    showStart();
+  };
+  const STARTS = {
+    write: () => [
+      startOpt("code", "Code", "HTML, CSS and JavaScript, shown as a page", () => setMode("html")),
+      startOpt("globe", "A website", "Show another site in this tab, or link to it", () => setMode("web")),
+    ],
+    markdown: () => [
+      startOpt("heading", "An outline", "A heading, a line about the tab and a list", () => fill(te.mdArea, MD_STARTS.outline)),
+      startOpt("list", "A table", "Rows and columns, written as Markdown", () => fill(te.mdArea, MD_STARTS.table)),
+      startOpt("codeBlock", "A code block", "Code shown with its colors", () => fill(te.mdArea, MD_STARTS.code)),
+      startOpt("globe", "A website", "Show another site in this tab, or link to it", () => setMode("web")),
+    ],
+    html: () => [
+      startOpt("doc", "A page", "A heading and text, with its own style", () => fill(te.htmlArea, HTML_STARTS.page)),
+      startOpt("layers", "Cards", "A grid of cards that fits any screen", () => fill(te.htmlArea, HTML_STARTS.cards)),
+      startOpt("zap", "A live demo", "A button that runs JavaScript", () => fill(te.htmlArea, HTML_STARTS.demo)),
+      startOpt("globe", "A website", "Show another site in this tab, or link to it", () => setMode("web")),
+    ],
+  };
+  const startHead = h("p.ed-tab-start-head");
+  const startOpts = h("div.ed-tab-start-opts");
+  const startBox = h("div.ed-tab-start", { role: "group", "aria-label": "Start with" }, startHead, startOpts);
+  let startFor = "";
+  function showStart() {
     if (!te) return;
+    startBox.hidden = webOn || !te.isEmpty();
+    if (startBox.hidden || startFor === te.view) return;
+    startFor = te.view;
+    startHead.textContent = te.view === "write" ? "Or start with" : "Start with";
+    startOpts.replaceChildren(...STARTS[te.view]());
+  }
+  function drawOutline() {
+    if (!te || webOn) return;
     const items = te.headings();
     ui?.outline({ title: raw().label || "This tab", items, pick: (k) => te.goToHeading(items[k]), empty: "Headings you add (Home → Heading) show here, so you can jump between them." });
   }
   let outlineTimer = null;
   const drawOutlineLater = () => { clearTimeout(outlineTimer); outlineTimer = setTimeout(drawOutline, 300); };
-  if (!isWeb && tabMode() !== "preview") {
+  if (isWeb) {
+    // the site as visitors see it, under its address bar, in the tab's one box
+    body.before(editBox);
+    editBox.append(body);
+  } else {
     const startView = t.type === "html" && tabMode() !== "markdown" ? "html" : tabMode();
     te = createTextEditor({
       body: t.type === "html" ? "" : startMd,
@@ -778,8 +799,9 @@ function decorateTab(slug) {
       },
     });
     if (startView !== tabMode()) setTabMode(startView);
+    modeSet?.set(startView);
     // beside the visitors' box (which still fills in as it loads), not in it
-    editBox = h("div.ed-tab-edit.card.ed-keep", ...te.els, startBox);
+    editBox.append(...te.els, startBox);
     body.hidden = true;
     body.after(editBox);
     const b2 = te.btn;
@@ -791,14 +813,49 @@ function decorateTab(slug) {
       rbGroup("Media", te.imageBtn, te.linkBtn),
       rbGroup("Blocks", b2("codeBlock", "Code block", "codeBlock", { big: true }), b2("divider", "Divider", "divider")),
     ];
-    showStart();
     if (fromFile) toast("This tab shows a file from GitHub. Typing here replaces it with your own text.");
   }
-  textModes();
-  if (isWeb) showWeb(true);
-  else drawOutline();
-  ui?.where(`${raw().label || "Tab"} · ${isWeb ? "Web address" : { write: "Write", markdown: "Markdown", html: "HTML", preview: "Preview" }[tabMode()] || "Write"}`);
+  showWeb(isWeb);
 }
+
+/** Starting points for an empty tab in Markdown. */
+const MD_STARTS = {
+  outline: "# About this tab\n\nA line or two on what this page is for.\n\n## What's here\n\n- One thing\n- Another thing\n",
+  table: "| Item | Details |\n| --- | --- |\n| First | What it is |\n| Second | What it is |\n",
+  code: "```js\nconsole.log(\"Hello\");\n```\n",
+};
+
+/** Starting points for an empty tab in HTML: they run as a page in the tab. */
+const HTML_STARTS = {
+  page: `<style>
+  .intro { max-width: 40rem; margin: 0 auto; font-family: system-ui, sans-serif; line-height: 1.6; }
+</style>
+<section class="intro">
+  <h2>Hello</h2>
+  <p>Write your page here. It runs as its own page inside this tab.</p>
+</section>
+`,
+  cards: `<style>
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; font-family: system-ui, sans-serif; }
+  .cards article { padding: 1rem; border: 1px solid color-mix(in oklab, currentColor 20%, transparent); border-radius: 0.75rem; }
+</style>
+<div class="cards">
+  <article><h3>One</h3><p>A short description.</p></article>
+  <article><h3>Two</h3><p>A short description.</p></article>
+  <article><h3>Three</h3><p>A short description.</p></article>
+</div>
+`,
+  demo: `<button id="hello">Click me</button>
+<p id="out"></p>
+<script>
+  let clicks = 0;
+  document.getElementById("hello").onclick = () => {
+    clicks += 1;
+    document.getElementById("out").textContent = "Clicked " + clicks + (clicks === 1 ? " time" : " times");
+  };
+</script>
+`,
+};
 
 /** A number box for heights (200 to 2000 px). */
 function numberInput(read, write) {
@@ -811,14 +868,30 @@ function numberInput(read, write) {
   return input;
 }
 
-/** The open tab's name is typed in the tab itself: click it (or F2), Enter keeps it, Esc puts it back. */
+/**
+ * The open tab's name is typed in two places, kept in step as you type: the tab itself (click it,
+ * or F2) and the heading on its page. Enter or leaving keeps it, Esc puts it back in both.
+ */
 function renameInNav(slug, raw) {
   const a = document.querySelector(`#app .tabs a.tab[data-tab="${CSS.escape(slug)}"]`);
+  const heading = document.querySelector("#view .tab-page #tab-title");
   if (!a || a.dataset.edRename) return;
   a.dataset.edRename = "1";
   a.title = "Click to rename";
   const label = a.querySelector(".tab-label") || a;
-  let before = "";
+  const MAX = 24;
+  let before = raw().label || "";
+  const clean = (el) => el.textContent.replace(/\s+/g, " ").trim().slice(0, MAX);
+  const mirror = (from) => {
+    const to = from === label ? heading : label;
+    if (to && to.textContent !== from.textContent) to.textContent = from.textContent;
+  };
+  const selectAll = (el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  };
   const start = (e) => {
     e?.preventDefault();
     if (label.isContentEditable) return;
@@ -827,36 +900,50 @@ function renameInNav(slug, raw) {
     label.spellcheck = false;
     a.classList.add("is-renaming");
     label.focus();
-    const r = document.createRange();
-    r.selectNodeContents(label);
-    getSelection().removeAllRanges();
-    getSelection().addRange(r);
+    selectAll(label);
   };
-  const finish = (keep) => {
-    if (!label.isContentEditable) return;
-    label.contentEditable = "false";
-    a.classList.remove("is-renaming");
-    const v = label.textContent.replace(/\s+/g, " ").trim().slice(0, 24);
+  /** keep: store the name typed (in either place); otherwise both show the old one again */
+  const finish = (keep, from = label) => {
+    if (from === label) {
+      if (!label.isContentEditable) return;
+      label.contentEditable = "false";
+      a.classList.remove("is-renaming");
+    }
+    const v = clean(from);
     if (!keep || !v || v === before) {
       label.textContent = before;
+      if (heading) heading.textContent = before;
       if (keep && !v) toast("A tab needs a name.", "error");
       return;
     }
     raw().label = v;
     changed();
   };
+  const keys = (el) => (e) => {
+    if (e.key === "Enter") { e.preventDefault(); el.blur(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false, el); el.blur(); }
+    else if (el.textContent.length >= MAX && e.key.length === 1 && getSelection().isCollapsed) e.preventDefault();
+  };
   // a click on the open tab renames it; other tabs still just open
   a.addEventListener("click", (e) => {
     if (label.isContentEditable) e.preventDefault();
     else if (a.getAttribute("aria-current") === "page") start(e);
   });
-  label.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); finish(true); a.blur(); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
-    else if (label.textContent.length >= 24 && e.key.length === 1 && getSelection().isCollapsed) e.preventDefault();
-  });
-  label.addEventListener("blur", () => finish(true));
+  label.addEventListener("keydown", keys(label));
+  label.addEventListener("input", () => mirror(label));
+  label.addEventListener("blur", () => finish(true, label));
   a.addEventListener("keydown", (e) => e.key === "F2" && start(e));
+  // the heading on the page: always typed on, like the rest of the portfolio
+  if (heading) {
+    heading.contentEditable = "plaintext-only";
+    heading.spellcheck = false;
+    heading.classList.add("ed-inline");
+    heading.title = "The tab's name";
+    heading.addEventListener("focus", () => { before = raw().label || ""; });
+    heading.addEventListener("keydown", keys(heading));
+    heading.addEventListener("input", () => mirror(heading));
+    heading.addEventListener("blur", () => finish(true, heading));
+  }
   if (ed.renameNewTab) {
     ed.renameNewTab = false;
     requestAnimationFrame(() => start());
@@ -1651,7 +1738,8 @@ function decorateBlog() {
   const results = document.querySelector(".blog-results");
   const mark = () => results?.querySelectorAll(".post-card").forEach((card) => {
     if (card.querySelector(".ed-tools")) return;
-    const slug = decodeURIComponent(card.querySelector("a")?.getAttribute("href")?.split("/").pop() || "");
+    // the card's own slug: its first link may be its series ("Part 2 of 3"), not the post
+    const slug = card.dataset.slug || decodeURIComponent(card.querySelector(".post-title a")?.getAttribute("href")?.split("/").pop() || "");
     const post = api.state.vm.posts.find((x) => x.slug === slug);
     // A post is edited on its own page: the card only offers the way there
     if (post) {

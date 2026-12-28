@@ -2812,15 +2812,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
   .ed-rich-surface, .ed-rich-md { padding: 1rem; min-height: 14rem; }
 }
 
-/* tab editor: HTML and Web address panes, and renaming a tab in place */
-.ed-tab-pane { display: grid; gap: 0.75rem; padding: 1rem 1.25rem; }
-.ed-tab-pane > .ed-rich-md { padding: 0.75rem; border: 1px solid var(--line-soft); border-radius: 0.5rem; min-height: 14rem; }
-.ed-tab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
-.ed-tab-field { display: grid; gap: 0.3rem; font-size: 0.85rem; color: var(--ink-muted); max-width: 9rem; }
-.ed-tab-field.is-wide { max-width: none; }
-.ed-tab-field .input { color: var(--color-c); }
-.ed-tab-web .ed-seg { justify-self: start; }
-.ed-tab-pane .ed-hint { margin: 0; }
+/* renaming a tab in place */
 .tab.is-renaming { outline: 2px solid var(--color-a); outline-offset: 2px; cursor: text; }
 .tab.is-renaming .tab-label { outline: none; min-width: 2ch; display: inline-block; }
 .tab-page > .ed-rich { margin: 1rem 0 1.5rem; }
@@ -3140,9 +3132,11 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-start-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
 .ed-tab-start-opt {
   display: flex; align-items: center; gap: 0.75rem; min-height: 64px; padding: 0.75rem 1rem;
-  border: 1px dashed var(--line-strong); border-radius: 0.75rem; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+  border: 1px solid var(--line-soft); border-radius: 0.75rem; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s;
 }
-.ed-tab-start-opt:hover, .ed-tab-start-opt:focus-visible { border-style: solid; border-color: var(--ink-a); background: var(--tint-a); outline: none; }
+.ed-tab-start-opt:hover { border-color: var(--ink-a); background: var(--tint-a); }
+.ed-tab-start-opt:focus-visible { border-color: var(--ink-a); background: var(--tint-a); outline: 2px solid var(--color-a); outline-offset: 1px; }
 .ed-tab-start-opt > .icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 0.6rem; background: var(--tint-a); color: var(--ink-a); }
 .ed-tab-start-opt > .icon svg { width: 20px; height: 20px; }
 .ed-tab-start-text { display: flex; flex-direction: column; gap: 0.15rem; }
@@ -3205,8 +3199,29 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-edit .ed-post-md::placeholder { color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
 .ed-tab-edit .ed-post-md[hidden] { display: none; }
 .ed-tab-edit .ed-post-html { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.6; white-space: pre; overflow-x: auto; }
-.ed-tab-web-box { margin-bottom: 1rem; border: 1px solid var(--line-soft); border-radius: 0.75rem; background: var(--color-b); }
-.ed-tab-web-box[hidden] { display: none; }
+/* Website, one of the tab's modes: an address bar at the top of the same box, the site under it */
+.ed-tab-webbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.ed-tab-webbar[hidden], .ed-tab-web-empty[hidden] { display: none; }
+.ed-tab-urlbox {
+  display: flex; flex: 1 1 18rem; align-items: center; gap: 0.5rem; min-width: 0; min-height: 40px; padding: 0 0.75rem;
+  border: 1px solid var(--line-soft); border-radius: 999px; background: var(--well); color: var(--ink-muted);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.ed-tab-urlbox:focus-within { border-color: var(--color-a); box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-a) 35%, transparent); color: var(--color-c); }
+.ed-tab-urlbox .icon svg { width: 16px; height: 16px; }
+.ed-tab-url { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--color-c); font: inherit; font-size: 0.95rem; outline: none; }
+.ed-tab-url::placeholder { color: var(--ink-muted); opacity: 1; }
+.ed-tab-webbar .ed-seg { padding: 2px; border-radius: 999px; }
+.ed-tab-webbar .ed-seg-btn { min-height: 32px; }
+.ed-tab-height { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--ink-muted); font-size: 0.85rem; }
+.ed-tab-height .input { width: 6rem; min-height: 32px; }
+.ed-tab-web-empty {
+  display: grid; justify-items: center; gap: 0.5rem; padding: clamp(2rem, 8vw, 4.5rem) 1rem; text-align: center; color: var(--ink-muted);
+}
+.ed-tab-web-empty > .icon svg { width: 32px; height: 32px; opacity: 0.7; }
+.ed-tab-web-empty strong { color: var(--color-c); font-size: 1.05rem; }
+.ed-tab-web-empty p { max-width: 34rem; margin: 0; font-size: 0.9rem; line-height: 1.5; }
+.ed-tab-edit > .tab-page-body { margin-top: 0.5rem; }
 
 /* ============================================================================
    Keyboard shortcuts window (Ctrl+/ or ?): searchable, grouped, the editor

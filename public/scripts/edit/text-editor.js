@@ -32,8 +32,8 @@ import { editPopover } from "./popover.js";
 export function createTextEditor({ body = "", html = null, allowHtml = false, view = "write", label = "Text", kind = () => "post", onChange = () => {}, onEdit = () => {}, scroller = () => document.scrollingElement }) {
   let text = body;
   const surface = h("div.prose.ed-post-surface", { contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": label, spellcheck: "true", dataset: { ph: "Start writing…" } });
-  const mdArea = h("textarea.ed-post-md", { spellcheck: "true", "aria-label": `${label} (Markdown)`, hidden: true, rows: 1, placeholder: "Start writing… (Markdown)" });
-  const htmlArea = h("textarea.ed-post-md.ed-post-html", { spellcheck: "false", autocapitalize: "off", "aria-label": `${label} (HTML)`, hidden: true, rows: 1, placeholder: "<h2>Hello</h2>\n<p>Write HTML here. CSS and JavaScript run in the live tab.</p>" });
+  const mdArea = h("textarea.ed-post-md", { spellcheck: "true", "aria-label": `${label} (Markdown)`, hidden: true, rows: 1, placeholder: "Write in Markdown: # Heading, **bold**, _italic_, - a list, [a link](https://…)" });
+  const htmlArea = h("textarea.ed-post-md.ed-post-html", { spellcheck: "false", autocapitalize: "off", "aria-label": `${label} (HTML)`, hidden: true, rows: 1, placeholder: "Write HTML, with <style> and <script> if you like: it runs as a page in the tab.\n\n<h2>Hello</h2>\n<p>…</p>" });
   const grow = (a) => { a.style.height = "auto"; a.style.height = `${a.scrollHeight}px`; };
   let mode = "write";
   let htmlSource = html; // the HTML as typed

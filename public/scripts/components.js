@@ -1127,7 +1127,7 @@ export function buildBlogList(vm, cfg, ctx, state = { query: "", tag: "", page: 
       }
       const post = item;
       const [title, subtitle] = splitTitle(post.title);
-      const card = h("article.post-card");
+      const card = h("article.post-card", { dataset: { slug: post.slug } });
       const bodyEl = h("div.post-card-body");
       if (post.series) {
         const total = vm.posts.filter((p) => p.series === post.series).length;
