@@ -173,6 +173,22 @@ export const CONFIG_SCHEMA = {
     theme: str("Theme shown on this site. Leave empty to use meta.theme, or mz-portfolio Default if that's empty too. Lets this site differ from the registry theme."),
     download: bool("No longer used: resume.json is offered only to you, in the resume editor.", true),
     print: bool("Show a Print / PDF button.", true),
+    layout: {
+      _desc: "How the resume prints, set in the resume editor's Print tab. Visitors' prints and PDFs use it too.",
+      paper: oneOf(["letter", "a4", "legal", "a5"], "letter", "Paper size."),
+      orient: oneOf(["portrait", "landscape"], "portrait", "Page orientation."),
+      margins: {
+        _desc: "Page margins, in inches.",
+        top: num("Top margin.", 0.5, 0, 3),
+        right: num("Right margin.", 0.5, 0, 3),
+        bottom: num("Bottom margin.", 0.5, 0, 3),
+        left: num("Left margin.", 0.5, 0, 3),
+      },
+      scale: num("Size of everything on the page, in percent (Fit → Shrink one page lowers it).", 100, 50, 150),
+      numbers: oneOf(["none", "center", "of", "right"], "none", "Page numbers: none, \"1 / 3\", \"Page 1 of 3\" or \"1\" in the corner."),
+      header: bool("Your name at the top of every page after the first.", false),
+      blocks: { type: "blocks", default: {}, desc: "Page breaks, blocks kept with the next one and blocks hidden on paper, per theme (written by the editor)." },
+    },
   },
   chat: {
     _desc: "AI chat for visitors. The model runs on each visitor's own device (a one-time download they choose), so there's no account, key or shared limit.",
@@ -336,6 +352,16 @@ function coerceLeaf(node, value, path, warnings) {
     case "tabs":
       if (Array.isArray(value)) return normalizeTabs(value, path, warnings);
       break;
+    case "blocks":
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const out = {};
+        for (const [theme, flags] of Object.entries(value).slice(0, 30)) {
+          const clean = cleanPrintFlags(flags);
+          if (theme.length <= 80 && Object.keys(clean).length) out[theme] = clean;
+        }
+        return out;
+      }
+      break;
     case "map":
       if (value && typeof value === "object" && !Array.isArray(value)) {
         const out = {};
@@ -349,6 +375,22 @@ function coerceLeaf(node, value, path, warnings) {
   }
   warnings.push(`${path}: expected ${node.type === "enum" ? "one of " + node.values.join(", ") : node.type}.`);
   return clone(node.default);
+}
+
+/**
+ * A print layout's choices per block (keyed by a short hash of its tag and text):
+ * b = starts a new page, k = keeps with the next block, x = hidden on paper.
+ */
+export function cleanPrintFlags(v) {
+  const out = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [key, f] of Object.entries(v).slice(0, 400)) {
+    if (!/^[0-9a-z.]{1,24}$/.test(key) || !f || typeof f !== "object") continue;
+    const g = {};
+    for (const x of ["b", "k", "x"]) if (f[x]) g[x] = 1;
+    if (Object.keys(g).length) out[key] = g;
+  }
+  return out;
 }
 
 // ============================================================================

@@ -110,6 +110,7 @@ const GUIDE = [
           [h("strong", "From GitHub."), " Text that comes from a repo (its description or README) is shown greyed out while editing. Edit the README from the project page: saving it asks for permission to change your public repositories, once or always."],
           [h("strong", "Sections."), " Each section title has Add, move up/down and Hide. Insert → Section ▾ adds a section (or an entry to one) and shows hidden ones again."],
           [h("strong", "Tabs."), " The + at the end of the tabs (or Insert → Tab) adds a tab and opens it with its name ready to type. Its name can be typed in the tab or in the heading on its page; each follows the other as you type. The × on a tab you added deletes it (an empty tab at once, otherwise after asking; Ctrl+Z brings it back). The Blog tab has an eye instead, which hides it; View → Tabs shows it again. A tab is edited right where it shows, in one of four modes from the title bar: Write (formatted text, as visitors see it), Markdown, HTML (HTML, CSS and JavaScript run as a page) or Website (another site shown in the tab when it allows it, its official player for video, music, design and document sites, a card that opens it otherwise, or a tab that links straight to it). An empty tab offers starting points that fit its mode."],
+          [h("strong", "Printing."), " The resume editor's Print tab and a post's Print tab show the page exactly as it prints, in sheets. Page setup picks the paper (Letter, A4, Legal, A5), orientation and margins (or your own, per side). Fit sets the size of everything, Shrink one page makes it just small enough for one page less, and Fit on 1 or 2 pages finds the largest size that does. Click any block on the page to start it on a new page, keep it with the next block, or hide it on paper; the bar between two sheets says what starts the next page, and Pull back puts it on the page before (by making everything a little smaller) or Remove break takes your page break out. Header & footer adds page numbers and your name (or the post's title) on each page. The resume's layout is saved with your portfolio, so visitors' prints and PDFs use it too; a post's is kept on this device."],
           [h("strong", "Site settings"), " (the sliders icon in the top bar) opens over the page, grouped into Style, Layout, Content, Resume, Sharing and Advanced: colors, layout, animations, SEO, every setting in the ", link("#reference", "reference"), " below, and the raw JSON."],
           [h("strong", "Keys."), " Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+S saves the draft, Ctrl+Enter publishes, Ctrl+/ (or ?) lists every shortcut: see ", link("#shortcuts", "Keyboard shortcuts"), "."],
         ),
@@ -211,6 +212,7 @@ function typeLabel(node) {
   if (node.type === "map") return `object: ${node.keys.join(", ")}`;
   if (node.type === "color") return "color";
   if (node.type === "tabs") return "list of tabs";
+  if (node.type === "blocks") return "set by the editor";
   if (node.type === "number") return `number, ${node.min} to ${node.max}`;
   return node.type === "string" ? "text" : node.type;
 }

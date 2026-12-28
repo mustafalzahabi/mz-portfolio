@@ -14,12 +14,16 @@ export const PERIOD = PAGE_H + GAP;
  * @param {Element[]} units          blocks in document order
  * @param {(el: Element) => number} topOf   an element's top, in page pixels
  * @param {object} o
- * @param {number} o.margin           top and bottom margin of each sheet
+ * @param {number} [o.margin]         top and bottom margin of each sheet (or marginTop / marginBottom)
+ * @param {number} [o.marginTop]
+ * @param {number} [o.marginBottom]
  * @param {number} [o.pageH]          sheet height in px (Letter 1056, A4 1123, Legal 1344)
  * @param {(el: Element) => number} [o.heightOf]
+ * @param {(el: Element) => boolean} [o.forced]  starts a new sheet even when it fits
+ * @param {number} [o.zoom]           the content's CSS zoom: the push is set in its own pixels
  * @returns {number} how many sheets
  */
-export function paginate(units, topOf, { margin, pageH = PAGE_H, heightOf = (el) => el.getBoundingClientRect().height }) {
+export function paginate(units, topOf, { margin = 0, marginTop = margin, marginBottom = margin, pageH = PAGE_H, heightOf = (el) => el.getBoundingClientRect().height, forced = () => false, zoom = 1 }) {
   const period = pageH + GAP;
   for (const u of units) {
     if (u.dataset.pg) {
@@ -27,7 +31,7 @@ export function paginate(units, topOf, { margin, pageH = PAGE_H, heightOf = (el)
       delete u.dataset.pg;
     }
   }
-  const room = pageH - 2 * margin;
+  const room = pageH - marginTop - marginBottom;
   let bottom = 0;
   for (const u of units) {
     if (!u.isConnected || !u.getClientRects().length) continue;
@@ -35,20 +39,21 @@ export function paginate(units, topOf, { margin, pageH = PAGE_H, heightOf = (el)
     for (let tries = 0; tries < 3; tries++) {
       const top = topOf(u);
       const k = Math.floor(top / period);
-      const sheetTop = k * period + margin;
-      const sheetEnd = k * period + pageH - margin;
+      const sheetTop = k * period + marginTop;
+      const sheetEnd = k * period + pageH - marginBottom;
       const h = heightOf(u);
       const inGap = top >= sheetEnd; // in the bottom margin or the gap
       const crosses = top + h > sheetEnd && top > sheetTop + 1 && h <= room;
-      if (!inGap && !crosses) break;
-      const next = (k + 1) * period + margin;
+      const breaks = forced(u) && top > sheetTop + 1;
+      if (!inGap && !crosses && !breaks) break;
+      const next = (k + 1) * period + marginTop;
       const cur = parseFloat(getComputedStyle(u).marginTop) || 0;
-      u.style.marginTop = `${cur + (next - top)}px`;
+      u.style.marginTop = `${cur + (next - top) / zoom}px`;
       u.dataset.pg = "1";
     }
     bottom = Math.max(bottom, topOf(u) + heightOf(u));
   }
-  return Math.max(1, Math.ceil((bottom + margin) / period));
+  return Math.max(1, Math.ceil((bottom + marginBottom) / period));
 }
 
 /** The leaf blocks of a themed resume (headings keep with what follows). */

@@ -3452,3 +3452,47 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .tabs .ed-tab-new .icon svg { inline-size: 18px; block-size: 18px; }
 .ed-rb-group[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .is-editing .tabs .ed-tab-x, .tabs .ed-tab-new { transition: none; } }
+
+/* ============================================================================
+   Print layout (edit/print-layout.js): on the preview, a block under the
+   pointer is outlined and a click opens its choices; the bar in each gap
+   between sheets says what starts the page and puts it back on the one before.
+   ============================================================================ */
+.ed-pl-hit { position: absolute; inset: 0; z-index: 3; cursor: pointer; }
+.ed-pl-hover, .ed-pl-sel { position: absolute; z-index: 2; border-radius: 4px; pointer-events: none; }
+.ed-pl-hover[hidden], .ed-pl-sel[hidden] { display: none; }
+.ed-pl-hover { outline: 1.5px solid color-mix(in oklab, var(--color-a) 55%, transparent); background: color-mix(in oklab, var(--color-a) 6%, transparent); }
+.ed-pl-sel { outline: 2px solid var(--color-a); background: color-mix(in oklab, var(--color-a) 10%, transparent); }
+.ed-pl-mark { position: absolute; left: 0; right: 0; z-index: 2; box-sizing: border-box; text-align: center; font-family: system-ui, sans-serif; line-height: 1; color: dimgray; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-pl-mark.is-right { text-align: end; }
+.ed-pl-bar {
+  position: absolute; left: 50%; z-index: 4; display: inline-flex; align-items: center; gap: 0.35rem; transform: translate(-50%, -50%);
+  padding: 2px 2px 2px 0.6rem; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--color-b); color: var(--ink-muted);
+  box-shadow: var(--shadow); font: 500 0.75rem/1 var(--font-family, system-ui), sans-serif; white-space: nowrap; opacity: 0.55; transition: opacity 0.12s;
+}
+.ed-re-paper:hover .ed-pl-bar, .ed-pl-bar:focus-within { opacity: 1; }
+@media (hover: none) { .ed-pl-bar { opacity: 1; } }
+.ed-pl-bar-btn {
+  min-height: 24px; padding: 0 0.6rem; border: 0; border-radius: 999px; background: var(--well); color: var(--color-c);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.ed-pl-bar-btn:hover { background: color-mix(in oklab, var(--color-a) 16%, var(--well)); }
+.ed-pl-bar-btn:focus-visible { outline: 2px solid var(--color-a); outline-offset: 1px; }
+.ed-pl-opts { display: grid; gap: 2px; min-width: 17rem; }
+.ed-pl-opt {
+  display: grid; grid-template-columns: 20px 1fr 18px; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0.35rem 0.6rem;
+  border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.ed-pl-opt:hover:not(:disabled) { background: var(--well); }
+.ed-pl-opt:focus-visible { outline: 2px solid var(--color-a); outline-offset: 0; }
+.ed-pl-opt:disabled { cursor: default; opacity: 0.7; }
+.ed-pl-opt > .icon svg { width: 18px; height: 18px; }
+.ed-pl-opt-text { display: grid; gap: 1px; }
+.ed-pl-opt-text strong { font-size: 0.9rem; font-weight: 600; }
+.ed-pl-opt-text small { color: var(--ink-muted); font-size: 0.78rem; }
+.ed-pl-opt-tick { visibility: hidden; color: var(--color-a); }
+.ed-pl-opt[aria-checked="true"] .ed-pl-opt-tick { visibility: visible; }
+.ed-pl-opt-tick .icon svg { width: 16px; height: 16px; }
+.ed-pl-margins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 0.75rem; }
+.ed-pl-margins .input { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .ed-pl-bar { transition: none; } }

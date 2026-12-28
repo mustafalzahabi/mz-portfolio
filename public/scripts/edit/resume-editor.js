@@ -16,18 +16,15 @@ import { dropdown } from "../account.js";
 import { rbButton, rbGroup, remember, phone } from "./ribbon.js";
 import { createDocWindow } from "./window.js";
 import { tip, labelKeys, shortcutFor } from "./shortcuts.js";
-import { paginate, themeUnits, withNext, GAP } from "./paginate.js";
+import { paginate, withNext, GAP } from "./paginate.js";
+import { createPrintLayout, fullLayout, sheetOf, emulatePrint, PAPER as PRINT_PAPER } from "./print-layout.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
 let open = null;
 const SECTION_ICONS = { work: "folder", projects: "layers", education: "doc", skills: "zap", volunteer: "user", awards: "star", certificates: "check", publications: "file", languages: "globe", interests: "tag", references: "quote" };
-// paper sizes at 96 px per inch; the choice is kept on this device (View → Page size)
-export const PAPER = {
-  letter: { label: "Letter", w: 816, h: 1056, css: "letter" },
-  a4: { label: "A4", w: 794, h: 1123, css: "A4" },
-  legal: { label: "Legal", w: 816, h: 1344, css: "legal" },
-};
+// paper sizes at 96 px per inch (print-layout.js); the resume's layout keeps its choice
+export const PAPER = PRINT_PAPER;
 let sheet = PAPER.letter;
 const INLINE_LISTS = new Set(["keywords", "roles", "courses"]);
 
@@ -123,7 +120,15 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
 
   // ---------- the page ----------
   const page = h("article.ed-doc-page", { "aria-label": "Resume page", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true", translate: "no" });
-  sheet = PAPER[remember("mz-doc-paper")] || PAPER.letter;
+  // how it prints: the resume's own layout (resume.layout), as its owner set it in the Print tab;
+  // a visitor may choose another paper for their own printer (kept on their device)
+  const layoutNow = () => {
+    const l = fullLayout(normalizeConfig(doc().meta || {}).config.resume.layout, { margins: { top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 } });
+    const mine = readOnly && remember("mz-doc-paper");
+    return mine && PAPER[mine] ? { ...l, paper: mine } : l;
+  };
+  const flagsNow = () => normalizeConfig(doc().meta || {}).config.resume.layout.blocks?.[themeOf()] || {};
+  sheet = sheetOf(layoutNow());
   const paperVars = () => {
     page.style.setProperty("--sheet-w", `${sheet.w}px`);
     page.style.setProperty("--sheet-h", `${sheet.h}px`);
@@ -646,13 +651,16 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   const pageTotal = h("span.ed-page-total");
   const pageStep = (d, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => goToSheet(Math.min(Math.max(0, curSheet + d), sheetCount() - 1)) }, svgIcon(ICONS[icon]));
   const statusPage = h("span.ed-doc-pageno", pageStep(-1, "chevronUp", "Previous page"), h("span", "Page"), pageInput, pageTotal, pageStep(1, "chevronDown", "Next page"));
-  const measure = h("iframe.ed-doc-measure", { "aria-hidden": "true", tabindex: "-1", sandbox: "allow-same-origin", title: "" });
+  const measure = h("iframe.ed-doc-measure", { "aria-hidden": "true", tabindex: "-1", sandbox: "allow-same-origin", title: "", style: { width: `${sheet.w}px` } });
+  // the page count in the status bar: the theme laid out as it prints, off screen
+  const measurer = createPrintLayout({ frame: measure, paper: h("div"), layout: layoutNow, flags: flagsNow });
   let pages = null;
   let measureTimer = null;
   const showStats = () => {
     const words = allFields().reduce((n, el) => n + (el.textContent.match(/\S+/g) || []).length, 0);
     statusWords.textContent = `${words} ${words === 1 ? "word" : "words"}`;
-    statusPrint.textContent = `${labelOf(themeOf())} · ${sheet.label}`;
+    const l = layoutNow();
+    statusPrint.textContent = `${labelOf(themeOf())} · ${sheet.label}${l.orient === "landscape" ? " landscape" : ""}${l.scale !== 100 ? ` · ${l.scale}%` : ""}`;
     statusPrint.title = pages ? `Theme and paper · prints on ${pages} ${pages === 1 ? "page" : "pages"}` : "Theme and paper";
   };
   function stats() {
@@ -661,9 +669,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     measureTimer = setTimeout(() => {
       renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => {
         measure.onload = () => {
-          try {
-            pages = Math.max(1, Math.ceil(measure.contentDocument.documentElement.scrollHeight / sheet.h));
-          } catch { pages = null; }
+          pages = measurer.prepare() ? measurer.measureOnly(1) : null;
           showStats();
         };
         measure.srcdoc = r.html;
@@ -994,11 +1000,10 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   fitRibbon[0].dataset.fit = "page";
   fitRibbon[1].dataset.fit = "width";
   const zoomGroup = group("Zoom", actualBtn, ...fitRibbon, btn("minus", "Zoom out", () => stepZoom(-1), { keep: false }), btn("plus", "Zoom in", () => stepZoom(1), { keep: false }));
-  // View → Page size: the sheets on screen and the printed paper
+  // View → Page size, for visitors: the paper in their printer (the owner sets it in the Print tab)
   const inches = (px) => (px / 96).toFixed(2).replace(/\.?0+$/, "");
-  const sizeLabel = h("span", "Size ▾");
   const sizeMenu = dropdown({
-    button: h("button.ed-doc-btn.is-big", { type: "button", title: "Page size" }, svgIcon(ICONS.file), sizeLabel),
+    button: h("button.ed-doc-btn.is-big", { type: "button", title: "Page size" }, svgIcon(ICONS.file), h("span", "Size ▾")),
     label: "Page size",
     className: ".ed-size-menu",
     items: Object.entries(PAPER).map(([k, x]) => ({
@@ -1007,30 +1012,25 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     })),
   });
   const markSize = () => sizeMenu.querySelectorAll(".ed-size-item").forEach((el) => {
-    const on = PAPER[el.dataset.paper] === sheet;
+    const on = el.dataset.paper === layoutNow().paper;
     el.closest(".account-item")?.classList.toggle("is-current", on);
     el.closest(".account-item")?.setAttribute("aria-current", on ? "true" : "false");
   });
   markSize();
   const paperGroup = group("Page setup", sizeMenu);
   function setPaper(k) {
-    sheet = PAPER[k];
     remember("mz-doc-paper", k);
     markSize();
+    paperChanged();
+  }
+  /** The paper (or its orientation) changed: the sheets on screen, the preview and the page count follow. */
+  function paperChanged() {
+    sheet = sheetOf(layoutNow());
     paperVars();
     measure.style.width = `${sheet.w}px`;
-    sizePrint(frame);
     sheets();
     fit();
     stats();
-  }
-  /** Printing uses the chosen paper. */
-  function sizePrint(f) {
-    try {
-      const d = f.contentDocument;
-      const st = d.getElementById("mz-paper") || d.head.appendChild(Object.assign(d.createElement("style"), { id: "mz-paper" }));
-      st.textContent = `@page { size: ${sheet.css}; }`;
-    } catch { /* not readable */ }
   }
   // View → Show: checkboxes, as Word does
   // the window every editor shares: title bar, ribbon, navigation (Sections or Pages) and status bar
@@ -1216,6 +1216,37 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
 
   const big = { big: true };
   newBtn.classList.add("is-big");
+  // ---------- the page as it prints: drawn in the preview, laid out by print-layout.js ----------
+  const frame = h("iframe.ed-re-frame", { title: "Print preview", sandbox: "allow-same-origin allow-modals" });
+  const paper = h("div.ed-re-paper", frame);
+  // the owner lays the print out (Print tab); visitors get it as it is
+  const printLayout = createPrintLayout({
+    frame,
+    paper,
+    layout: layoutNow,
+    save: readOnly ? null : (patch) => {
+      for (const [k, v] of Object.entries(patch)) setCfg(["resume", "layout", k], v);
+      changed({ key: `resume.layout.${Object.keys(patch).join(".")}` });
+      if ("paper" in patch || "orient" in patch) paperChanged();
+      else stats();
+    },
+    flags: flagsNow,
+    saveFlags: readOnly ? null : (next) => {
+      const all = { ...(normalizeConfig(doc().meta || {}).config.resume.layout.blocks || {}) };
+      if (Object.keys(next).length) all[themeOf()] = next;
+      else delete all[themeOf()];
+      setCfg(["resume", "layout", "blocks"], all);
+      changed({ key: "resume.layout.blocks" });
+      stats();
+    },
+    header: () => doc().basics?.name || "",
+    headerLabel: "Name on each page",
+    onPages: (n) => {
+      previewSheets = n;
+      thumbsLater();
+      requestAnimationFrame(markThumb);
+    },
+  });
   const TABS = [
     ["home", "Home", [
       group("Clipboard", btn("paste", "Paste", clip.paste, big), btn("cut", "Cut", clip.cut), btn("copy", "Copy", clip.copy)),
@@ -1231,12 +1262,12 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     ]],
     ["view", "View", [
       modeSet ? group("Mode", ...modeSet.buttons()) : null,
-      paperGroup,
       showGroup(),
       zoomGroup,
     ]],
-    ["print", "Export", [
+    ["print", "Print", [
       group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false, keys: "print" })),
+      ...printLayout.groups,
       group("Export", btn("download", "resume.json", () => download(), { big: true, keep: false, title: "Download your resume as resume.json" })),
     ]],
   ];
@@ -1261,7 +1292,12 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     tabs: TABS,
     storageKey: readOnly ? "mz-doc-view" : "mz-doc",
     // the editing tabs bring the page back from the preview
-    onSelect: (k) => !readOnly && mode === "preview" && (k === "home" || k === "insert") && setMode("edit"),
+    // the Print tab shows the page as it prints
+    onSelect: (k) => {
+      if (readOnly) return;
+      if (mode === "preview" && (k === "home" || k === "insert")) setMode("edit");
+      else if (k === "print" && mode !== "preview") setMode("preview");
+    },
   });
   const panels = rb.panels;
   // an editing tool used during the preview: show the page again first
@@ -1350,7 +1386,9 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     source?.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
     pageList.replaceChildren(...Array.from({ length: n }, (_, k) => {
       const view = h("div.ed-doc-thumb-view", { style: { width: `${sheet.w}px`, height: `${n * (sheet.h + GAP)}px`, transform: `scale(${s}) translateY(${-k * (sheet.h + GAP)}px)` } });
-      if (inPreview) view.appendChild(h("iframe", { srcdoc: html, sandbox: "", tabindex: "-1", "aria-hidden": "true", title: "", style: { width: `${sheet.w}px`, height: `${n * (sheet.h + GAP)}px` } }));
+      // the preview's page as it prints (its print rules apply again: they don't come with the HTML)
+      if (inPreview) view.appendChild(h("iframe", { srcdoc: html, sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true", title: "", style: { width: `${sheet.w}px`, height: `${n * (sheet.h + GAP)}px` },
+        onload: (e) => { try { emulatePrint(e.target.contentDocument); } catch { /* not readable */ } } }));
       else view.appendChild(k === n - 1 ? source : source.cloneNode(true));
       return h("button.ed-doc-thumb", { type: "button", dataset: { k: String(k) }, "aria-label": `Page ${k + 1}`, onclick: () => goToSheet(k) },
         h("span.ed-doc-thumb-paper", { style: { width: `${THUMB_W}px`, height: `${Math.round(sheet.h * s)}px` } }, view),
@@ -1384,39 +1422,15 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
 
 
   // ---------- print preview ----------
-  const frame = h("iframe.ed-re-frame", { title: "Print preview", sandbox: "allow-same-origin allow-modals" });
-  const paper = h("div.ed-re-paper", frame);
   const status = h("p.ed-re-status", { role: "status", "aria-live": "polite" });
   const preview = h("div.ed-doc-preview", { hidden: true }, status, paper);
   function fit() {
     const avail = canvas.clientWidth - 32;
     if (avail <= 0 || preview.hidden) return;
-    const scale = phone() ? Math.min(1, avail / sheet.w) : zoom;
-    let height = sheet.h;
-    let n = 1;
-    try {
-      const d = frame.contentDocument;
-      // the preview splits into sheets where print would break
-      n = paginate(themeUnits(d), (el) => el.getBoundingClientRect().top + d.defaultView.scrollY, { margin: 48, pageH: sheet.h, heightOf: withNext });
-      height = n * (sheet.h + GAP) - GAP;
-      previewSheets = n;
-      thumbsLater();
-      requestAnimationFrame(markThumb);
-    } catch {
-      /* a registry theme: its page can't be read, so it shows as one long sheet */
-      n = 1;
-    }
-    paper.querySelectorAll(".ed-re-gap").forEach((g) => g.remove());
-    // the gap between sheets shows what's behind the paper
-    let bg = "";
-    for (let el = canvas; el && !bg; el = el.parentElement) {
-      const c = getComputedStyle(el).backgroundColor;
-      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) bg = c;
-    }
-    paper.style.setProperty("--ed-canvas-bg", bg || "transparent");
-    for (let k = 1; k < n; k++) paper.appendChild(h("div.ed-re-gap", { style: { top: `${(k * (sheet.h + GAP) - GAP) * scale}px`, height: `${GAP * scale}px` } }));
-    Object.assign(frame.style, { width: `${sheet.w}px`, height: `${height}px`, transform: `scale(${scale})` });
-    Object.assign(paper.style, { width: `${sheet.w * scale}px`, height: `${height * scale}px` });
+    // a registry theme's page can't be read: it shows as one sheet, and prints as the theme makes it
+    printLayout.layout(phone() ? Math.min(1, avail / sheet.w) : zoom);
+    if (!printLayout.readable) previewSheets = 1;
+    if (!printLayout.readable && frame.srcdoc) status.textContent = "This theme lays out its own pages: page breaks and margins can't be changed here.";
   }
   let token = 0;
   function renderPreview() {
@@ -1427,18 +1441,13 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
       // scripts never run in the preview (no allow-scripts); same-origin only lets this page read it to split it into sheets
       frame.setAttribute("sandbox", "allow-same-origin allow-modals");
       frame.onload = () => {
-        // printing gets the theme as it is, without the on-screen sheet spacing
-        try {
-          const w = frame.contentWindow;
-          w.addEventListener("beforeprint", () => w.document.querySelectorAll("[data-pg]").forEach((el) => { el.style.marginTop = ""; delete el.dataset.pg; }));
-          w.addEventListener("afterprint", () => fit());
-        } catch { /* opaque */ }
-        sizePrint(frame);
+        // print rules on screen, the blocks found; breaks, margins and scale are laid out in fit()
+        printLayout.prepare();
         fit();
         done();
       };
-      frame.srcdoc = r.html;
       status.textContent = r.notice || "";
+      frame.srcdoc = r.html;
     })).catch(() => { status.textContent = "The preview couldn't be drawn."; });
   }
   let timer = null;
@@ -1494,6 +1503,9 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   // undo/redo and edits made elsewhere redraw the page; typing here doesn't
   if (!readOnly) hooks.onChange = () => {
     prevChange();
+    // the paper or its orientation changed (or came back with Ctrl+Z): the sheets follow
+    const next = sheetOf(layoutNow());
+    if (next.w !== sheet.w || next.h !== sheet.h) paperChanged();
     if (!typing) {
       draw();
       later();
