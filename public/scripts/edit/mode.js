@@ -70,7 +70,7 @@ import { editPostOnPage } from "./post-page.js";
 import { openOverlay } from "./settings-ui.js";
 import { openAiPanel, closePanel as closeAiEdit } from "../ai/chat.js";
 import { applyChange } from "../ai/prompts.js";
-import { photoEditor, imageMenu, stripInput, fieldStrip, itemTools, editIcon, addSectionMenu, inlineDates, chipList } from "./direct.js";
+import { photoEditor, imageMenu, stripInput, fieldStrip, itemTools, editIcon, inlineDates, chipList } from "./direct.js";
 import {
   ed, hooks, ago, begin, changed, undo, redo, save, readDraft, bindControls,
   renderPanel, openPost, loadPosts, openSignIn, showChanges,
@@ -397,10 +397,11 @@ function decorate() {
     document.addEventListener("click", blockInert, true);
   }
 
-  shortcutsInAccountMenu();
   ui?.page(pageName(page));
   decorateHeader();
   decorateTabsNav();
+  // hidden sections come back from Insert → Section ▾ (adding an entry to one shows it too)
+  ui?.hiddenSections(cfg().sections.hide.map((key) => ({ key, label: SPEC[key]?.label || (key === "about" ? "About" : cap(key)) })));
   if (page === "profile") decorateProfile();
   else if (page.startsWith("project:")) decorateProject(decodeURIComponent(page.slice(8)));
   else if (page === "blog") decorateBlog();
@@ -515,11 +516,12 @@ async function addTab(kind = "text") {
 }
 
 /**
- * The tabs in the header, while editing: like a browser's. × on a tab deletes it (a custom tab; an
- * empty one at once, one with content after asking) or hides it (Blog); Home stays. "+ New tab"
- * at the end adds a text tab or a web page, and brings back a hidden Blog.
+ * The tabs in the header, while editing: like a browser's. × on a tab you added deletes it (an
+ * empty one at once, one with content after asking); the Blog tab has an eye instead, which hides
+ * it (View → Tabs shows it again); Home stays. A + at the end adds a text tab or a web page.
  */
 function decorateTabsNav() {
+  syncTabsGroup();
   const inner = document.querySelector("#app .tabs .tabs-inner");
   if (!inner || inner.querySelector(".ed-tab-new")) return;
   for (const t of cfg().tabs.filter((x) => x.type === "link")) {
@@ -534,23 +536,27 @@ function decorateTabsNav() {
     const name = (a.querySelector(".tab-label") || a).textContent.trim();
     const what = isBlog ? `Hide the “${name}” tab` : `Delete the “${name}” tab`;
     a.classList.add("has-x");
-    a.after(h("button.ed-tab-x", {
+    a.after(h(`button.ed-tab-x${isBlog ? ".is-hide" : ""}`, {
       type: "button", title: what, "aria-label": what,
       onclick: () => (isBlog ? hideBlog() : deleteTab(t.index)),
-    }, svgIcon(ICONS.close)));
+    }, svgIcon(isBlog ? ICONS.eyeOff : ICONS.close)));
   }
   const choice = (title, note) => h("span.ed-size-item", h("strong", title), h("small", note));
-  const blogHidden = !cfg().blog?.enabled && api.state.vm?.posts?.length > 0;
   inner.appendChild(dropdown({
-    button: h("button.ed-tab-new", { type: "button", title: "Add a tab" }, svgIcon(ICONS.plus), h("span", "New tab")),
+    button: h("button.ed-tab-new", { type: "button", title: "New tab", "aria-label": "New tab" }, svgIcon(ICONS.plus)),
     label: "New tab",
     className: ".ed-tab-new-menu",
     items: [
       { label: choice("Text", "Write it here: formatted, Markdown or HTML"), icon: "pencil", onclick: () => addTab("text") },
       { label: choice("Web page", "Show another site in the tab, or link to it"), icon: "globe", onclick: () => addTab("web") },
-      ...(blogHidden ? ["sep", { label: choice("Blog", "Your posts. Hidden now: show the tab again"), icon: "blog", onclick: () => showBlog(true) }] : []),
     ],
   }));
+}
+
+/** View → Tabs: a switch for each tab that can be hidden (Blog, once there are posts). */
+function syncTabsGroup() {
+  const posts = api.state.vm?.posts?.length > 0;
+  ui?.tabs(posts ? [{ label: "Blog", on: !!cfg().blog?.enabled, onchange: (on) => showBlog(on) }] : []);
 }
 
 /** × on a custom tab: an empty one goes at once, one with content after asking. Undo brings it back. */
@@ -572,12 +578,12 @@ async function deleteTab(i) {
   else rerenderNow();
 }
 
-/** The Blog tab: hidden with its ×, back from "+ New tab" (or Site settings → Blog). */
+/** The Blog tab: hidden with its eye, back from View → Tabs (or Site settings → Blog). */
 function hideBlog() { showBlog(false); }
 function showBlog(on) {
   setCfg(["blog", "enabled"], on);
   changed();
-  toast(on ? "The Blog tab is back." : `Blog tab hidden. + New tab → Blog shows it again, or ${tip("undo", "Undo")}.`);
+  toast(on ? "The Blog tab is back." : `Blog tab hidden. View → Tabs shows it again, or ${tip("undo", "Undo")}.`);
   const page = api.state.page || "";
   if (!on && (page === "blog" || page.startsWith("post:"))) navigate(`${api.state.base}/edit`);
   else if (on) navigate(`${api.state.base}/blog/edit`);
@@ -886,20 +892,6 @@ function followRenamedTab() {
 }
 
 /** Header: name and title typed in place, photo and banner on themselves, contact details in a strip. */
-/** Adds "Keyboard shortcuts" to the account menu in the header while editing. */
-function shortcutsInAccountMenu() {
-  for (const menu of document.querySelectorAll("#app .account-menu")) {
-    if (menu.closest(".profile-more") || menu.querySelector(".ed-shortcuts-item") || !menu.querySelector(".account-item")) continue;
-    const item = h("button.account-item.ed-shortcuts-item", { role: "menuitem", type: "button", onclick: () => {
-      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      openShortcuts();
-    } }, svgIcon(ICONS.keyboard), "Keyboard shortcuts");
-    const sep = [...menu.querySelectorAll(".account-sep")].pop();
-    if (sep) sep.before(item);
-    else menu.appendChild(item);
-  }
-}
-
 function decorateHeader() {
   const info = document.querySelector(".profile-info");
   if (!info) return;
@@ -1315,23 +1307,6 @@ function decorateProfile() {
     });
   }
 
-  // One "Add section" menu: sections not on the page yet, and hidden ones
-  const shown = new Set([...document.querySelectorAll("#view section.section[data-section]")].map((s) => s.dataset.section));
-  const hidden = config.sections.hide;
-  const addable = [
-    ...(!shown.has("about") && !hidden.includes("about") ? [{ key: "about", label: "About" }] : []),
-    ...SECTIONS.filter((s) => !shown.has(s.key) && !hidden.includes(s.key)),
-    ...(document.querySelector("#app .tabs") ? [] : [{ key: "page", label: "Tab" }]),
-  ];
-  // only ever one: an earlier pass (or a stale render) may have left its own
-  document.querySelectorAll("#view .ed-add-section-row").forEach((r) => r.remove());
-  const sections = document.querySelector("#view .sections");
-  if (sections && (addable.length || hidden.length)) {
-    sections.appendChild(addSectionMenu(addable, hidden.map((key) => ({ key, label: SPEC[key]?.label || cap(key) })), {
-      onAdd: (k) => (k === "page" ? addTab() : k === "projects" ? addProject() : k === "about" ? addAbout() : addItem(k)),
-      onShow: (k) => toggleSection(k, false),
-    }));
-  }
 }
 
 // ---------- typing on the page ----------
@@ -1495,7 +1470,7 @@ function toggleSection(key, hide) {
   else set.delete(key);
   setCfg(["sections", "hide"], [...set]);
   changed();
-  toast(hide ? `${SPEC[key]?.label || cap(key)} hidden. Show it again from the bottom of the page.` : "Section shown.");
+  toast(hide ? `${SPEC[key]?.label || cap(key)} hidden. Insert → Section shows it again.` : "Section shown.");
 }
 
 function decorateProject(slug) {
@@ -1826,7 +1801,7 @@ function mountUi(kind) {
     go: (href) => navigate(href),
     do: {
       undo, redo, publish, done: exitEdit, ai: openAiEdit, settings: openSettings, resume: goToResumeEditor,
-      addSection: addSectionFromRibbon, addProject, addTab, newPost,
+      addSection: addSectionFromRibbon, showSection: (k) => toggleSection(k, false), addProject, addTab, newPost,
       saveDraft: saveDraftToAccount, download: () => downloadFile("resume.json", json(), "application/json"),
       discard: discardChanges, changes: showChanges, shortcuts: () => openShortcuts(),
     },

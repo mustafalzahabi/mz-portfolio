@@ -864,28 +864,6 @@
   margin-top: 0.6rem;
 }
 
-/* ---------- "Add section" ---------- */
-
-.ed-add-section-row {
-  border: 1.5px dashed var(--line-strong);
-  border-radius: var(--radius);
-}
-
-.ed-add-section-row > .ed-add-section-menu {
-  position: relative;
-  display: block;
-}
-
-/* Text at the start, + at the end, the menu opens at the end */
-.ed-add-section {
-  justify-content: space-between;
-  width: 100%;
-  min-height: 56px;
-  padding-inline: 1.25rem;
-  border-radius: var(--radius);
-}
-
-
 /* ---------- images: banner, project cover ---------- */
 
 .ed-banner-tools,
@@ -3345,9 +3323,9 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 }
 
 /* ============================================================================
-   The header tabs while editing, like a browser's: × on a tab deletes it (a
-   custom tab) or hides it (Blog), shown on the open tab and on hover; "+ New
-   tab" at the end opens a short menu.
+   The header tabs while editing, like a browser's: × on a tab you added
+   deletes it, an eye on Blog hides it (View → Tabs shows it again); both show
+   on the open tab and on hover. A + at the end opens a short menu.
    ============================================================================ */
 .is-editing .tabs .tab.has-x { padding-inline-end: 2.1rem; }
 .is-editing .tabs .ed-tab-x {
@@ -3363,12 +3341,13 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 @media (hover: none) { .is-editing .tabs .ed-tab-x { opacity: 0.75; } }
 .tabs .ed-tab-new-menu { display: flex; flex: none; align-items: center; margin-inline-start: 0.25rem; }
 .tabs .ed-tab-new {
-  display: inline-flex; align-items: center; gap: 0.35rem; min-block-size: 32px; padding: 0 0.75rem 0 0.55rem;
-  border: 0; border-radius: 8px; background: none; color: var(--ink-muted); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+  display: grid; place-items: center; inline-size: 32px; block-size: 32px; padding: 0;
+  border: 0; border-radius: 8px; background: none; color: var(--ink-muted); cursor: pointer;
   transition: background-color 0.12s, color 0.12s;
 }
 .tabs .ed-tab-new:hover, .tabs .ed-tab-new[aria-expanded="true"] { background: color-mix(in oklab, var(--color-c) 8%, transparent); color: var(--color-c); }
 .tabs .ed-tab-new:focus-visible { outline: 2px solid var(--color-a); outline-offset: 0; }
-.tabs .ed-tab-new .icon svg { inline-size: 16px; block-size: 16px; }
+.tabs .ed-tab-new .icon svg { inline-size: 18px; block-size: 18px; }
+.ed-rb-group[hidden] { display: none; }
 .ed-tab-new-menu .account-item { min-inline-size: 17rem; }
 @media (prefers-reduced-motion: reduce) { .is-editing .tabs .ed-tab-x, .tabs .ed-tab-new { transition: none; } }

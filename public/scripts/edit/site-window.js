@@ -14,7 +14,7 @@
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { rbButton, rbGroup, phone } from "./ribbon.js";
+import { rbButton, rbGroup, rbCheck, phone } from "./ribbon.js";
 import { dropdown } from "../account.js";
 import { createDocWindow } from "./window.js";
 import { labelKeys } from "./shortcuts.js";
@@ -54,17 +54,26 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
       }
     },
   };
-  // Insert → Section ▾: the same menu as the resume editor's
-  const sectionMenu = dropdown({
+  // Insert → Section ▾: the same menu as the resume editor's, plus the hidden sections to show again
+  const sectionMenu = (hidden = []) => dropdown({
     button: h("button.ed-doc-btn.is-big", { type: "button" }, svgIcon(ICONS.layers), h("span", "Section ▾")),
     label: "Add a section or an entry to one",
     className: ".ed-doc-section-menu",
     head: h("div.ed-sec-menu-head", "Add a section, or an entry to one you have"),
-    items: addable.map((x) => ({ label: x.label, icon: SECTION_ICONS[x.key] || "plus", onclick: () => act.addSection(x.key) })),
+    items: [
+      ...addable.map((x) => ({ label: x.label, icon: SECTION_ICONS[x.key] || "plus", onclick: () => act.addSection(x.key) })),
+      ...(hidden.length ? ["sep"] : []),
+      ...hidden.map((x) => ({ label: `Show ${x.label}`, icon: "eye", onclick: () => act.showSection(x.key) })),
+    ],
   });
+  const sectionsGroup = rbGroup("Sections", sectionMenu());
+  let hiddenKey = "";
   const pageGroups = h("div.ed-site-page-tools");
   // a page's own text tools (a custom tab's), in the tabs where the post editor has them
   const ctx = { home: h("div.ed-site-page-tools"), insert: h("div.ed-site-page-tools"), view: h("div.ed-site-page-tools") };
+  // View → Tabs: the tabs that can be hidden, as switches (a hidden one comes back from here)
+  const tabsGroup = rbGroup("Tabs");
+  tabsGroup.hidden = true;
   const rb = win.ribbon({
     id: "site-rb",
     storageKey: "mz-site-doc",
@@ -79,7 +88,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
       ]],
       ["insert", "Insert", [
         ctx.insert,
-        rbGroup("Sections", sectionMenu),
+        sectionsGroup,
         rbGroup("Pages", big("layers", "Project", act.addProject, { title: "Add a project, with a page of its own" }),
           small("file", "Tab", act.addTab, { title: "Add a tab: a page of its own" }),
           own ? small("blog", "Post", act.newPost, { title: "Write a blog post" }) : null),
@@ -94,6 +103,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
       ["view", "View", [
         ctx.view,
         rbGroup("Show", ...win.show),
+        tabsGroup,
         rbGroup("Help", big("keyboard", "Shortcuts", act.shortcuts, { title: "Keyboard shortcuts", keys: "help" })),
       ]],
     ],
@@ -275,6 +285,23 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
     /** A page's own groups in the Page tab, in front of its actions. */
     pageTools(...groups) {
       pageGroups.prepend(...groups.filter(Boolean));
+    },
+    /** Insert → Section ▾ lists these hidden sections ({key, label}) to show again. */
+    hiddenSections(list = []) {
+      const key = list.map((x) => x.key).join();
+      if (key === hiddenKey) return;
+      hiddenKey = key;
+      sectionsGroup.querySelector(".ed-rb-items").replaceChildren(sectionMenu(list));
+    },
+    /** View → Tabs: one switch per tab that can be hidden ({label, on, onchange}); none hides the group. */
+    tabs(list = []) {
+      tabsGroup.hidden = !list.length;
+      tabsGroup.querySelector(".ed-rb-items").replaceChildren(...list.map((t) => {
+        const [check, box] = rbCheck(t.label, t.onchange, t.on);
+        check.title = `${t.on ? "Hide" : "Show"} the “${t.label}” tab`;
+        box.setAttribute("aria-label", `“${t.label}” tab shown`);
+        return check;
+      }));
     },
     /** The title bar's mode switch (see window.js); null removes it. */
     modes: (o) => win.modes(o),

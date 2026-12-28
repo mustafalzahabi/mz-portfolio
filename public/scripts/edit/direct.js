@@ -185,30 +185,6 @@ export function editIcon(label, onclick, extra = "") {
 }
 
 // ---------------------------------------------------------------------------
-// "Add section" menu
-// ---------------------------------------------------------------------------
-
-/** addable: [{ key, label }]; hidden: [{ key, label }] */
-export function addSectionMenu(addable, hidden, { onAdd, onShow }) {
-  const items = [
-    ...addable.map((s) => ({ label: s.label, icon: sectionIcon(s.key), onclick: () => onAdd(s.key) })),
-    ...(hidden.length && addable.length ? ["sep"] : []),
-    ...hidden.map((s) => ({ label: `Show ${s.label}`, icon: "eye", onclick: () => onShow(s.key) })),
-  ];
-  const menu = dropdown({
-    button: h("button.btn.btn-ghost.ed-add-section", { type: "button" }, h("span", "Add section"), svgIcon(ICONS.plus)),
-    label: "Add section",
-    className: ".ed-add-section-menu",
-    items,
-  });
-  return h("div.ed-add-section-row", menu);
-}
-
-function sectionIcon(key) {
-  return { work: "folder", projects: "layers", education: "doc", skills: "zap", volunteer: "user", awards: "star", certificates: "check", publications: "file", languages: "globe", interests: "tag", references: "quote" }[key] || "plus";
-}
-
-// ---------------------------------------------------------------------------
 // Images: a menu on the image itself
 // ---------------------------------------------------------------------------
 
