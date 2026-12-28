@@ -15,7 +15,8 @@ import { storage } from "../storage.js";
 import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY, uploadImage } from "./core.js";
 import { chips, imageMenu } from "./direct.js";
 import { attachDatePicker } from "./datepicker.js";
-import { createRibbon, rbButton, rbGroup, rbCheck, createZoom, remember, phone } from "./ribbon.js";
+import { rbButton, rbGroup, createZoom, remember, phone } from "./ribbon.js";
+import { createDocWindow } from "./window.js";
 import { editPopover } from "./popover.js";
 import { dropdown } from "../account.js";
 import { createPostPrint } from "./post-print.js";
@@ -51,11 +52,13 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const kind = () => (tab ? `tab-${tab.slug}` : `post-${slugify(p.slug || p.title || "new")}`);
 
   // ---------- save state, in the title bar ----------
-  const saveState = h("span.ed-doc-save", { role: "status", "aria-live": "polite" });
-  const showState = (text, tone) => {
-    saveState.textContent = text;
-    saveState.dataset.tone = tone;
-  };
+  // the window: title bar, ribbon, Sections pane and status bar, as in every editor
+  const win = createDocWindow({
+    app: tab ? "Tab" : "Post", icon: tab ? "doc" : "blog", label: tab ? "Tab editor" : "Post editor",
+    cls: `.ed-post-doc${tab ? ".ed-tab-doc-window" : ""}`,
+    nav: { id: "ed-post-nav-panel", key: "mz-post-nav" },
+  });
+  const showState = win.showSave;
   showState(tab ? "" : isNew ? "New post · not published" : "Published", isNew ? "warn" : "ok");
   const touch = () => {
     if (tab) {
@@ -478,10 +481,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   }
   // ---------- Sections: the post's headings, like Word's navigation pane ----------
   const outline = h("div.ed-doc-nav-list.ed-post-outline");
-  const navPanel = h("div.ed-doc-nav-panel", { id: "ed-post-nav-panel" }, h("p.ed-doc-nav-title", "Sections"), outline);
   // as in the resume editor: a rail with the Sections button, the list unfolds beside it
-  const railBtn = h("button.ed-doc-rail-toggle", { type: "button", title: "Sections", "aria-label": "Sections", "aria-controls": "ed-post-nav-panel", onclick: () => toggleNav() }, svgIcon(ICONS.bookmark));
-  const nav = h("nav.ed-doc-nav.ed-post-nav", { "aria-label": "Sections" }, h("div.ed-doc-rail", railBtn), navPanel);
   function headings() {
     if (htmlMode) {
       const out = [];
@@ -542,17 +542,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     if (!markdownMode) outlineItems.forEach((x, i) => { if (x.el && x.el.getBoundingClientRect().top < canvas.getBoundingClientRect().top + canvas.clientHeight / 3) cur = i; });
     links.forEach((l, i) => (i === cur ? l.setAttribute("aria-current", "true") : l.removeAttribute("aria-current")));
   }
-  function toggleNav(show) {
-    const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
-    dialog.classList.toggle("is-nav-hidden", hidden);
-    if (!phone()) remember("mz-post-nav", hidden ? "hidden" : "shown");
-    navBox.checked = !hidden;
-    navTopBtn.setAttribute("aria-expanded", String(!hidden));
-    railBtn.setAttribute("aria-expanded", String(!hidden));
-    railBtn.setAttribute("aria-pressed", String(!hidden));
-  }
-  const [navCheck, navBox] = rbCheck("Navigation pane", (on) => toggleNav(on));
-  const navTopBtn = h("button.ed-doc-navbtn", { type: "button", title: "Sections", "aria-label": "Sections", "aria-controls": "ed-post-nav-panel", "aria-expanded": "false", onclick: () => toggleNav() }, svgIcon(ICONS.list));
+  const toggleNav = (show) => win.toggleNav(show);
 
   // ---------- zoom, as in the resume editor (the post has no pages, so no fit modes) ----------
   const applyZoom = (z) => {
@@ -564,14 +554,9 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const actualBig = rbButton("actualSize", "100%", () => zoom.set(1), { big: true, keep: false, title: "Actual size (Ctrl+1)" });
   const actualBtns = [actualIcon, actualBig];
   const zoom = createZoom({ storageKey: "mz-post-zoom", onChange: applyZoom, extras: [actualIcon] });
-  const [ribbonCheck, ribbonBox] = rbCheck("Ribbon", (on) => {
-    rb.toggle(on);
-    requestAnimationFrame(() => (ribbonBox.checked = true)); // shown only while the ribbon is
-  });
-  const rb = createRibbon({
+  const rb = win.ribbon({
     id: "post-rb",
     storageKey: "mz-post-doc",
-    host: () => dialog,
     onSelect: (k) => onTab(k),
     tabs: [
       ["home", "Home", [
@@ -592,7 +577,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       ["print", "Print", printView.groups],
       ["view", "View", [
         rbGroup("View", modeBtns.write, modeBtns.markdown, modeBtns.html, modeBtns.print),
-        rbGroup("Show", navCheck, ribbonCheck),
+        rbGroup("Show", ...win.show),
         rbGroup("Zoom", actualBig, rbButton("minus", "Zoom out", () => zoom.step(-1), { keep: false }), rbButton("plus", "Zoom in", () => zoom.step(1), { keep: false })),
       ]],
     ],
@@ -610,15 +595,14 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   stats();
 
   // ---------- the window ----------
-  const closeLabel = tab ? "Close the tab editor" : "Close the post";
-  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: closeLabel, "aria-label": closeLabel, onclick: () => dialog.close() }, svgIcon(ICONS.close));
   const canvas = h("main.ed-doc-canvas", page, printView.el);
-  const dialog = h(`dialog.ed-doc.ed-post-doc.is-nav-hidden${tab ? ".ed-tab-doc-window" : ""}`, { "aria-label": tab ? "Tab editor" : "Post editor" },
-    h("header.ed-doc-ribbon",
-      h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS[tab ? "doc" : "blog"]), tab ? "Tab" : "Post"), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), saveState, saveBtn, rb.collapseBtn, closeBtn),
-      rb.body),
-    h("div.ed-doc-body", nav, canvas),
-    h("footer.ed-doc-status", h("span.ed-doc-where", tab ? "Publish your portfolio to keep changes" : "Ctrl+S saves"), h("span.ed-rb-spacer"), pagesInfo, words, minutes, zoom.bar));
+  const dialog = win.build({
+    actions: [win.saveState, saveBtn],
+    close: { label: tab ? "Close the tab editor" : "Close the post" },
+    panel: [h("p.ed-doc-nav-title", "Sections"), outline],
+    canvas,
+    status: [h("span.ed-doc-where", tab ? "Publish your portfolio to keep changes" : "Ctrl+S saves"), null, pagesInfo, words, minutes, zoom.bar],
+  });
   canvas.addEventListener("wheel", (e) => {
     if (!e.ctrlKey || phone()) return;
     e.preventDefault();
@@ -664,12 +648,11 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   });
 
   document.body.appendChild(dialog);
-  rb.restore();
+  win.restore();
   if (rb.tab === "print") rb.selectTab("home"); // opens to writing, not the print layout
   showMode();
   applyZoom(zoom.value);
   canvas.addEventListener("scroll", () => requestAnimationFrame(markOutline), { passive: true });
-  canvas.addEventListener("pointerdown", () => phone() && !dialog.classList.contains("is-nav-hidden") && toggleNav(false));
   // a tab opens in the view it was last edited in; an HTML tab in HTML
   const tabView = tab && (tab.type() === "html" ? "html" : remember("mz-tab-view"));
   if (tab) markdownMode = tabView === "markdown";
@@ -694,7 +677,6 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     showWeb(tab.isWeb());
   }
   drawOutline();
-  toggleNav(!phone() && remember("mz-post-nav") !== "hidden");
   dialog.showModal();
   open = dialog;
   if (!tab?.isWeb?.()) (isNew && !p.title ? title : htmlMode ? htmlArea : markdownMode ? mdArea : surface).focus();

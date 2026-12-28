@@ -13,7 +13,8 @@ import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-
 import { getPath, setPath, prune, validateField } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo, setCfg, githubForPreview } from "./core.js";
 import { dropdown } from "../account.js";
-import { createRibbon, rbButton, rbGroup, rbCheck, remember, phone } from "./ribbon.js";
+import { rbButton, rbGroup, remember, phone } from "./ribbon.js";
+import { createDocWindow } from "./window.js";
 import { paginate, themeUnits, withNext, GAP } from "./paginate.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
@@ -643,7 +644,6 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const pageTotal = h("span.ed-page-total");
   const pageStep = (d, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => goToSheet(Math.min(Math.max(0, curSheet + d), sheetCount() - 1)) }, svgIcon(ICONS[icon]));
   const statusPage = h("span.ed-doc-pageno", pageStep(-1, "chevronUp", "Previous page"), h("span", "Page"), pageInput, pageTotal, pageStep(1, "chevronDown", "Next page"));
-  const statusBar = h("footer.ed-doc-status", statusPage, where, statusNote, h("span.ed-rb-spacer"), statusWords, statusPrint, zoomBar);
   const measure = h("iframe.ed-doc-measure", { "aria-hidden": "true", tabindex: "-1", sandbox: "allow-same-origin", title: "" });
   let pages = null;
   let measureTimer = null;
@@ -1036,12 +1036,13 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     } catch { /* not readable */ }
   }
   // View → Show: checkboxes, as Word does
-  const [navCheck, navToggle] = rbCheck("Navigation pane", (on) => toggleNav(on));
-  const [ribbonCheck, ribbonBox] = rbCheck("Ribbon", (on) => toggleRibbon(on));
-  const showGroup = () => group("Show", navCheck, ribbonCheck);
-  // phones: the sections and pages drawer opens from the top bar
-  const navTopBtn = h("button.ed-doc-navbtn", { type: "button", title: "Sections and pages", "aria-label": "Sections and pages", "aria-controls": "ed-doc-nav-panel", "aria-expanded": "false", onclick: () => toggleNav() }, svgIcon(ICONS.list));
-  const navToggleRail = h("button.ed-doc-rail-toggle", { type: "button", "aria-controls": "ed-doc-nav-panel", onclick: (e) => (phone() ? toggleNav() : railClick("bookmarks")(e)) }, svgIcon(ICONS.bookmark));
+  // the window every editor shares: title bar, ribbon, navigation (Sections or Pages) and status bar
+  const win = createDocWindow({
+    app: "Resume",
+    nav: { id: "ed-doc-nav-panel", key: "mz-doc-nav", topLabel: "Sections and pages", railClick: (e) => railClick("bookmarks")(e), onToggle: () => showNavView() },
+  });
+  const showGroup = () => group("Show", ...win.show);
+  const navToggleRail = win.railBtn;
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
     frame.contentWindow?.print();
@@ -1249,9 +1250,8 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       ].filter(Boolean)],
       ["view", "View", [showGroup(), paperGroup, zoomGroup]]);
   }
-  const rb = createRibbon({
+  const rb = win.ribbon({
     tabs: TABS,
-    host: () => dialog,
     storageKey: readOnly ? "mz-doc-view" : "mz-doc",
     // the editing tabs bring the page back from the preview
     onSelect: (k) => !readOnly && mode === "preview" && (k === "home" || k === "insert") && setMode("edit"),
@@ -1262,7 +1262,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     if (mode === "preview" && e.target.closest("button")) setMode("edit");
   }, true));
   // the same save state as the portfolio editor: every change is kept as a draft; Publish puts it online
-  const saveState = h("span.ed-doc-save", { role: "status", "aria-live": "polite" });
+  const saveState = win.saveState;
   const publishBtn = !readOnly && onPublish ? h("button.btn.btn-primary.ed-doc-publish", { type: "button", onclick: async () => {
     sync();
     await onPublish();
@@ -1283,17 +1283,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     prevStatus();
     queueMicrotask(showSave);
   };
-  const closeLabel = readOnly ? "Close the resume" : "Close the resume editor";
-  const closeBtn = h("button.ed-doc-btn.is-icon.ed-doc-close", { type: "button", title: closeLabel, "aria-label": closeLabel, onclick: () => dialog.close() }, svgIcon(ICONS.close));
-  const editBtn = readOnly && canEdit ? h("button.btn.btn-primary.ed-doc-edit", { type: "button", onclick: () => onEdit() }, svgIcon(ICONS.pencil), "Edit") : null;
-  const ribbon = h("header.ed-doc-ribbon",
-    h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS.doc), "Resume"), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), readOnly ? null : saveState, publishBtn, editBtn, rb.collapseBtn, closeBtn),
-    rb.body);
-  function toggleRibbon(show) {
-    rb.toggle(show);
-    // the box shows only while the ribbon does, so it reads checked next time
-    requestAnimationFrame(() => (ribbonBox.checked = true));
-  }
+  const toggleRibbon = (show) => win.toggleRibbon(show);
 
   // ---------- navigation: Bookmarks (sections) or Pages (the sheets), like a PDF reader ----------
   let navView = remember("mz-doc-nav-view") === "pages" ? "pages" : "bookmarks";
@@ -1382,14 +1372,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     [...pageList.children].forEach((t, k) => (k === cur ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   }
   function toggleNav(show) {
-    const hidden = show === undefined ? !dialog.classList.contains("is-nav-hidden") : !show;
-    dialog.classList.toggle("is-nav-hidden", hidden);
-    if (!phone()) remember("mz-doc-nav", hidden ? "hidden" : "shown");
-    navToggle.checked = !hidden;
-    navToggleRail.setAttribute("aria-expanded", String(!hidden));
-    navTopBtn.setAttribute("aria-expanded", String(!hidden));
-    navToggleRail.title = navToggleRail.ariaLabel = "Sections";
-    showNavView();
+    win.toggleNav(show);
   }
 
 
@@ -1480,7 +1463,17 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   [...fitBtns, ...fitRibbon].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fit === fitMode || (b.dataset.fit === "actual" && !fitMode && zoom === 1))));
   actualBtn.setAttribute("aria-pressed", String(!fitMode && zoom === 1));
   if (zoom !== 1 && !phone()) page.style.zoom = String(zoom);
-  const dialog = h("dialog.ed-doc", { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } }, ribbon, h("div.ed-doc-body", nav, canvas), statusBar, measure);
+  const closeLabel = readOnly ? "Close the resume" : "Close the resume editor";
+  const editBtn = readOnly && canEdit ? h("button.btn.btn-primary.ed-doc-edit", { type: "button", onclick: () => onEdit() }, svgIcon(ICONS.pencil), "Edit") : null;
+  const dialog = win.build({
+    actions: [readOnly ? null : saveState, publishBtn, editBtn],
+    close: { label: closeLabel },
+    navEl: nav,
+    canvas,
+    status: [statusPage, where, statusNote, null, statusWords, statusPrint, zoomBar],
+    extra: [measure],
+    attrs: { "aria-label": readOnly ? `Resume${resume?.basics?.name ? ` — ${resume.basics.name}` : ""}` : "Resume editor", dataset: { mode } },
+  });
   const ro = new ResizeObserver(() => {
     refit();
     fit();
@@ -1542,10 +1535,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   });
 
   document.body.appendChild(dialog);
-  rb.restore();
-  toggleNav(phone() ? false : remember("mz-doc-nav") !== "hidden");
-  // phones: the sections sheet closes when you tap the page
-  canvas.addEventListener("pointerdown", () => phone() && !dialog.classList.contains("is-nav-hidden") && toggleNav(false));
+  win.restore();
   draw();
   showTheme();
   showSave();

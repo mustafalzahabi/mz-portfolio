@@ -25,6 +25,7 @@ import { buildSlider, lookupEmbed } from "../components.js";
 import { closeSheet, sheetOpen } from "./sheet.js";
 import { editPopover, closePopover } from "./popover.js";
 import { openResumeEditor, closeResumeEditor, resumeEditorOpen } from "./resume-editor.js";
+import { mountSiteWindow } from "./site-window.js";
 
 /** {base}/resume/edit: the resume editor, over the resume page, in edit mode. */
 const onResumeRoute = () => {
@@ -69,7 +70,7 @@ import { photoEditor, imageMenu, stripInput, fieldStrip, itemTools, editIcon, ad
 import {
   ed, hooks, ago, begin, changed, undo, redo, save, readDraft, bindControls,
   renderPanel, openPost, loadPosts, openSignIn, showChanges,
-  showShortcuts, choiceDialog, fetchOwnResume, beforeUnload, iconButton, setCfg,
+  showShortcuts, choiceDialog, fetchOwnResume, beforeUnload, setCfg,
   cfgFields, cfgRoot, uploadImage,
 } from "./core.js";
 
@@ -79,7 +80,7 @@ const EMBEDDED = typeof window !== "undefined" && window.self !== window.top;
 let api = null; // { state, rerender(resume), setPublished(resume) } from app.js
 let editing = false;
 let entering = false; // enterEdit is awaiting GitHub / the draft dialog
-let ui = null; // { toolbar, bar }
+let ui = null; // the portfolio window: title bar, ribbon, pages, status bar (site-window.js)
 let rerenderTimer = null;
 
 const SPEC = Object.fromEntries(SECTIONS.map((s) => [s.key, s]));
@@ -266,8 +267,7 @@ function leaveUi() {
   closePopover();
   closeAiEdit();
   document.querySelector(".ed-fab")?.remove();
-  ui?.toolbar.remove();
-  ui?.bar.remove();
+  ui?.remove();
   ui = null;
   ed.root = null;
   ed.sheetRender = null;
@@ -381,6 +381,7 @@ function decorate() {
   }
 
   shortcutsInAccountMenu();
+  ui?.page(pageName(page));
   decorateHeader();
   decorateTabsNav();
   if (page === "profile") decorateProfile();
@@ -388,6 +389,43 @@ function decorate() {
   else if (page === "blog") decorateBlog();
   else if (page.startsWith("post:")) decoratePost(decodeURIComponent(page.slice(5)));
   else if (page.startsWith("tab:")) decorateTab(decodeURIComponent(page.slice(4)));
+  ui?.empty(page === "profile"
+    ? "Type on the page to change it. Each section's ⋯ moves or hides it."
+    : page.startsWith("post:") || page.startsWith("tab:") ? "It opens in its own window." : "Type on the page to change it.");
+}
+
+/** The page's name in the status bar. */
+function pageName(page) {
+  const { vm } = api.state;
+  const param = (n) => decodeURIComponent(page.slice(n));
+  if (page === "profile") return "Home page";
+  if (page === "blog") return "Blog";
+  if (page.startsWith("project:")) return `Project · ${vm.projects.find((x) => x.slug === param(8))?.name || param(8)}`;
+  if (page.startsWith("post:")) return `Post · ${vm.posts.find((x) => x.slug === param(5))?.title || param(5)}`;
+  if (page.startsWith("tab:")) return `Tab · ${cfg().tabs.find((x) => x.slug === param(4))?.label || param(4)}`;
+  return "";
+}
+
+/** Home → Add → Section: the home page's "Add section" menu, opened. */
+function addSectionFromRibbon() {
+  const open = () => {
+    const btn = document.querySelector("#view .ed-add-section");
+    if (!btn) return toast("Every section is on the page already.");
+    btn.scrollIntoView({ block: "center", behavior: "smooth" });
+    btn.click();
+  };
+  if (api.state.page === "profile") return open();
+  navigate(`${api.state.base}/edit`);
+  setTimeout(open, 500);
+}
+
+/** Home → Add → Post: a new post, in the post window. */
+function newPost() {
+  if (api.state.page === "blog") {
+    ed.newPost = true;
+    return rerenderNow();
+  }
+  mountPostEditor(document.getElementById("view"), null);
 }
 
 // ---------- site settings: an overlay over the page ----------
@@ -1553,13 +1591,9 @@ function resumeIndex(key, item) {
 
 
 
+/** One of the page's own actions: a button in the ribbon's Page tab. */
 function addPageAction(label, icon, onclick, kind = "primary") {
-  const view = document.getElementById("view");
-  if (!view) return;
-  let bar = view.querySelector(":scope > .ed-page-actions");
-  if (!bar) view.prepend((bar = h("div.ed-page-actions")));
-  if ([...bar.children].some((b) => b.textContent === label)) return;
-  bar.appendChild(h(`button.btn.btn-${kind}`, { type: "button", onclick }, svgIcon(ICONS[icon]), label));
+  ui?.action(label, icon, onclick, kind);
 }
 
 function addAbout() {
@@ -1626,39 +1660,19 @@ function editPost(post) {
 function mountUi(kind) {
   leaveUi();
   document.body.classList.add("is-editing");
-  const undoBtn = iconButton("undo", "Undo (Ctrl+Z)", undo);
-  const redoBtn = iconButton("redo", "Redo (Ctrl+Shift+Z)", redo);
-  const statusEl = h("button.ed-status", { type: "button", title: "See what changed", onclick: showChanges });
-  const saveBtn = h("button.btn.btn-primary.ed-publish", { type: "button", onclick: publish });
-
-  const toolbar = h("div.ed-toolbar", { role: "toolbar", "aria-label": "Edit mode" },
-    h("span.ed-toolbar-label", h("span.ed-dot"), "Editing"),
-    h("button.ed-icon-btn", { type: "button", "aria-label": "Edit with AI", title: "Edit with AI: say what to change", onclick: openAiEdit }, svgIcon(ICONS.sparkles)),
-    h("button.ed-icon-btn", { type: "button", "aria-label": "Site settings", title: "Site settings: colors, fonts, layout, SEO", onclick: openSettings }, svgIcon(ICONS.sliders)),
-    h("button.btn.btn-ghost", { type: "button", onclick: exitEdit }, "Done"),
-  );
-
-  const more = dropdown({
-    button: h("button.ed-icon-btn", { type: "button", title: "More" }, svgIcon(ICONS.more)),
-    label: "More actions",
-    className: ".ed-more",
-    items: [
-      kind === "own" ? { label: `Save draft to ${storage()?.label || "your account"}`, icon: "upload", onclick: saveDraftToAccount } : null,
-      { label: "Download resume.json", icon: "download", onclick: () => downloadFile("resume.json", json(), "application/json") },
-      "sep",
-      { label: "Discard changes", icon: "undo", onclick: discardChanges },
-    ],
+  ui = mountSiteWindow({
+    own: kind === "own",
+    site: () => ({ base: api.state.base, page: api.state.page || "", vm: api.state.vm, cfg: cfg() }),
+    go: (href) => navigate(href),
+    do: {
+      undo, redo, publish, done: exitEdit, ai: openAiEdit, settings: openSettings, resume: goToResumeEditor,
+      addSection: addSectionFromRibbon, addProject, addTab, newPost,
+      saveDraft: saveDraftToAccount, download: () => downloadFile("resume.json", json(), "application/json"),
+      discard: discardChanges, changes: showChanges, shortcuts: showShortcuts,
+    },
   });
-
-  const bar = h("div.ed-bar", { role: "region", "aria-label": "Changes" },
-    h("div.ed-bar-group", undoBtn, redoBtn, statusEl),
-    h("div.ed-bar-group", more, saveBtn),
-  );
-
-  document.body.append(toolbar, bar);
-  ui = { toolbar, bar };
-  bindControls({ saveBtn, statusEl, undoBtn, redoBtn });
-  if (!ed.user) saveBtn.textContent = "Sign in to publish";
+  bindControls({ saveBtn: ui.saveBtn, statusEl: ui.statusEl, undoBtn: ui.undoBtn, redoBtn: ui.redoBtn });
+  if (!ed.user) ui.saveBtn.textContent = "Sign in to publish";
 }
 
 const json = () => `${JSON.stringify(prune(ed.resume), null, 2)}\n`;

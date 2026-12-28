@@ -1,6 +1,6 @@
 /* ============================================================================
-   EDIT MODE — Edit buttons on every object, panels (sheet), toolbar, bar.
-   Mobile first: bottom sheet + one-row bar; desktop: side panel.
+   EDIT MODE — Edit buttons on every object, panels (sheet); the window is site-window.js.
+   Mobile first: bottom sheet; desktop: side panel.
    ============================================================================ */
 
 /* ---------- the pencil (owner / preview) ---------- */
@@ -23,92 +23,6 @@
 .ed-fab .icon svg {
   width: 22px;
   height: 22px;
-}
-
-/* ---------- top pill ---------- */
-
-.ed-toolbar {
-  position: fixed;
-  top: calc(0.6rem + env(safe-area-inset-top));
-  left: 50%;
-  z-index: 70;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.3rem 0.3rem 0.3rem 0.85rem;
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--color-b) 92%, transparent);
-  box-shadow: var(--shadow-lg);
-  transform: translateX(-50%);
-  backdrop-filter: blur(12px);
-  white-space: nowrap;
-}
-
-.ed-toolbar-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin-right: 0.25rem;
-  color: var(--color-c);
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.ed-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--color-o);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-o) 25%, transparent);
-}
-
-.ed-toolbar .btn {
-  min-height: 38px;
-  padding: 0 0.8rem;
-  border-radius: 999px;
-}
-
-/* ---------- bottom bar ---------- */
-
-.ed-bar {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 70;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem var(--gutter) calc(0.5rem + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line-soft);
-  background: color-mix(in oklab, var(--color-b) 95%, transparent);
-  box-shadow: 0 -8px 24px -16px color-mix(in oklab, var(--color-c) 30%, transparent);
-  backdrop-filter: blur(12px);
-}
-
-.ed-bar-group {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  min-width: 0;
-}
-
-.ed-bar .ed-status {
-  overflow: hidden;
-  max-width: 11rem;
-  text-overflow: ellipsis;
-}
-
-
-.ed-publish {
-  min-height: 44px;
-  white-space: nowrap;
-}
-
-body.is-editing {
-  padding-bottom: 4.75rem; /* room for the bar */
 }
 
 /* ---------- Edit buttons on objects ---------- */
@@ -250,12 +164,6 @@ body.is-editing {
   height: 36px;
 }
 
-.ed-page-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 1rem;
-}
-
 .ed-more-sections {
   display: grid;
   gap: 1.25rem;
@@ -395,11 +303,6 @@ body.is-editing {
   border-top: 1px solid var(--line-soft);
 }
 
-/* While a sheet is open on phones, the bar hides behind it */
-body.has-sheet .ed-bar {
-  visibility: hidden;
-}
-
 @media (min-width: 900px) {
   .sheet {
     top: 0;
@@ -439,37 +342,11 @@ body.has-sheet .ed-bar {
   body.has-sheet:has(.sheet.is-wide) {
     padding-right: 32rem;
   }
-
-  body.has-sheet .ed-bar {
-    visibility: visible;
-    right: 26rem;
-  }
-
-  body.has-sheet:has(.sheet.is-wide) .ed-bar {
-    right: 32rem;
-  }
-
-  body.has-sheet .ed-toolbar {
-    left: calc(50% - 13rem);
-  }
 }
 
 /* ---------- small screens ---------- */
 
 @media (max-width: 599px) {
-  .ed-toolbar-label {
-    font-size: 0;
-    gap: 0;
-  }
-
-  .ed-toolbar .ed-btn-text {
-    display: none;
-  }
-
-  .ed-bar .ed-status {
-    max-width: 7.5rem;
-  }
-
   .ed-edit.is-header span:not(.icon) {
     display: none;
   }
@@ -1712,8 +1589,6 @@ body.has-sheet .ed-bar {
     box-shadow: -12px 0 32px -12px color-mix(in oklab, var(--color-c) 25%, transparent);
   }
   body.has-drawer { padding-right: 26rem; }
-  body.has-drawer .ed-bar { right: 26rem; }
-  body.has-drawer .ed-toolbar { left: calc(50% - 13rem); }
   .is-drawer .ed-field.ed-inline { grid-template-columns: 1fr; }
   .is-drawer .ed-field.ed-inline > :nth-child(2) { grid-column: 1; grid-row: auto; }
 }
@@ -3165,3 +3040,46 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-post-web[hidden] { display: none; }
 .ed-post-web { margin-top: 0.5rem; }
 .ed-tab-doc .ed-post-title { margin-bottom: 1rem; }
+
+/* ============================================================================
+   Edit mode: the portfolio in the editors' window (site-window.js). The same
+   title bar, ribbon, navigation pane and status bar as the resume, post and
+   tab editors; the live site shows (and scrolls) between them.
+   ============================================================================ */
+.ed-doc.ed-site-doc {
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
+  width: auto; height: auto; max-width: none; max-height: none; background: none; pointer-events: none;
+}
+.ed-site-doc > .ed-doc-ribbon, .ed-site-doc > .ed-doc-status, .ed-site-doc .ed-doc-nav { pointer-events: auto; }
+.ed-site-doc .ed-doc-body { pointer-events: none; }
+.ed-site-page-tools { display: contents; }
+.ed-site-pages .ed-doc-nav-title:not(:first-child) { margin-top: 0.9rem; }
+.ed-doc-nav-link.is-sub { padding-inline-start: 1.5rem; font-size: 0.86rem; }
+.ed-doc-nav-panel .ed-doc-nav-link.is-sub .icon svg { width: 14px; height: 14px; }
+/* the save state is a button here: it shows what changed */
+button.ed-doc-save { min-height: 30px; padding: 0 0.5rem; border: 0; border-radius: 0.4rem; background: none; font: inherit; font-size: 0.8rem; cursor: pointer; }
+button.ed-doc-save:not(:disabled):hover, button.ed-doc-save:focus-visible { background: var(--tint-a); outline: none; }
+button.ed-doc-save:disabled { cursor: default; }
+
+/* the page makes room for the bars; what sticks or floats on it moves inside them */
+body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bottom, 0px); padding-left: var(--ed-left, 0px); }
+.is-editing .tabs, .is-editing .page-bar { top: var(--ed-top, 0px); }
+.is-editing .post-toc-wrap { top: calc(var(--ed-top, 0px) + 1rem); max-height: calc(100vh - var(--ed-top, 0px) - var(--ed-bottom, 0px) - 2rem); }
+.is-editing .toast { bottom: calc(var(--ed-bottom, 0px) + 1rem); }
+.is-editing .to-top { bottom: calc(var(--ed-bottom, 0px) + 1rem); }
+@media (min-width: 600px) {
+  body.is-editing .ai-panel { bottom: calc(var(--ed-bottom, 0px) + 0.75rem); height: min(600px, calc(100dvh - var(--ed-top, 0px) - var(--ed-bottom, 0px) - 1.5rem)); }
+}
+@media (min-width: 900px) {
+  .is-editing .ed-settings-dialog.is-drawer, .is-editing .sheet { top: var(--ed-top, 0px); bottom: var(--ed-bottom, 0px); height: auto; }
+}
+@media (max-width: 899px) {
+  /* phones: the same layout as the other editors (top bar, tools and tabs at the bottom) */
+  .ed-doc.ed-site-doc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .ed-doc.ed-site-doc::before {
+    content: ""; grid-area: 1 / 1 / 2 / 5; z-index: -1; pointer-events: auto;
+    background: color-mix(in oklab, var(--color-s) 70%, var(--color-b)); border-bottom: 1px solid var(--line-soft);
+  }
+  /* the section menu would sit under the tabs: the pages pane lists the sections */
+  .is-editing .section-nav { display: none; }
+}
