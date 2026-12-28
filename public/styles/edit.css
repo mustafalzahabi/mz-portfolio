@@ -3087,7 +3087,7 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 /* tab editor: an empty tab offers Code or A website right under the empty text */
 .ed-tab-start { margin-top: 1rem; }
 .ed-tab-start[hidden] { display: none; }
-.ed-tab-doc:has(.ed-tab-start:not([hidden])) .ed-post-surface { min-height: 2.5rem; }
+.ed-tab-edit:has(.ed-tab-start:not([hidden])) .ed-post-surface { min-height: 2.5rem; }
 .ed-tab-start-head { margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--ink-muted); }
 .ed-tab-start-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
 .ed-tab-start-opt {
@@ -3100,3 +3100,62 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-start-text { display: flex; flex-direction: column; gap: 0.15rem; }
 .ed-tab-start-text strong { font-size: 0.95rem; }
 .ed-tab-start-text span { font-size: 0.8rem; line-height: 1.35; color: var(--ink-muted); }
+
+/* ============================================================================
+   Mode switch, in every editor's title bar: one segmented choice that is
+   always in view (Write · Markdown · Preview…), the current mode raised. On
+   phones it folds into the title: "Post · Write ▾".
+   ============================================================================ */
+.ed-doc-brand { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.ed-modes-slot:empty { display: none; }
+.ed-doc-brand .ed-modes-slot { display: none; }
+.ed-modes { display: inline-flex; gap: 2px; padding: 2px; border-radius: 0.55rem; background: color-mix(in oklab, var(--ink-muted) 14%, transparent); }
+.ed-mode {
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 30px; padding: 0 0.7rem;
+  border: 0; border-radius: 0.45rem; background: none; color: var(--ink-muted); font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.ed-mode .icon svg { width: 16px; height: 16px; }
+.ed-mode:hover:not(:disabled):not([aria-checked="true"]) { color: inherit; background: color-mix(in oklab, var(--ink-muted) 12%, transparent); }
+.ed-mode[aria-checked="true"] { background: var(--color-b); color: var(--ink-a); font-weight: 600; box-shadow: 0 1px 2px color-mix(in oklab, black 18%, transparent); }
+.ed-mode:focus-visible { outline: 2px solid var(--ink-a); outline-offset: 1px; }
+.ed-mode:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (max-width: 1200px) { .ed-mode { padding: 0 0.55rem; } .ed-mode > span:not(.icon) { display: none; } }
+.ed-modes-compact {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 0.4rem; border: 0; border-radius: 0.4rem;
+  background: none; color: var(--ink-muted); font: inherit; font-size: 0.95rem; white-space: nowrap; cursor: pointer;
+}
+.ed-modes-compact::before { content: "·"; margin-inline-end: 0.35rem; }
+.ed-modes-compact:hover, .ed-modes-compact:focus-visible { background: var(--tint-a); outline: none; }
+@media (max-width: 899px) {
+  .ed-doc .ed-rb-bar > .ed-modes-slot { display: none; }
+  .ed-doc .ed-doc-brand { grid-area: 1 / 2; align-self: center; display: flex; padding-top: env(safe-area-inset-top); overflow: hidden; }
+  .ed-doc .ed-doc-brand .ed-modes-slot:not(:empty) { display: inline-flex; }
+  .ed-doc .ed-doc-brand .ed-doc-app { padding-top: 0; flex: 0 1 auto; min-width: 0; }
+  .ed-doc .ed-doc-brand .ed-modes-slot { flex: none; }
+  /* too narrow for both (a long main button beside it): the mode stays, the editor's name goes */
+  .ed-doc .ed-doc-brand:has(.ed-modes-compact) { container-type: inline-size; justify-self: stretch; }
+}
+@container (max-width: 10rem) {
+  .ed-doc-brand .ed-doc-app { display: none; }
+  .ed-doc-brand .ed-modes-compact::before { content: none; }
+}
+
+/* ============================================================================
+   A custom tab, edited where it shows: its box on the page takes the text
+   (Write, Markdown or HTML) with no extra frame, in the site's own colours.
+   ============================================================================ */
+.ed-tab-edit {
+  --doc-ink: var(--color-c); --doc-accent: var(--ink-a, var(--color-a)); --doc-muted: var(--ink-muted);
+  display: flex; flex-direction: column; gap: 0.5rem; padding: clamp(1rem, 3vw, 2rem);
+}
+.ed-tab-edit[hidden] { display: none; }
+.ed-tab-edit .ed-post-surface { margin: 0; min-height: 10rem; }
+.ed-tab-edit .ed-post-md {
+  display: block; width: 100%; min-height: 10rem; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  color: inherit; font: inherit; line-height: 1.75; resize: none; overflow: hidden; outline: none; tab-size: 2;
+}
+.ed-tab-edit .ed-post-md::placeholder { color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
+.ed-tab-edit .ed-post-md[hidden] { display: none; }
+.ed-tab-edit .ed-post-html { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.6; white-space: pre; overflow-x: auto; }
+.ed-tab-web-box { margin-bottom: 1rem; border: 1px solid var(--line-soft); border-radius: 0.75rem; background: var(--color-b); }
+.ed-tab-web-box[hidden] { display: none; }

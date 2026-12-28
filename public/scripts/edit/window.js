@@ -18,7 +18,8 @@
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { createRibbon, rbCheck, remember, phone } from "./ribbon.js";
+import { createRibbon, rbButton, rbCheck, remember, phone } from "./ribbon.js";
+import { dropdown } from "../account.js";
 
 /**
  * @param {object} o
@@ -69,6 +70,83 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
     requestAnimationFrame(() => (ribbonBox.checked = true));
   }
 
+  // ---------- the mode switch: in the title bar, so it's in reach whatever ribbon tab is open ----------
+  const modeSlot = h("span.ed-modes-slot");
+  const compactSlot = h("span.ed-modes-slot");
+  let modeSet = null;
+  /**
+   * One segment per mode (Edit · Preview; Write · Markdown · HTML · Preview…), the current one
+   * lit; on phones "Post · Write ▾" in the top bar. Calling it again replaces the modes; null removes them.
+   * @param {object|null} o
+   * @param {Array<{key: string, label: string, icon: string, title?: string}>} o.options
+   * @param {string} o.value
+   * @param {(key: string) => void} o.onChange
+   */
+  function modes(o) {
+    modeSlot.replaceChildren();
+    compactSlot.replaceChildren();
+    modeSet = null;
+    if (!o) return null;
+    const { options, onChange } = o;
+    let value = o.value;
+    const off = new Set();
+    const seg = options.map((m) => h("button.ed-mode", {
+      type: "button", role: "radio", "aria-label": m.label, title: m.title || m.label, dataset: { mode: m.key },
+      onclick: () => pick(m.key),
+    }, svgIcon(ICONS[m.icon]), h("span", m.label)));
+    const group = h("div.ed-modes", { role: "radiogroup", "aria-label": "Mode" }, ...seg);
+    // arrows move between modes, as in any radio group
+    group.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      e.preventDefault();
+      const live = options.filter((m) => !off.has(m.key));
+      const i = live.findIndex((m) => m.key === value);
+      const next = live[(i + (e.key === "ArrowRight" ? 1 : -1) + live.length) % live.length];
+      pick(next.key);
+      seg[options.indexOf(next)].focus();
+    });
+    const compactLabel = h("span");
+    const compactBtn = h("button.ed-modes-compact", { type: "button", title: "Mode" }, compactLabel);
+    const menu = dropdown({
+      button: compactBtn,
+      label: "Mode",
+      className: ".ed-post-status-menu.ed-modes-menu",
+      items: options.map((m) => ({ label: h("span.ed-size-item", { dataset: { v: m.key } }, h("strong", m.label), m.title ? h("small", m.title) : null), icon: m.icon, onclick: () => pick(m.key) })),
+    });
+    const big = options.map((m) => rbButton(m.icon, m.label, () => pick(m.key), { big: true, keep: false, title: m.title || m.label }));
+    function pick(k) {
+      if (off.has(k) || k === value) return;
+      onChange(k);
+    }
+    function show() {
+      options.forEach((m, i) => {
+        const on = m.key === value;
+        seg[i].setAttribute("aria-checked", String(on));
+        seg[i].tabIndex = on ? 0 : -1;
+        seg[i].disabled = off.has(m.key);
+        big[i].setAttribute("aria-pressed", String(on));
+        big[i].disabled = off.has(m.key);
+        menu.querySelector(`.ed-size-item[data-v="${m.key}"]`)?.closest(".account-item")?.classList.toggle("is-current", on);
+        const item = menu.querySelector(`.ed-size-item[data-v="${m.key}"]`)?.closest(".account-item");
+        if (item) item.disabled = off.has(m.key);
+      });
+      compactLabel.textContent = `${options.find((m) => m.key === value)?.label || ""} ▾`;
+    }
+    modeSlot.append(group);
+    compactSlot.append(menu);
+    show();
+    modeSet = {
+      /** The mode now shown (the editor changed it). */
+      set(k) { value = k; show(); },
+      /** Modes that can't be used right now (a web address has no text to switch). */
+      disable(keys = []) { off.clear(); keys.forEach((k) => off.add(k)); show(); },
+      /** The same choice as big ribbon buttons, for View → Mode. */
+      buttons: () => big,
+      get value() { return value; },
+    };
+    return modeSet;
+  }
+
   // the save state, in the title bar: "Published", "Draft saved · not published"…
   const saveState = h("span.ed-doc-save", { role: "status", "aria-live": "polite" });
   const showSave = (text, tone = "") => {
@@ -90,6 +168,8 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
     toggleNav,
     toggleRibbon,
     navOpen,
+    modes,
+    get modeSet() { return modeSet; },
     get el() { return el; },
     get rb() { return rb; },
 
@@ -117,7 +197,7 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
         type: "button", title: close.label, "aria-label": close.label, onclick: () => (close.onclick ? close.onclick() : el.close()),
       }, svgIcon(ICONS.close)) : null;
       const header = h("header.ed-doc-ribbon",
-        h("div.ed-rb-bar", h("strong.ed-doc-app", svgIcon(ICONS[icon] || ICONS.doc), h("span", app)), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), ...actions.filter(Boolean), rb.collapseBtn, closeBtn),
+        h("div.ed-rb-bar", h("div.ed-doc-brand", h("strong.ed-doc-app", svgIcon(ICONS[icon] || ICONS.doc), h("span", app)), compactSlot), navTopBtn, rb.tablist, h("span.ed-rb-spacer"), modeSlot, ...actions.filter(Boolean), rb.collapseBtn, closeBtn),
         rb.body);
       const navPane = navEl || (nav ? h("nav.ed-doc-nav", { "aria-label": navLabel }, h("div.ed-doc-rail", railBtn, ...rail), h("div.ed-doc-nav-panel", { id: nav.id }, ...panel)) : null);
       const statusBar = h("footer.ed-doc-status", ...status.map((x) => x ?? h("span.ed-rb-spacer")));

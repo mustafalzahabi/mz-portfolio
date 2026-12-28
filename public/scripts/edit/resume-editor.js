@@ -952,14 +952,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const themesBtn = h("button.ed-doc-btn.is-big.ed-theme-pick", { type: "button", title: "Choose a theme", "aria-haspopup": "dialog", onclick: openThemes },
     themePic, h("span.ed-theme-pick-label", themeNow, h("span.ed-theme-caret", { "aria-hidden": "true" }, "▾")));
   const themeGroup = group("Theme", themesBtn, resetBtn);
-  // View: one button that alternates between the preview and the editable page
-  const modeBtn = h("button.ed-doc-btn.is-big", { type: "button", onclick: () => setMode(mode === "preview" ? "edit" : "preview") });
-  function showModeBtn() {
-    const toEdit = mode === "preview";
-    modeBtn.replaceChildren(svgIcon(ICONS[toEdit ? "pencil" : "eye"]), h("span", toEdit ? "Edit" : "Preview"));
-    modeBtn.title = toEdit ? "Back to editing the page" : "See it as it prints, in the chosen theme";
-  }
-  showModeBtn();
+  // the mode (Edit · Preview) is the window's switch, in the title bar and in View → Mode
+  let modeSet = null;
+  const showModeBtn = () => modeSet?.set(mode);
   function setZoom(z, keepFit = false) {
     if (!keepFit) { fitMode = ""; remember("mz-doc-fit", ""); }
     zoom = Math.min(5, Math.max(0.1, Math.round(z * 100) / 100));
@@ -1040,6 +1035,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const win = createDocWindow({
     app: "Resume",
     nav: { id: "ed-doc-nav-panel", key: "mz-doc-nav", topLabel: "Sections and pages", railClick: (e) => railClick("bookmarks")(e), onToggle: () => showNavView() },
+  });
+  modeSet = readOnly ? null : win.modes({
+    options: [
+      { key: "edit", label: "Edit", icon: "pencil", title: "Edit the page" },
+      { key: "preview", label: "Preview", icon: "eye", title: "As it prints, in the chosen theme (Ctrl+P)" },
+    ],
+    value: mode,
+    onChange: (k) => setMode(k),
   });
   const showGroup = () => group("Show", ...win.show);
   const navToggleRail = win.railBtn;
@@ -1223,7 +1226,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       group("Sections", sectionMenu),
     ]],
     ["view", "View", [
-      group("Mode", modeBtn),
+      modeSet ? group("Mode", ...modeSet.buttons()) : null,
       paperGroup,
       showGroup(),
       zoomGroup,

@@ -3,12 +3,13 @@
 // pane and status bar as the resume, post and tab editors (window.js), around
 // the live site instead of a page canvas. The site itself is still edited in
 // place; the frame holds what used to float over it (Undo, Publish, Site
-// settings, Edit with AI, the page's own actions) and a list of the site's
-// pages to jump between.
+// settings, Edit with AI, the page's own actions) and the portfolio's
+// sections to jump between (pages are the site's own tabs, as visitors see).
 //
 // Differences from the document editors: no zoom or paper, a "Page" tab whose
-// tools follow the page you're on, File for drafts, and the navigation pane
-// lists pages (and the home page's sections) instead of headings.
+// tools follow the page you're on, File for drafts. A page with text of its own
+// (a custom tab) adds its text tools to Home, Insert and View, its modes to the
+// title bar and its headings to the Sections pane while you're on it.
 // ============================================================================
 
 import { h, svgIcon } from "../utils.js";
@@ -32,7 +33,7 @@ const SECTION_ICONS = { about: "user", work: "folder", experience: "folder", pro
 export function mountSiteWindow({ own, site, go, do: act, sections: addable = [] }) {
   const win = createDocWindow({
     app: "Portfolio", icon: "globe", label: "Edit mode", tag: "div", cls: ".ed-site-doc",
-    nav: { id: "ed-site-nav-panel", key: "mz-site-nav", label: "Pages", topLabel: "Pages and sections", onToggle: () => requestAnimationFrame(layout) },
+    nav: { id: "ed-site-nav-panel", key: "mz-site-nav", label: "Sections", topLabel: "Sections", onToggle: () => requestAnimationFrame(layout) },
   });
   const big = (icon, label, onclick, o = {}) => rbButton(icon, label, onclick, { big: true, keep: false, ...o });
   const small = (icon, label, onclick, o = {}) => rbButton(icon, label, onclick, { keep: false, ...o });
@@ -61,6 +62,8 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
     items: addable.map((x) => ({ label: x.label, icon: SECTION_ICONS[x.key] || "plus", onclick: () => act.addSection(x.key) })),
   });
   const pageGroups = h("div.ed-site-page-tools");
+  // a page's own text tools (a custom tab's), in the tabs where the post editor has them
+  const ctx = { home: h("div.ed-site-page-tools"), insert: h("div.ed-site-page-tools"), view: h("div.ed-site-page-tools") };
   const rb = win.ribbon({
     id: "site-rb",
     storageKey: "mz-site-doc",
@@ -68,11 +71,13 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
       ["home", "Home", [
         rbGroup("Clipboard", rbButton("paste", "Paste", clip.paste, { big: true }), rbButton("cut", "Cut", clip.cut), rbButton("copy", "Copy", clip.copy)),
         rbGroup("Undo", undoBtn, redoBtn),
+        ctx.home,
         rbGroup("Edit", big("doc", "Resume", act.resume, { title: "Open the resume editor" }),
           big("sliders", "Site settings", act.settings, { title: "Colors, fonts, layout, SEO" }),
           big("sparkles", "Edit with AI", act.ai, { title: "Say what to change" })),
       ]],
       ["insert", "Insert", [
+        ctx.insert,
         rbGroup("Sections", sectionMenu),
         rbGroup("Pages", big("layers", "Project", act.addProject, { title: "Add a project, with a page of its own" }),
           small("file", "Tab", act.addTab, { title: "Add a tab: a page of its own" }),
@@ -86,6 +91,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
           small("download", "Download resume.json", act.download)),
       ]],
       ["view", "View", [
+        ctx.view,
         rbGroup("Show", ...win.show),
         rbGroup("Help", big("keyboard", "Shortcuts", act.shortcuts, { title: "Keyboard shortcuts (?)" })),
       ]],
@@ -97,54 +103,87 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
   const statusEl = h("button.ed-doc-save.ed-status", { type: "button", title: "See what changed", onclick: act.changes });
   const saveBtn = h("button.btn.btn-primary.ed-doc-publish", { type: "button", onclick: act.publish }, "Publish");
 
-  // ---------- navigation: the site's pages, and the home page's sections ----------
+  // ---------- navigation: the portfolio's sections (a tab's own headings while you're on it) ----------
   const list = h("div.ed-doc-nav-list.ed-site-pages");
-  const link = (icon, label, href, { current = false, sub = false, onclick = null } = {}) =>
+  const link = (icon, label, { sub = false, onclick, key = "" }) =>
     h(`a.ed-doc-nav-link${sub ? ".is-sub" : ""}`, {
-      href, "aria-current": current ? "page" : null,
+      href: key ? `#${key}` : "#",
+      dataset: { key },
       onclick: (e) => {
         e.preventDefault();
         if (phone()) win.toggleNav(false);
-        (onclick || (() => go(href)))();
+        onclick();
       },
     }, svgIcon(ICONS[icon] || ICONS.doc), h("span", label));
   const title = (text) => h("p.ed-doc-nav-title", text);
 
   /** The home page's sections, from the page itself (what a visitor sees, in order). */
+  const domSections = () => [...document.querySelectorAll("#view section[data-section]")].map((s) => ({
+    key: s.dataset.section,
+    label: (s.querySelector("h2")?.textContent || s.dataset.section).trim(),
+  })).filter((x) => x.label);
+  // away from home the sections aren't on the page: the last ones seen there, or the order in the settings
+  let known = [];
   function sections() {
-    return [...document.querySelectorAll("#view section[data-section]")].map((s) => ({
-      key: s.dataset.section,
-      el: s,
-      label: (s.querySelector("h2")?.textContent || s.dataset.section).trim(),
-    })).filter((x) => x.label);
+    const { page, vm, cfg } = site();
+    if (page === "profile") return (known = domSections());
+    if (known.length) return known;
+    const hidden = new Set(cfg.sections?.hide || []);
+    const label = (k) => cfg.text?.sections?.[k] || addable.find((x) => x.key === k)?.label || k;
+    const has = (k) => (k === "about" ? Boolean(vm?.basics?.summary) : Array.isArray(vm?.[k]) && vm[k].length > 0);
+    return (cfg.sections?.order || []).filter((k) => !hidden.has(k) && has(k)).map((k) => ({ key: k, label: label(k) }));
   }
+  const sectionEl = (key) => document.querySelector(`#view section[data-section="${CSS.escape(key)}"]`);
   function scrollToSection(el) {
     const sticky = document.querySelector(".tabs, .page-bar")?.offsetHeight || 0;
     const top = el.getBoundingClientRect().top + scrollY - (parseFloat(document.documentElement.style.getPropertyValue("--ed-top")) || 0) - sticky - 12;
     scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }
-
-  function drawNav() {
-    const { base, page, vm, cfg } = site();
-    const editHref = (path) => `${base}${path}/edit`;
-    const items = [title("Pages"), link("user", cfg.text?.tabs?.profile || "Home", editHref(""), { current: page === "profile" })];
-    if (page === "profile") items.push(...sections().map((s) => link(SECTION_ICONS[s.key] || "doc", s.label, `#${s.key}`, { sub: true, onclick: () => scrollToSection(s.el) })));
-    items.push(link("doc", "Resume", editHref("/resume"), { onclick: act.resume }));
-    if (cfg.blog?.enabled && vm?.posts?.length) items.push(link("blog", cfg.text?.tabs?.blog || "Blog", editHref("/blog"), { current: page === "blog" }));
-    for (const t of cfg.tabs || []) items.push(link(t.type === "link" ? "link" : "file", t.label, editHref(`/tab/${encodeURIComponent(t.slug)}`), { current: page === `tab:${t.slug}` }));
-    const projects = vm?.projects || [];
-    if (projects.length) {
-      items.push(title("Projects"));
-      for (const p of projects) items.push(link("layers", p.name, editHref(`/project/${encodeURIComponent(p.slug)}`), { current: page === `project:${p.slug}` }));
-    }
-    const posts = own && cfg.blog?.enabled ? vm?.posts || [] : [];
-    if (posts.length) {
-      items.push(title("Posts"));
-      for (const p of posts) items.push(link("doc", p.title, editHref(`/blog/${encodeURIComponent(p.slug)}`), { current: page === `post:${p.slug}` }));
-    }
-    list.replaceChildren(...items);
-    list.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  // from another page, a section goes home first, then to the section once it's drawn
+  let pendingKey = "";
+  function goToSection(key) {
+    const { base, page } = site();
+    if (page === "profile") return sectionEl(key) && scrollToSection(sectionEl(key));
+    pendingKey = key;
+    go(`${base}/edit`);
   }
+
+  let outline = null; // { title, items: [{ text, level }], pick(i) } while a page lists its own headings
+  function drawNav() {
+    if (outline) {
+      const top = Math.min(...outline.items.map((x) => x.level), 4);
+      list.replaceChildren(title(outline.title),
+        ...(outline.items.length
+          ? outline.items.map((x, i) => {
+            const a = link("heading", x.text, { onclick: () => outline.pick(i) });
+            a.style.marginInlineStart = `${(x.level - top) * 0.9}rem`;
+            return a;
+          })
+          : [h("p.ed-post-outline-empty", outline.empty || "Headings you add show here.")]));
+      return;
+    }
+    const items = sections();
+    list.replaceChildren(title(site().page === "profile" ? "Sections" : "Portfolio sections"),
+      ...(items.length
+        ? items.map((s) => link(SECTION_ICONS[s.key] || "doc", s.label, { key: s.key, onclick: () => goToSection(s.key) }))
+        : [h("p.ed-post-outline-empty", "Sections you add (Insert → Section) show here.")]));
+    markNav();
+  }
+  // the section in view is marked, as on the site's own section menu
+  function markNav() {
+    if (outline || site().page !== "profile") return;
+    const line = (parseFloat(document.documentElement.style.getPropertyValue("--ed-top")) || 0) + innerHeight / 3;
+    let cur = "";
+    for (const s of document.querySelectorAll("#view section[data-section]")) if (s.getBoundingClientRect().top < line) cur = s.dataset.section;
+    list.querySelectorAll(".ed-doc-nav-link").forEach((a) => (a.dataset.key === cur ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current")));
+  }
+  let markQueued = false;
+  const onScroll = () => {
+    if (markQueued) return;
+    markQueued = true;
+    requestAnimationFrame(() => { markQueued = false; markNav(); });
+  };
+  addEventListener("scroll", onScroll, { passive: true });
 
   // ---------- status bar ----------
   const where = h("span.ed-doc-where");
@@ -187,24 +226,37 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
 
   return {
     el,
+    win,
     undoBtn,
     redoBtn,
     statusEl,
     saveBtn,
-    /** A page was drawn: its name, the Page tab's tools, the pages list and the counts. */
+    /** A page was drawn: its name, the Page tab's tools, the sections and the counts. */
     page(label, tabLabel = "Page") {
-      const { vm, cfg } = site();
+      const { vm, cfg, page } = site();
       where.textContent = label;
       pageTab.textContent = tabLabel;
       pageGroups.replaceChildren();
+      Object.values(ctx).forEach((x) => x.replaceChildren());
+      win.modes(null);
+      outline = null;
       drawNav();
+      if (pendingKey && page === "profile") {
+        const key = pendingKey;
+        pendingKey = "";
+        requestAnimationFrame(() => sectionEl(key) && scrollToSection(sectionEl(key)));
+      }
       const n = (x, one) => `${x} ${one}${x === 1 ? "" : "s"}`;
       counts.textContent = [n(sections().length || 0, "section"), n(vm?.projects?.length || 0, "project"), n(cfg.tabs?.length || 0, "tab")].join(" · ");
     },
     /** One of the page's own actions (Delete project, New post…), as a button in the Page tab. */
     action(label, icon, onclick) {
-      let group = pageGroups.querySelector(".ed-rb-group");
-      if (!group) pageGroups.appendChild((group = rbGroup(where.textContent.split(" · ")[0] || "This page")));
+      let group = pageGroups.querySelector(".ed-rb-group.is-page-actions");
+      if (!group) {
+        group = rbGroup(where.textContent.split(" · ")[0] || "This page");
+        group.classList.add("is-page-actions");
+        pageGroups.appendChild(group);
+      }
       const items = group.querySelector(".ed-rb-items");
       if ([...items.children].some((b) => b.textContent === label)) return;
       items.appendChild(big(icon, label, onclick, { cls: icon === "trash" ? ".is-danger" : "" }));
@@ -213,8 +265,30 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
     empty(text) {
       if (!pageGroups.childElementCount) pageGroups.appendChild(rbGroup(where.textContent.split(" · ")[0] || "This page", h("span.ed-rb-empty", text)));
     },
+    /** A page's own tools: groups for Home, Insert and View (shown until the next page). */
+    tools({ home = [], insert = [], view = [] } = {}) {
+      ctx.home.replaceChildren(...home.filter(Boolean));
+      ctx.insert.replaceChildren(...insert.filter(Boolean));
+      ctx.view.replaceChildren(...view.filter(Boolean));
+    },
+    /** A page's own groups in the Page tab, in front of its actions. */
+    pageTools(...groups) {
+      pageGroups.prepend(...groups.filter(Boolean));
+    },
+    /** The title bar's mode switch (see window.js); null removes it. */
+    modes: (o) => win.modes(o),
+    /** The Sections pane lists a page's own headings instead (null: the portfolio's sections again). */
+    outline(o) {
+      outline = o;
+      drawNav();
+    },
+    /** Where you are, in the status bar. */
+    where(text) {
+      where.textContent = text;
+    },
     say,
     remove() {
+      removeEventListener("scroll", onScroll);
       ro.disconnect();
       removeEventListener("resize", layout);
       document.removeEventListener("pointerdown", onOutside, true);

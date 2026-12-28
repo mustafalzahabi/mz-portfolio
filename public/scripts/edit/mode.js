@@ -13,7 +13,8 @@ import { ICONS, networkIcon } from "../icons.js";
 import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
 import { markdownToHtml } from "../markdown.js";
-import { rbButton, rbGroup } from "./ribbon.js";
+import { rbButton, rbGroup, remember } from "./ribbon.js";
+import { createTextEditor } from "./text-editor.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
 import { session, storage, myPortfolioPath, DRAFT_FILE as SHARED_DRAFT_FILE } from "../storage.js";
 import { getGoogleToken, renewGoogleToken } from "../google.js";
@@ -288,8 +289,16 @@ function setEditParam(on, { push = false } = {}) {
 // RENDERING
 // ============================================================================
 
+// a change that's already on the page as typed (a tab's text) doesn't redraw it
+let keepOnce = false;
+const keepPage = () => (keepOnce = true);
+
 function scheduleRerender() {
   if (!editing) return;
+  if (keepOnce) {
+    keepOnce = false;
+    return;
+  }
   clearTimeout(rerenderTimer);
   rerenderTimer = setTimeout(() => {
     // Don't rebuild the page under someone typing in another field on it;
@@ -391,7 +400,7 @@ function decorate() {
   else if (page.startsWith("tab:")) decorateTab(decodeURIComponent(page.slice(4)));
   ui?.empty(page === "profile"
     ? "Type on the page to change it. Each section's ⋯ moves or hides it."
-    : page.startsWith("post:") || page.startsWith("tab:") ? "It opens in its own window." : "Type on the page to change it.");
+    : page.startsWith("post:") ? "It opens in its own window." : "Type on the page to change it.");
 }
 
 /** The page's name in the status bar. */
@@ -598,54 +607,145 @@ function decorateTab(slug) {
       ? "The tab opens the site in a new browser tab."
       : "Shown here when the site allows it. Video, music, design and document sites use their official players. Sites that refuse get a preview card that opens them."));
 
-  // the tab opens in the same window as blog posts: Write, Markdown and HTML views of one content,
-  // or a web address; Tab (ribbon) holds what kind it is, the order and delete
-  const hook = {};
+  // ---- the tab is edited where it shows, inside the portfolio window: Home and Insert get the
+  // text tools, the title bar its modes (Write · Markdown · HTML · Preview), Sections its headings
+  const tabMode = () => remember("mz-tab-view") || "write";
+  const setTabMode = (m) => remember("mz-tab-view", m);
   const kindBtn = (web) => rbButton(web ? "globe" : "pencil", web ? "Web address" : "Text", () => {
     if (web) {
-      hook.showWeb?.(true);
+      showWeb(true);
       requestAnimationFrame(() => url.focus());
-    } else {
-      // back to text: also when the address pane was only opened, with nothing saved yet
-      if (raw().type === "link" || raw().type === "embed") {
-        raw().content = typeof raw().content === "string" ? raw().content : "";
-        setType("markdown");
-      }
-      hook.showWeb?.(false);
-    }
-    kinds.forEach((x, k) => x.setAttribute("aria-pressed", String((k === 1) === web)));
+    } else if (raw().type === "link" || raw().type === "embed") {
+      // back to text: the address is dropped, the text (if any) comes back
+      raw().content = typeof raw().content === "string" ? raw().content : "";
+      setType("markdown");
+    } else showWeb(false);
   }, { big: true, keep: false, pressed: web === isWeb, title: web ? "Show another site here, or link to it" : "Text you write: Write, Markdown or HTML" });
   const kinds = [kindBtn(false), kindBtn(true)];
-  tabTools[2].unshift(rbGroup("Content", ...kinds));
-  if (fromFile) toast("This tab shows a file from GitHub. Typing here replaces it with your own text.");
-  editPostOnPage(page, null, {
-    tab: {
-      slug,
-      hook,
-      tools: tabTools[2],
-      webPane,
-      isWeb: () => raw().type === "link" || raw().type === "embed",
-      toWeb: () => kinds[1].click(), // Tab → Content → Web address
-      label: () => raw().label || "",
-      setLabel: (v) => {
-        if (!v || v === raw().label) return;
-        raw().label = v;
-        changed({ key: `tab.${i}.label` });
+  ui?.pageTools(rbGroup("Content", ...kinds), ...tabTools[2]);
+  const webBox = h("div.ed-tab-web-box", { hidden: true }, webPane);
+  body.before(webBox);
+  let te = null;
+  let editBox = null;
+  function showWeb(on) {
+    webBox.hidden = !on;
+    if (editBox) editBox.hidden = on;
+    body.hidden = Boolean(editBox) || (on && raw().type !== "link" && raw().type !== "embed");
+    kinds.forEach((x, k) => x.setAttribute("aria-pressed", String((k === 1) === on)));
+    if (!on) return textModes();
+    // a web address: its settings over the site as shown (Edit), or the site alone (Preview)
+    ui?.tools({});
+    const m = ui?.modes({
+      options: [
+        { key: "edit", label: "Edit", icon: "pencil", title: "The address and how visitors see it" },
+        { key: "preview", label: "Preview", icon: "eye", title: "As visitors see it" },
+      ],
+      value: "edit",
+      onChange: (k) => { webBox.hidden = k === "preview"; m?.set(k); },
+    });
+    // nothing to preview until an address is kept
+    if (raw().type !== "link" && raw().type !== "embed") m?.disable(["preview"]);
+  }
+
+  // Preview: the tab exactly as visitors see it (the page drawn again, without the editor)
+  function textModes() {
+    const modes = ui?.modes({
+      options: [
+        { key: "write", label: "Write", icon: "pencil", title: "With formatting, as it shows" },
+        { key: "markdown", label: "Markdown", icon: "markdown", title: "The same text as Markdown" },
+        { key: "html", label: "HTML", icon: "code", title: "The same content as HTML: tags, CSS and JavaScript" },
+        { key: "preview", label: "Preview", icon: "eye", title: "As visitors see it" },
+      ],
+      value: tabMode(),
+      onChange: (k) => {
+        const was = tabMode();
+        setTabMode(k);
+        if (k === "preview" || was === "preview" || !te) {
+          te?.flush();
+          rerenderNow();
+          return;
+        }
+        te.setView(k);
+        modes?.set(k);
+        showStart();
+        drawOutline();
       },
-      type: () => (raw().type === "code" ? "markdown" : raw().type),
-      content: () => (raw().type === "code" ? startMd : typeof raw().content === "string" ? raw().content : ""),
-      set: (type, content) => {
-        if (raw().type === "link" || raw().type === "embed") return;
+    });
+    if (modes) ui.tools({ view: [rbGroup("Mode", ...modes.buttons())], home: te ? homeTools : [], insert: te ? insertTools : [] });
+  }
+
+  // the text itself, typed in the tab's own box
+  let homeTools = [];
+  let insertTools = [];
+  const startOpt = (icon, label, sub, onclick) => h("button.ed-tab-start-opt", { type: "button", onclick },
+    svgIcon(ICONS[icon]), h("span.ed-tab-start-text", h("strong", label), h("span", sub)));
+  const startBox = h("div.ed-tab-start", { role: "group", "aria-label": "Or start with" },
+    h("p.ed-tab-start-head", "Or start with"),
+    h("div.ed-tab-start-opts",
+      startOpt("code", "Code", "HTML, CSS and JavaScript, shown as a page", () => {
+        setTabMode("html");
+        te.setView("html");
+        ui?.win.modeSet?.set("html");
+        showStart();
+      }),
+      startOpt("globe", "A website", "Show another site in this tab, or link to it", () => kinds[1].click())));
+  const showStart = () => { if (te) startBox.hidden = !te.isEmpty() || te.view === "html"; };
+  function drawOutline() {
+    if (!te) return;
+    const items = te.headings();
+    ui?.outline({ title: raw().label || "This tab", items, pick: (k) => te.goToHeading(items[k]), empty: "Headings you add (Home → Heading) show here, so you can jump between them." });
+  }
+  let outlineTimer = null;
+  const drawOutlineLater = () => { clearTimeout(outlineTimer); outlineTimer = setTimeout(drawOutline, 300); };
+  if (!isWeb && tabMode() !== "preview") {
+    const startView = t.type === "html" && tabMode() !== "markdown" ? "html" : tabMode();
+    te = createTextEditor({
+      body: t.type === "html" ? "" : startMd,
+      html: t.type === "html" ? t.content || "" : null,
+      allowHtml: true,
+      view: startView,
+      label: `${raw().label || "Tab"} text`,
+      kind: () => `tab-${slug}`,
+      onEdit: () => { showStart(); drawOutlineLater(); },
+      onChange: () => {
+        const c = te.content();
         const r = raw();
-        if (r.type !== type) { r.type = type; delete r.language; delete r.url; }
-        if (r.content === content) return;
-        r.content = content;
+        if (r.type === "link" || r.type === "embed") return;
+        if (r.type !== c.type) { r.type = c.type; delete r.language; delete r.url; }
+        if (r.content === c.content) return;
+        r.content = c.content;
+        // the page shows what's typed already: no need to draw it again under the caret
+        keepPage();
         changed({ key: `tab.${i}.content` });
       },
-    },
-    // closing goes back to the portfolio, still editing it
-    onClose: () => navigate(`${api.state.base}/edit`),
-  });
+    });
+    if (startView !== tabMode()) setTabMode(startView);
+    // beside the visitors' box (which still fills in as it loads), not in it
+    editBox = h("div.ed-tab-edit.card.ed-keep", ...te.els, startBox);
+    body.hidden = true;
+    body.after(editBox);
+    const b2 = te.btn;
+    homeTools = [
+      rbGroup("Text", b2("bold", "Bold", "bold", { title: "Bold (Ctrl+B)" }), b2("italic", "Italic", "italic", { title: "Italic (Ctrl+I)" }), b2("strike", "Strikethrough", "strike"), b2("code", "Code", "code")),
+      rbGroup("Paragraph", b2("heading", "Heading", "heading", { big: true }), b2("heading", "Subheading", "subheading"), b2("list", "Bullets", "list"), b2("listOrdered", "Numbered", "ordered"), b2("quote", "Quote", "quote")),
+    ];
+    insertTools = [
+      rbGroup("Media", te.imageBtn, te.linkBtn),
+      rbGroup("Blocks", b2("codeBlock", "Code block", "codeBlock", { big: true }), b2("divider", "Divider", "divider")),
+    ];
+    editBox.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "b" || k === "i") { e.preventDefault(); te.C[k === "b" ? "bold" : "italic"](); }
+      else if (k === "k") { e.preventDefault(); te.linkBtn.click(); }
+    });
+    showStart();
+    if (fromFile) toast("This tab shows a file from GitHub. Typing here replaces it with your own text.");
+  }
+  textModes();
+  if (isWeb) showWeb(true);
+  else drawOutline();
+  ui?.where(`${raw().label || "Tab"} · ${isWeb ? "Web address" : { write: "Write", markdown: "Markdown", html: "HTML", preview: "Preview" }[tabMode()] || "Write"}`);
 }
 
 /** A number box for heights (200 to 2000 px). */
