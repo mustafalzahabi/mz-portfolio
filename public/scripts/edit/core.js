@@ -1581,12 +1581,14 @@ function updateStatus(note) {
   let text;
   let tone;
   if (note) [text, tone] = [note, "warn"];
-  else if (ed.saving) [text, tone] = ["Saving…", "busy"];
-  else if (ed.dirty) [text, tone] = [published() ? "Unsaved changes" : "Not saved yet", "warn"];
-  else if (!published()) [text, tone] = ["Empty draft", "idle"];
-  else [text, tone] = [`Saved${ed.savedAt ? ` ${ago(ed.savedAt)}` : ""}`, "ok"];
+  // the same words as the resume, post and tab windows
+  else if (ed.saving) [text, tone] = ["Publishing…", "busy"];
+  else if (ed.dirty) [text, tone] = [published() ? "Draft saved · not published" : "Draft saved · never published", "warn"];
+  else if (!published()) [text, tone] = ["Not published yet", "idle"];
+  else [text, tone] = ["Published", "ok"];
   statusEl.textContent = text;
   statusEl.dataset.tone = tone;
+  statusEl.title = ed.dirty ? "See what changed" : ed.savedAt ? `Published ${ago(ed.savedAt)}` : "";
   statusEl.disabled = !ed.dirty;
 }
 

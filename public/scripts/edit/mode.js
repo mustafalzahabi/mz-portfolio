@@ -406,20 +406,17 @@ function pageName(page) {
   return "";
 }
 
-/** Home → Add → Section: the home page's "Add section" menu, opened. */
-function addSectionFromRibbon() {
-  const open = () => {
-    const btn = document.querySelector("#view .ed-add-section");
-    if (!btn) return toast("Every section is on the page already.");
-    btn.scrollIntoView({ block: "center", behavior: "smooth" });
-    btn.click();
-  };
-  if (api.state.page === "profile") return open();
+/** Insert → Section ▾: adds a section (or an entry to it) on the home page, as the menu on the page does. */
+function addSectionFromRibbon(key) {
+  // About is one text: if it's there already, go to it rather than replace it
+  const about = () => (ed.resume.basics?.summary ? focusLater('#view section[data-section="about"] [data-path]') : addAbout());
+  const add = () => (key === "projects" ? addProject() : key === "about" ? about() : addItem(key));
+  if (api.state.page === "profile") return add();
   navigate(`${api.state.base}/edit`);
-  setTimeout(open, 500);
+  setTimeout(add, 450);
 }
 
-/** Home → Add → Post: a new post, in the post window. */
+/** Insert → Post: a new post, in the post window. */
 function newPost() {
   if (api.state.page === "blog") {
     ed.newPost = true;
@@ -605,13 +602,15 @@ function decorateTab(slug) {
   // or a web address; Tab (ribbon) holds what kind it is, the order and delete
   const hook = {};
   const kindBtn = (web) => rbButton(web ? "globe" : "pencil", web ? "Web address" : "Text", () => {
-    if (web === (raw().type === "link" || raw().type === "embed")) return;
     if (web) {
       hook.showWeb?.(true);
       requestAnimationFrame(() => url.focus());
     } else {
-      raw().content = typeof raw().content === "string" ? raw().content : "";
-      setType("markdown");
+      // back to text: also when the address pane was only opened, with nothing saved yet
+      if (raw().type === "link" || raw().type === "embed") {
+        raw().content = typeof raw().content === "string" ? raw().content : "";
+        setType("markdown");
+      }
       hook.showWeb?.(false);
     }
     kinds.forEach((x, k) => x.setAttribute("aria-pressed", String((k === 1) === web)));
@@ -626,6 +625,7 @@ function decorateTab(slug) {
       tools: tabTools[2],
       webPane,
       isWeb: () => raw().type === "link" || raw().type === "embed",
+      toWeb: () => kinds[1].click(), // Tab → Content → Web address
       label: () => raw().label || "",
       setLabel: (v) => {
         if (!v || v === raw().label) return;
@@ -1670,6 +1670,7 @@ function mountUi(kind) {
       saveDraft: saveDraftToAccount, download: () => downloadFile("resume.json", json(), "application/json"),
       discard: discardChanges, changes: showChanges, shortcuts: showShortcuts,
     },
+    sections: [{ key: "about", label: "About" }, ...SECTIONS.map((x) => ({ key: x.key, label: x.label }))],
   });
   bindControls({ saveBtn: ui.saveBtn, statusEl: ui.statusEl, undoBtn: ui.undoBtn, redoBtn: ui.redoBtn });
   if (!ed.user) ui.saveBtn.textContent = "Sign in to publish";

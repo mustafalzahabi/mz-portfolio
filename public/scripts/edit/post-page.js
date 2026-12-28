@@ -214,8 +214,22 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   }
   // web-address tabs show their settings in place of the text
   const webBox = tab?.webPane ? h("div.ed-post-web", tab.webPane) : null;
+  // an empty tab offers its two other kinds right where you'd type: code, or another website
+  const startOpt = (icon, label, sub, onclick) => h("button.ed-tab-start-opt", { type: "button", onclick },
+    svgIcon(ICONS[icon]), h("span.ed-tab-start-text", h("strong", label), h("span", sub)));
+  const startBox = tab ? h("div.ed-tab-start", { role: "group", "aria-label": "Or start with" },
+    h("p.ed-tab-start-head", "Or start with"),
+    h("div.ed-tab-start-opts",
+      startOpt("code", "Code", "HTML, CSS and JavaScript, shown as a page", () => toMode("html")),
+      startOpt("globe", "A website", "Show another site in this tab, or link to it", () => tab.toWeb?.()))) : null;
+  function showStart() {
+    if (!startBox) return;
+    const text = htmlMode ? htmlArea.value : markdownMode ? mdArea.value : surface.textContent + (surface.querySelector("img, hr") ? "x" : "");
+    startBox.hidden = !!text.trim() || htmlMode || (webBox && !webBox.hidden) || printView.shown;
+  }
+  if (tab) [surface, mdArea].forEach((x) => x.addEventListener("input", showStart));
   const page = tab
-    ? h("article.ed-post-page.ed-tab-doc", title, webBox, surface, mdArea, htmlArea)
+    ? h("article.ed-post-page.ed-tab-doc", title, webBox, surface, mdArea, htmlArea, startBox)
     : h("article.ed-post-page",
       title, lead,
       h("p.ed-post-meta", h("label.ed-inline-label", svgIcon(ICONS.clock), date), " · ", readTime),
@@ -466,6 +480,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   function showMode() {
     const now = printView.shown ? "print" : htmlMode ? "html" : markdownMode ? "markdown" : "write";
     Object.entries(modeBtns).forEach(([k, b2]) => b2?.setAttribute("aria-pressed", String(k === now)));
+    queueMicrotask(() => { showWhere(); showStart(); });
   }
   function onTab(k) {
     if (k === "print" && !printView.shown) {
@@ -541,6 +556,17 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     let cur = -1;
     if (!markdownMode) outlineItems.forEach((x, i) => { if (x.el && x.el.getBoundingClientRect().top < canvas.getBoundingClientRect().top + canvas.clientHeight / 3) cur = i; });
     links.forEach((l, i) => (i === cur ? l.setAttribute("aria-current", "true") : l.removeAttribute("aria-current")));
+    curHeading = outlineItems[cur]?.text || "";
+    showWhere();
+  }
+  // status bar: where you are, as in the resume ("Text · Introduction", "Title", "Tags"…)
+  let curHeading = "";
+  const where = h("span.ed-doc-where", { "aria-live": "polite" });
+  function showWhere() {
+    const a = document.activeElement;
+    const place = a === title ? (tab ? "Tab name" : "Title") : a === lead ? "Description" : a === date ? "Date" : tags.contains(a) ? "Tags"
+      : webBox && !webBox.hidden ? "Web address" : printView.shown ? "Print layout" : htmlMode ? "HTML" : markdownMode ? "Markdown" : "Text";
+    where.textContent = curHeading && ["Text", "Markdown", "HTML"].includes(place) ? `${place} · ${curHeading}` : place;
   }
   const toggleNav = (show) => win.toggleNav(show);
 
@@ -550,8 +576,8 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     printView.setZoom(phone() ? 1 : z);
     actualBtns.forEach((x) => x.setAttribute("aria-pressed", String(z === 1)));
   };
-  const actualIcon = h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: "Actual size, 100% (Ctrl+1)", "aria-label": "Actual size, 100%", onclick: () => zoom.set(1) }, svgIcon(ICONS.actualSize));
-  const actualBig = rbButton("actualSize", "100%", () => zoom.set(1), { big: true, keep: false, title: "Actual size (Ctrl+1)" });
+  const actualIcon = h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: "Actual size, 100% (Ctrl+0)", "aria-label": "Actual size, 100%", onclick: () => zoom.set(1) }, svgIcon(ICONS.actualSize));
+  const actualBig = rbButton("actualSize", "Actual size", () => zoom.set(1), { big: true, keep: false, title: "Actual size, 100% (Ctrl+0)" });
   const actualBtns = [actualIcon, actualBig];
   const zoom = createZoom({ storageKey: "mz-post-zoom", onChange: applyZoom, extras: [actualIcon] });
   const rb = win.ribbon({
@@ -576,7 +602,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       ]],
       ["print", "Print", printView.groups],
       ["view", "View", [
-        rbGroup("View", modeBtns.write, modeBtns.markdown, modeBtns.html, modeBtns.print),
+        rbGroup("Mode", modeBtns.write, modeBtns.markdown, modeBtns.html, modeBtns.print),
         rbGroup("Show", ...win.show),
         rbGroup("Zoom", actualBig, rbButton("minus", "Zoom out", () => zoom.step(-1), { keep: false }), rbButton("plus", "Zoom in", () => zoom.step(1), { keep: false })),
       ]],
@@ -601,7 +627,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     close: { label: tab ? "Close the tab editor" : "Close the post" },
     panel: [h("p.ed-doc-nav-title", "Sections"), outline],
     canvas,
-    status: [h("span.ed-doc-where", tab ? "Publish your portfolio to keep changes" : "Ctrl+S saves"), null, pagesInfo, words, minutes, zoom.bar],
+    status: [where, null, pagesInfo, words, minutes, zoom.bar],
   });
   canvas.addEventListener("wheel", (e) => {
     if (!e.ctrlKey || phone()) return;
@@ -634,6 +660,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       linkBtn.click();
     }
   });
+  dialog.addEventListener("focusin", () => showWhere());
   dialog.addEventListener("cancel", (e) => {
     // Esc closes a menu or box first; the window only by its × (or Esc with nothing open)
     if (document.querySelector(".ed-pop, .account-menu:not([hidden])")) e.preventDefault();
@@ -672,6 +699,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       htmlArea.hidden = on || !htmlMode;
       Object.entries(modeBtns).forEach(([k, b2]) => { if (b2 && k !== "print") b2.disabled = on; });
       drawOutline();
+      showStart();
     };
     tab.hook.showWeb = showWeb;
     showWeb(tab.isWeb());

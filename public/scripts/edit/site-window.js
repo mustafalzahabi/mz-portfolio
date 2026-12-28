@@ -14,6 +14,7 @@
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { rbButton, rbGroup, phone } from "./ribbon.js";
+import { dropdown } from "../account.js";
 import { createDocWindow } from "./window.js";
 
 const SECTION_ICONS = { about: "user", work: "folder", experience: "folder", projects: "layers", education: "doc", skills: "zap", volunteer: "user", awards: "star", certificates: "check", publications: "file", languages: "globe", interests: "tag", references: "quote", contact: "mail", blog: "blog" };
@@ -24,10 +25,11 @@ const SECTION_ICONS = { about: "user", work: "folder", experience: "folder", pro
  * @param {() => object} o.site     { base, page, vm, cfg }
  * @param {(href: string) => void} o.go
  * @param {object} o.do             the actions: undo, redo, publish, done, ai, settings, resume,
- *                                  addSection, addProject, addTab, newPost, saveDraft, download, discard, changes, shortcuts
+ *                                  addSection(key), addProject, addTab, newPost, saveDraft, download, discard, changes, shortcuts
+ * @param {Array<{key: string, label: string}>} o.sections  what Insert → Section ▾ offers
  * @returns the window and its live parts
  */
-export function mountSiteWindow({ own, site, go, do: act }) {
+export function mountSiteWindow({ own, site, go, do: act, sections: addable = [] }) {
   const win = createDocWindow({
     app: "Portfolio", icon: "globe", label: "Edit mode", tag: "div", cls: ".ed-site-doc",
     nav: { id: "ed-site-nav-panel", key: "mz-site-nav", label: "Pages", topLabel: "Pages and sections", onToggle: () => requestAnimationFrame(layout) },
@@ -35,22 +37,46 @@ export function mountSiteWindow({ own, site, go, do: act }) {
   const big = (icon, label, onclick, o = {}) => rbButton(icon, label, onclick, { big: true, keep: false, ...o });
   const small = (icon, label, onclick, o = {}) => rbButton(icon, label, onclick, { keep: false, ...o });
 
-  // ---------- ribbon ----------
+  // ---------- ribbon: the resume editor's tabs and groups, where they apply ----------
   const undoBtn = small("undo", "Undo", act.undo, { title: "Undo (Ctrl+Z)" });
   const redoBtn = small("redo", "Redo", act.redo, { title: "Redo (Ctrl+Shift+Z)" });
+  // the clipboard works on the text you're typing on the page, as in the resume
+  const clip = {
+    cut: () => document.execCommand("cut"),
+    copy: () => document.execCommand("copy"),
+    paste: async () => {
+      try {
+        document.execCommand("insertText", false, await navigator.clipboard.readText());
+      } catch {
+        say("Your browser keeps the clipboard private here: press Ctrl+V (⌘V) to paste.");
+      }
+    },
+  };
+  // Insert → Section ▾: the same menu as the resume editor's
+  const sectionMenu = dropdown({
+    button: h("button.ed-doc-btn.is-big", { type: "button" }, svgIcon(ICONS.layers), h("span", "Section ▾")),
+    label: "Add a section or an entry to one",
+    className: ".ed-doc-section-menu",
+    head: h("div.ed-sec-menu-head", "Add a section, or an entry to one you have"),
+    items: addable.map((x) => ({ label: x.label, icon: SECTION_ICONS[x.key] || "plus", onclick: () => act.addSection(x.key) })),
+  });
   const pageGroups = h("div.ed-site-page-tools");
   const rb = win.ribbon({
     id: "site-rb",
     storageKey: "mz-site-doc",
     tabs: [
       ["home", "Home", [
+        rbGroup("Clipboard", rbButton("paste", "Paste", clip.paste, { big: true }), rbButton("cut", "Cut", clip.cut), rbButton("copy", "Copy", clip.copy)),
         rbGroup("Undo", undoBtn, redoBtn),
-        rbGroup("Add", big("plus", "Section", act.addSection, { title: "Add a section to the home page" }),
-          small("layers", "Project", act.addProject), small("file", "Tab", act.addTab, { title: "Add a tab (a page of its own)" }),
-          own ? small("blog", "Post", act.newPost, { title: "Write a blog post" }) : null),
         rbGroup("Edit", big("doc", "Resume", act.resume, { title: "Open the resume editor" }),
           big("sliders", "Site settings", act.settings, { title: "Colors, fonts, layout, SEO" }),
           big("sparkles", "Edit with AI", act.ai, { title: "Say what to change" })),
+      ]],
+      ["insert", "Insert", [
+        rbGroup("Sections", sectionMenu),
+        rbGroup("Pages", big("layers", "Project", act.addProject, { title: "Add a project, with a page of its own" }),
+          small("file", "Tab", act.addTab, { title: "Add a tab: a page of its own" }),
+          own ? small("blog", "Post", act.newPost, { title: "Write a blog post" }) : null),
       ]],
       ["page", "Page", [pageGroups]],
       ["file", "File", [
@@ -124,13 +150,16 @@ export function mountSiteWindow({ own, site, go, do: act }) {
   const where = h("span.ed-doc-where");
   const note = h("span.ed-doc-note", { role: "status", "aria-live": "polite" });
   const counts = h("span.ed-doc-words");
-  const hint = h("span.ed-doc-prints", "Ctrl+S publishes · ? for shortcuts");
+  function say(text) {
+    note.textContent = text;
+    setTimeout(() => note.textContent === text && (note.textContent = ""), 5000);
+  }
 
   const el = win.build({
     actions: [statusEl, saveBtn],
     close: { label: "Done editing", onclick: act.done },
     panel: [list],
-    status: [where, note, null, counts, hint],
+    status: [where, note, null, counts],
   });
 
   // ---------- the live page sits between the bars ----------
@@ -173,21 +202,18 @@ export function mountSiteWindow({ own, site, go, do: act }) {
       counts.textContent = [n(sections().length || 0, "section"), n(vm?.projects?.length || 0, "project"), n(cfg.tabs?.length || 0, "tab")].join(" · ");
     },
     /** One of the page's own actions (Delete project, New post…), as a button in the Page tab. */
-    action(label, icon, onclick, kind = "primary") {
+    action(label, icon, onclick) {
       let group = pageGroups.querySelector(".ed-rb-group");
-      if (!group) pageGroups.appendChild((group = rbGroup("This page")));
+      if (!group) pageGroups.appendChild((group = rbGroup(where.textContent.split(" · ")[0] || "This page")));
       const items = group.querySelector(".ed-rb-items");
       if ([...items.children].some((b) => b.textContent === label)) return;
-      items.appendChild(big(icon, label, onclick, { cls: icon === "trash" ? ".is-danger" : kind === "ghost" ? "" : ".is-main" }));
+      items.appendChild(big(icon, label, onclick, { cls: icon === "trash" ? ".is-danger" : "" }));
     },
-    /** Nothing of its own on this page: say where its editing happens. */
+    /** Nothing of its own on this page: a note in a captioned group, as the resume's "Everything is filled in". */
     empty(text) {
-      if (!pageGroups.childElementCount) pageGroups.appendChild(h("span.ed-rb-empty", text));
+      if (!pageGroups.childElementCount) pageGroups.appendChild(rbGroup(where.textContent.split(" · ")[0] || "This page", h("span.ed-rb-empty", text)));
     },
-    say(text) {
-      note.textContent = text;
-      setTimeout(() => note.textContent === text && (note.textContent = ""), 5000);
-    },
+    say,
     remove() {
       ro.disconnect();
       removeEventListener("resize", layout);
