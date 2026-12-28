@@ -10,7 +10,7 @@ import { h, svgIcon, escapeHtml, readingTime } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { markdownToHtml } from "../markdown.js";
 import { dropdown } from "../account.js";
-import { rbButton, rbGroup, rbCheck, remember } from "./ribbon.js";
+import { rbButton, rbGroup, remember } from "./ribbon.js";
 import { paginate, themeUnits, withNext, GAP } from "./paginate.js";
 
 const PAPER = {
@@ -169,9 +169,26 @@ ${markdownToHtml(p.body || "")}
     shows.forEach((f) => f());
     render();
   }
-  const check = (label, key) => {
-    const [el2, box] = rbCheck(label, (on) => set(key, on), !!s[key]);
-    return el2;
+  // on/off options: one button with a menu of ticked items, so the tools stay on one row
+  const toggles = (icon, name, list) => {
+    const menu = dropdown({
+      button: h("button.ed-doc-btn.is-big", { type: "button", title: name }, svgIcon(ICONS[icon]), h("span", `${name} ▾`)),
+      label: name,
+      className: ".ed-post-status-menu",
+      items: list.map(([label, key]) => ({ label: h("span.ed-size-item", { dataset: { v: key } }, h("strong", label)), onclick: () => set(key, !s[key]) })),
+    });
+    const show = () => {
+      menu.querySelectorAll(".ed-size-item").forEach((x) => {
+        const item = x.closest(".account-item");
+        item?.classList.toggle("is-current", !!s[x.dataset.v]);
+        item?.setAttribute("role", "menuitemcheckbox");
+        item?.setAttribute("aria-checked", String(!!s[x.dataset.v]));
+      });
+      menu.querySelector("button").title = `${name}: ${list.filter(([, k]) => s[k]).map(([l]) => l.toLowerCase()).join(", ") || "none"}`;
+    };
+    show();
+    shows.push(show);
+    return menu;
   };
   const printNow = () => {
     try { frame.contentWindow.print(); } catch { window.print(); }
@@ -180,8 +197,8 @@ ${markdownToHtml(p.body || "")}
     rbGroup("Print", rbButton("print", "Print / PDF", printNow, { big: true, keep: false, title: "Print, or save as a PDF from the print dialog" })),
     rbGroup("Page setup", choice("file", "Size", PAPER, "paper"), choice("orientation", "Orientation", ORIENT, "orient"), choice("margins", "Margins", MARGINS, "margins")),
     rbGroup("Text", choice("heading", "Text size", TEXT, "text")),
-    rbGroup("Include", check("Cover image", "cover"), check("Description", "lead"), check("Date and tags", "details")),
-    rbGroup("Extras", check("Page numbers", "numbers"), check("Title on each page", "header"), check("Link addresses", "links")),
+    rbGroup("Show", toggles("eye", "Include", [["Cover image", "cover"], ["Description", "lead"], ["Date and tags", "details"]]),
+      toggles("sliders", "Extras", [["Page numbers", "numbers"], ["Title on each page", "header"], ["Link addresses", "links"]])),
   ];
 
   return {

@@ -3203,3 +3203,143 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 
   .ed-keys-table td { white-space: normal; }
 }
+
+/* ============================================================================
+   Editor frame, current look (Word's simplified ribbon, the Google Docs 2023
+   toolbar, Figma UI3): one quiet surface for the title bar, the pane and the
+   status bar; the tools in one floating row with no captions (each group's
+   name is its accessible name, each tool's name and keys are in its tooltip);
+   neutral icons, colour only for what's on; switches instead of checkboxes;
+   the page area inset with rounded corners. Structure and behaviour unchanged.
+   ============================================================================ */
+.ed-doc {
+  --ui-font: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --ui-bg: var(--color-b);
+  --ui-fg: var(--color-c);
+  --ui-muted: color-mix(in oklab, var(--color-c) 64%, var(--color-b));
+  --ui-toolbar: light-dark(color-mix(in oklab, var(--color-a) 7%, var(--color-b)), color-mix(in oklab, var(--color-c) 7%, var(--color-b)));
+  --ui-raised: light-dark(var(--color-b), color-mix(in oklab, var(--color-c) 14%, var(--color-b)));
+  --ui-canvas: light-dark(color-mix(in oklab, var(--color-c) 5%, var(--color-b)), color-mix(in oklab, black 35%, var(--color-b)));
+  --ui-hover: color-mix(in oklab, var(--color-c) 8%, transparent);
+  --ui-press: color-mix(in oklab, var(--color-c) 13%, transparent);
+  --ui-on: color-mix(in oklab, var(--ink-a) 17%, transparent);
+  --ui-line: color-mix(in oklab, var(--color-c) 11%, transparent);
+  --ui-r: 8px;
+}
+.ed-doc .ed-doc-ribbon, .ed-doc .ed-doc-status, .ed-doc .ed-doc-nav, .ed-doc .ed-modes, .ed-doc .ed-modes-compact { font-family: var(--ui-font); }
+
+/* buttons: neutral, 8px corners; what's on is tinted with the accent, no outlines */
+.ed-doc .ed-doc-btn { border-radius: var(--ui-r); color: var(--ui-fg); transition: background-color 0.12s, color 0.12s; }
+.ed-doc .ed-doc-btn:hover:not(:disabled), .ed-doc .ed-doc-btn:focus-visible, .ed-doc .ed-doc-btn[aria-expanded="true"] { background: var(--ui-hover); }
+.ed-doc .ed-doc-btn:active:not(:disabled) { background: var(--ui-press); }
+.ed-doc .ed-doc-btn:focus-visible { outline: 2px solid var(--ink-a); outline-offset: -2px; }
+.ed-doc .ed-doc-btn[aria-pressed="true"] { background: var(--ui-on); color: var(--ink-a); box-shadow: none; }
+.ed-doc .ed-rb-group .ed-doc-btn .icon { color: inherit; }
+.ed-doc .ed-rb-group .ed-doc-btn.is-danger:not(:disabled):hover { background: color-mix(in oklab, var(--fatal) 12%, transparent); color: var(--fatal); }
+.ed-doc .ed-doc-close:hover, .ed-doc .ed-rb-bar .is-icon:hover { background: var(--ui-hover); color: var(--ui-fg); }
+
+/* Navigation pane · Ribbon: switches */
+.ed-doc .ed-rb-check { min-height: 32px; padding: 0 10px; gap: 8px; border-radius: var(--ui-r); font: 500 13px/1 var(--ui-font); }
+.ed-doc .ed-rb-check:hover { background: var(--ui-hover); }
+.ed-doc .ed-rb-check input {
+  appearance: none; position: relative; flex: none; inline-size: 28px; block-size: 16px; margin: 0;
+  border-radius: 999px; background: color-mix(in oklab, var(--color-c) 24%, transparent); cursor: pointer; transition: background-color 0.15s;
+}
+.ed-doc .ed-rb-check input::before {
+  content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; inline-size: 12px; block-size: 12px; border-radius: 50%;
+  background: white; box-shadow: 0 1px 2px color-mix(in oklab, black 30%, transparent); transition: translate 0.15s;
+}
+.ed-doc .ed-rb-check input:checked { background: var(--ink-a); }
+.ed-doc .ed-rb-check input:checked::before { translate: 12px 0; }
+.ed-doc .ed-rb-check input:focus-visible { outline: 2px solid var(--ink-a); outline-offset: 2px; }
+
+/* the mode switch: a raised segment on a soft track */
+.ed-doc .ed-modes { padding: 3px; gap: 2px; border-radius: 10px; background: var(--ui-hover); }
+.ed-doc .ed-mode { min-height: 28px; padding: 0 0.75rem; border-radius: 7px; color: var(--ui-muted); font-size: 13px; font-weight: 500; transition: background-color 0.15s, color 0.15s; }
+.ed-doc .ed-mode:hover:not(:disabled):not([aria-checked="true"]) { background: none; color: var(--ui-fg); }
+.ed-doc .ed-mode[aria-checked="true"] { background: var(--ui-raised); color: var(--ui-fg); font-weight: 600; box-shadow: 0 1px 2px color-mix(in oklab, black 18%, transparent), 0 0 0 1px var(--ui-line); }
+.ed-doc .ed-mode[aria-checked="true"] .icon { color: var(--ink-a); }
+
+/* save state: a small dot and quiet words; Publish: a compact solid button */
+.ed-doc .ed-doc-save { font-size: 12px; color: var(--ui-muted); }
+.ed-doc .ed-doc-save[data-tone="ok"]::before, .ed-doc .ed-doc-save[data-tone="warn"]::before, .ed-doc .ed-doc-save[data-tone="busy"]::before {
+  content: ""; display: inline-block; inline-size: 6px; block-size: 6px; margin-inline-end: 6px; border-radius: 50%; vertical-align: 1px; background: var(--color-o);
+}
+.ed-doc .ed-doc-save[data-tone="warn"] { color: var(--ui-muted); }
+.ed-doc .ed-doc-save[data-tone="warn"]::before { background: var(--color-r); }
+.ed-doc .ed-doc-save[data-tone="busy"]::before { background: var(--ui-muted); }
+.ed-doc .ed-doc-publish { border-radius: var(--ui-r); font-family: var(--ui-font); font-weight: 600; box-shadow: none; }
+@media (min-width: 900px) { .ed-doc .ed-doc-publish { min-height: 32px; padding: 0 14px; font-size: 13px; line-height: 1; } }
+
+@media (min-width: 900px) {
+  /* one surface: title bar, pane and status bar share it */
+  .ed-doc .ed-doc-ribbon { background: var(--ui-bg); border-bottom: 0; box-shadow: none; }
+  .ed-doc .ed-rb-bar { gap: 0.5rem; min-height: 48px; padding: env(safe-area-inset-top) 10px 0 14px; background: transparent; }
+  .ed-doc .ed-doc-app { gap: 8px; margin-inline-end: 0.75rem; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+  .ed-doc .ed-doc-app .icon { display: grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: var(--ui-r); background: var(--ui-on); color: var(--ink-a); }
+  .ed-doc .ed-doc-app .icon svg { inline-size: 16px; block-size: 16px; }
+
+  /* ribbon tabs: words, the open one on a soft pill */
+  .ed-doc .ed-rb-tabs { gap: 2px; }
+  .ed-doc .ed-rb-tab { min-height: 30px; margin: 0; padding: 0 12px; border: 0; border-radius: var(--ui-r); background: none; color: var(--ui-muted); opacity: 1; font: 500 13px/1 var(--ui-font); }
+  .ed-doc .ed-rb-tab:hover { background: var(--ui-hover); color: var(--ui-fg); }
+  .ed-doc .ed-rb-tab[aria-selected="true"] { background: var(--ui-press); color: var(--ui-fg); font-weight: 600; }
+  .ed-doc.is-ribbon-collapsed .ed-rb-tab[aria-selected="true"] { background: none; color: var(--ui-muted); font-weight: 500; }
+  .ed-doc.is-ribbon-collapsed .ed-rb-bar { padding-bottom: 6px; }
+
+  /* the tools: one floating row */
+  .ed-doc .ed-rb-body { margin: 2px 10px 8px; padding: 4px; border: 0; border-radius: 12px; background: var(--ui-toolbar); }
+  .ed-doc .ed-rb-panel { align-items: center; gap: 0; min-block-size: 36px; clip-path: inset(0 0 0 1px); }
+  .ed-doc .ed-rb-group { position: relative; flex-direction: row; align-items: center; padding: 0 4px 0 9px; border: 0; }
+  .ed-doc .ed-rb-group::before { content: ""; position: absolute; inset-inline-start: 0; inset-block: 8px; inline-size: 1px; background: var(--ui-line); }
+  .ed-doc .ed-rb-items, .ed-doc .ed-rb-items:has(> .ed-rb-check) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 2px; }
+  .ed-doc .ed-rb-caption { display: none; }
+  .ed-doc .ed-rb-panel .ed-doc-btn, .ed-doc .ed-rb-panel .ed-doc-btn.is-big {
+    grid-row: auto; flex-direction: row; justify-content: center; gap: 6px; block-size: 32px; min-block-size: 32px; min-inline-size: 0;
+    padding: 0 10px; font: 500 13px/1 var(--ui-font);
+  }
+  .ed-doc .ed-rb-panel .ed-doc-btn .icon svg, .ed-doc .ed-rb-panel .ed-doc-btn.is-big .icon svg { inline-size: 16px; block-size: 16px; }
+  /* formatting, clipboard, undo, zoom and order: icons only (name and keys in the tooltip) */
+  .ed-doc .ed-rb-group:is([aria-label="Clipboard"], [aria-label="Undo"], [aria-label="Text"], [aria-label="Zoom"], [aria-label="Order"]) .ed-doc-btn:not(.is-big) { inline-size: 32px; padding: 0; }
+  .ed-doc .ed-rb-group:is([aria-label="Clipboard"], [aria-label="Undo"], [aria-label="Text"], [aria-label="Zoom"], [aria-label="Order"]) .ed-doc-btn:not(.is-big) > span:not(.icon) {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .ed-doc .ed-rb-empty { font-size: 13px; color: var(--ui-muted); }
+  .ed-doc .ed-rb-panel .account, .ed-doc .ed-theme-now { grid-row: auto; }
+
+  /* the pane: on the same surface, the page area inset beside it */
+  .ed-doc .ed-doc-nav, .ed-doc .ed-doc-rail, .ed-doc .ed-doc-nav-panel { background: var(--ui-bg); border: 0; }
+  .ed-doc .ed-doc-rail { inline-size: 48px; padding-block: 4px; }
+  .ed-doc .ed-doc-rail-toggle, .ed-doc .ed-doc-nav-link.is-mark { inline-size: 36px; block-size: 36px; border-radius: var(--ui-r); color: var(--ui-muted); }
+  .ed-doc .ed-doc-rail-toggle[aria-expanded="true"], .ed-doc .ed-doc-nav-link.is-mark[aria-current] { background: var(--ui-on); color: var(--ink-a); box-shadow: none; }
+  .ed-doc .ed-doc-rail-toggle:hover, .ed-doc .ed-doc-nav-link.is-mark:hover { background: var(--ui-hover); color: var(--ui-fg); }
+  .ed-doc .ed-doc-nav-panel { inline-size: 15rem; padding: 6px 8px 12px 0; }
+  .ed-doc .ed-doc-nav-title { margin: 6px 8px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ui-muted); }
+  .ed-doc .ed-doc-nav-panel .ed-doc-nav-link { gap: 10px; min-block-size: 32px; padding: 0 8px; border-radius: var(--ui-r); font-size: 13px; color: var(--ui-fg); }
+  .ed-doc .ed-doc-nav-panel .ed-doc-nav-link:hover { background: var(--ui-hover); }
+  .ed-doc .ed-doc-nav-panel .ed-doc-nav-link[aria-current] { background: var(--ui-press); color: var(--ui-fg); font-weight: 600; }
+  .ed-doc .ed-doc-nav-panel .ed-doc-nav-link .icon { color: var(--ui-muted); }
+  .ed-doc .ed-doc-nav-panel .ed-doc-nav-link[aria-current] .icon { color: var(--ink-a); }
+  dialog.ed-doc .ed-doc-body { background: var(--ui-bg); padding-inline-end: 10px; }
+  dialog.ed-doc .ed-doc-canvas { border: 1px solid var(--ui-line); border-radius: 12px; background: var(--ui-canvas); }
+  dialog.ed-doc.is-nav-hidden .ed-doc-canvas { margin-inline-start: 0; }
+
+  /* status bar: slim and quiet */
+  .ed-doc .ed-doc-status { min-block-size: 32px; padding: 0 14px env(safe-area-inset-bottom); align-items: center; gap: 16px; background: var(--ui-bg); border-top: 0; font-size: 12px; color: var(--ui-muted); }
+  .ed-doc .ed-doc-pageno { font-weight: 500; color: var(--ui-fg); }
+}
+
+/* zoom and page box, in the status bar */
+.ed-doc .ed-zoom-step, .ed-doc .ed-doc-pageno button { border-radius: 6px; color: var(--ui-muted); }
+.ed-doc .ed-zoom-step:hover { background: var(--ui-hover); color: var(--ui-fg); }
+.ed-doc .ed-zoom-fit[aria-pressed="true"] { background: var(--ui-on); color: var(--ink-a); }
+.ed-doc .ed-zoom-sep { background: var(--ui-line); }
+.ed-doc .ed-zoom-box, .ed-doc .ed-page-input { border-color: var(--ui-line); border-radius: 6px; }
+.ed-doc .ed-zoom-more { border-inline-start-color: var(--ui-line); border-radius: 0 6px 6px 0; }
+.ed-doc .ed-zoom-range { appearance: none; inline-size: 96px; block-size: 4px; border-radius: 999px; background: color-mix(in oklab, var(--color-c) 18%, transparent); }
+.ed-doc .ed-zoom-range::-webkit-slider-thumb { appearance: none; inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--ui-fg); box-shadow: 0 0 0 3px var(--ui-bg); }
+.ed-doc .ed-zoom-range::-moz-range-thumb { inline-size: 12px; block-size: 12px; border: 0; border-radius: 50%; background: var(--ui-fg); box-shadow: 0 0 0 3px var(--ui-bg); }
+.ed-doc .ed-zoom-range:focus-visible { outline: 2px solid var(--ink-a); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .ed-doc .ed-doc-btn, .ed-doc .ed-mode, .ed-doc .ed-rb-check input, .ed-doc .ed-rb-check input::before { transition: none; }
+}
