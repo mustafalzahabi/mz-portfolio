@@ -20,6 +20,7 @@ import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { createRibbon, rbButton, rbCheck, remember, phone } from "./ribbon.js";
 import { dropdown } from "../account.js";
+import { showShortcuts, shortcutFor, singleKeysOn, inText } from "./shortcuts.js";
 
 /**
  * @param {object} o
@@ -35,8 +36,10 @@ import { dropdown } from "../account.js";
  * @param {string} [o.nav.topLabel]      the phone top-bar button's name
  * @param {(e: Event) => void} [o.nav.railClick]  the rail toggle's own action (desktop)
  * @param {(open: boolean) => void} [o.nav.onToggle]
+ * @param {string} [o.keys]              which editor it is, for the shortcuts window ("resume", "post"…)
+ * @param {boolean} [o.escCloses]        Esc closes it (a viewer); editors only close from their ×
  */
-export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog", cls = "", nav = null }) {
+export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog", cls = "", nav = null, keys = "portfolio", escCloses = false }) {
   let el = null;
   let rb = null;
   const navLabel = nav?.label || "Sections";
@@ -202,6 +205,21 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
       const navPane = navEl || (nav ? h("nav.ed-doc-nav", { "aria-label": navLabel }, h("div.ed-doc-rail", railBtn, ...rail), h("div.ed-doc-nav-panel", { id: nav.id }, ...panel)) : null);
       const statusBar = h("footer.ed-doc-status", ...status.map((x) => x ?? h("span.ed-rb-spacer")));
       el = h(`${tag}.ed-doc${cls}${nav ? ".is-nav-hidden" : ""}`, { "aria-label": label, ...attrs }, header, h("div.ed-doc-body", navPane, canvas), statusBar, ...extra);
+      if (tag === "dialog") {
+        // the same keys in every editor window: Ctrl+/ (or ?) the shortcuts, Ctrl+F1 the ribbon;
+        // Esc closes the menu or box you're in, never the editor (its × does)
+        el.addEventListener("keydown", (e) => {
+          const id = shortcutFor(e, ["help", "ribbon"]);
+          if (id === "help" && (e.key !== "?" || (singleKeysOn() && !inText(e.target)))) {
+            e.preventDefault();
+            showShortcuts(keys);
+          } else if (id === "ribbon") {
+            e.preventDefault();
+            toggleRibbon();
+          } else if (e.key === "Escape" && !escCloses) e.preventDefault();
+        });
+        el.addEventListener("cancel", (e) => !escCloses && e.preventDefault());
+      }
       // phones: the drawer closes when you tap the page
       canvas?.addEventListener("pointerdown", () => phone() && navOpen() && toggleNav(false));
       return el;

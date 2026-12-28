@@ -1450,20 +1450,6 @@ function choiceDialog(title, content, choices) {
   });
 }
 
-const SHORTCUTS = [
-  ["Ctrl / ⌘ + S", "Save"],
-  ["Ctrl / ⌘ + Z", "Undo"],
-  ["Ctrl / ⌘ + Shift + Z", "Redo"],
-  ["Ctrl / ⌘ + B · I · K", "Bold · italic · link (in a post)"],
-  ["?", "Show these shortcuts"],
-];
-
-function showShortcuts() {
-  choiceDialog("Keyboard shortcuts",
-    h("dl.ed-keys", SHORTCUTS.map(([k, v]) => [h("dt", h("kbd", k)), h("dd", v)])),
-    [[null, "Close", "primary"]]);
-}
-
 function showChanges() {
   const changes = diffSummary(ed.base || {}, prune(ed.resume));
   choiceDialog("Unsaved changes",
@@ -1678,7 +1664,7 @@ export function bindControls(controls) {
 export {
   ed, store, ago, begin, changed, undo, redo, save, saveDraft, readDraft, computeDirty, updateStatus,
   renderPanel, resumePanel, settingsPanel, jsonPanel, blogPanel, revealGroup, openPost, loadPost, loadPosts, savePostDraft, POST_DRAFT_KEY,
-  photoPicker, bannerPicker, githubForPreview, openSignIn, showChanges, showShortcuts, choiceDialog,
+  photoPicker, bannerPicker, githubForPreview, openSignIn, showChanges, choiceDialog,
   fetchOwnResume, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
 };
 

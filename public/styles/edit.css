@@ -3159,3 +3159,47 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-edit .ed-post-html { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.6; white-space: pre; overflow-x: auto; }
 .ed-tab-web-box { margin-bottom: 1rem; border: 1px solid var(--line-soft); border-radius: 0.75rem; background: var(--color-b); }
 .ed-tab-web-box[hidden] { display: none; }
+
+/* ============================================================================
+   Keyboard shortcuts window (Ctrl+/ or ?): searchable, grouped, the editor
+   you're in first and the others greyed; each key its own chip.
+   ============================================================================ */
+.ed-keys-dialog {
+  width: min(46rem, calc(100vw - 2rem)); max-height: min(82vh, 48rem); margin: auto; padding: 0;
+  border: 1px solid var(--line-soft); border-radius: 1rem; background: var(--color-b); color: var(--color-c);
+  box-shadow: 0 24px 60px color-mix(in oklab, black 25%, transparent);
+}
+.ed-keys-dialog[open] { display: flex; flex-direction: column; }
+.ed-keys-dialog::backdrop { background: color-mix(in oklab, black 40%, transparent); }
+.ed-keys-head { display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1rem 0.5rem 1.25rem; }
+.ed-keys-head h2 { margin: 0; font-size: 1.15rem; }
+.ed-keys-ctx { padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--tint-a); color: var(--ink-a); font-size: 0.8rem; }
+.ed-keys-close { margin-inline-start: auto; }
+.ed-keys-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0 1.25rem 0.75rem; }
+.ed-keys-search { flex: 1 1 14rem; }
+.ed-keys-single { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--ink-muted); cursor: pointer; }
+.ed-keys-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 1.25rem 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0 2rem; align-items: start; }
+.ed-keys-group { margin-bottom: 0.75rem; }
+.ed-keys-group[hidden] { display: none; }
+.ed-keys-group h3 { margin: 0.5rem 0 0.15rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+.ed-keys-table { width: 100%; border-collapse: collapse; }
+.ed-keys-table tr + tr { border-top: 1px solid var(--line-soft); }
+.ed-keys-table th { padding: 0.45rem 0; font-weight: 400; text-align: start; vertical-align: top; }
+.ed-keys-table td { padding: 0.45rem 0 0.45rem 0.75rem; text-align: end; vertical-align: top; white-space: nowrap; }
+.ed-keys-table small { display: block; margin-top: 0.1rem; font-size: 0.75rem; color: var(--ink-muted); }
+.ed-keys-table tr.is-other { color: var(--ink-muted); }
+.ed-keys-table tr.is-other kbd { opacity: 0.6; }
+.ed-keys-combo { display: inline-flex; gap: 0.2rem; }
+.ed-keys-or { margin: 0 0.35rem; font-size: 0.75rem; color: var(--ink-muted); }
+.ed-keys-dialog kbd {
+  display: inline-block; min-width: 1.7em; padding: 0.1rem 0.4rem; border: 1px solid var(--line-soft); border-bottom-width: 2px; border-radius: 0.35rem;
+  background: color-mix(in oklab, var(--ink-muted) 8%, var(--color-b)); color: inherit; font: 600 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center;
+}
+.ed-keys-empty { margin: 1rem 0; color: var(--ink-muted); }
+.ed-keys-empty[hidden] { display: none; }
+.ed-keys-foot { margin: 0; padding: 0.6rem 1.25rem; border-top: 1px solid var(--line-soft); font-size: 0.8rem; color: var(--ink-muted); }
+@media (max-width: 599px) {
+  .ed-keys-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+
+  .ed-keys-table td { white-space: normal; }
+}

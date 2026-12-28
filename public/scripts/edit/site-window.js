@@ -17,6 +17,7 @@ import { ICONS } from "../icons.js";
 import { rbButton, rbGroup, phone } from "./ribbon.js";
 import { dropdown } from "../account.js";
 import { createDocWindow } from "./window.js";
+import { labelKeys } from "./shortcuts.js";
 
 const SECTION_ICONS = { about: "user", work: "folder", experience: "folder", projects: "layers", education: "doc", skills: "zap", volunteer: "user", awards: "star", certificates: "check", publications: "file", languages: "globe", interests: "tag", references: "quote", contact: "mail", blog: "blog" };
 
@@ -39,8 +40,8 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
   const small = (icon, label, onclick, o = {}) => rbButton(icon, label, onclick, { keep: false, ...o });
 
   // ---------- ribbon: the resume editor's tabs and groups, where they apply ----------
-  const undoBtn = small("undo", "Undo", act.undo, { title: "Undo (Ctrl+Z)" });
-  const redoBtn = small("redo", "Redo", act.redo, { title: "Redo (Ctrl+Shift+Z)" });
+  const undoBtn = small("undo", "Undo", act.undo, { keys: "undo" });
+  const redoBtn = small("redo", "Redo", act.redo, { keys: "redo" });
   // the clipboard works on the text you're typing on the page, as in the resume
   const clip = {
     cut: () => document.execCommand("cut"),
@@ -93,7 +94,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
       ["view", "View", [
         ctx.view,
         rbGroup("Show", ...win.show),
-        rbGroup("Help", big("keyboard", "Shortcuts", act.shortcuts, { title: "Keyboard shortcuts (?)" })),
+        rbGroup("Help", big("keyboard", "Shortcuts", act.shortcuts, { title: "Keyboard shortcuts", keys: "help" })),
       ]],
     ],
   });
@@ -101,7 +102,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
 
   // ---------- title bar: the save state (click: what changed) and Publish ----------
   const statusEl = h("button.ed-doc-save.ed-status", { type: "button", title: "See what changed", onclick: act.changes });
-  const saveBtn = h("button.btn.btn-primary.ed-doc-publish", { type: "button", onclick: act.publish }, "Publish");
+  const saveBtn = labelKeys(h("button.btn.btn-primary.ed-doc-publish", { type: "button", onclick: act.publish }, "Publish"), "publish", "Publish your portfolio");
 
   // ---------- navigation: the portfolio's sections (a tab's own headings while you're on it) ----------
   const list = h("div.ed-doc-nav-list.ed-site-pages");

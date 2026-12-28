@@ -14,6 +14,7 @@ import { h, toast, escapeHtml } from "../utils.js";
 import { markdownToHtml, htmlToMarkdown } from "../markdown.js";
 import { uploadImage } from "./core.js";
 import { rbButton } from "./ribbon.js";
+import { shortcutFor, labelKeys } from "./shortcuts.js";
 import { editPopover } from "./popover.js";
 
 /**
@@ -159,13 +160,50 @@ export function createTextEditor({ body = "", html = null, allowHtml = false, vi
     code: run(() => exec("insertHTML", `<code>${escapeHtml(sel().toString() || "code")}</code>&#8203;`), () => md("`", "`", "code"), tag("code", "code")),
     heading: run(() => block("h2"), () => linePrefix("## "), tag("h2", "Heading")),
     subheading: run(() => block("h3"), () => linePrefix("### "), tag("h3", "Subheading")),
-    normal: run(() => exec("formatBlock", "p"), () => {}, () => {}),
+    normal: run(() => exec("formatBlock", "p"), () => unprefix(), () => {}),
     list: run(() => exec("insertUnorderedList"), () => linePrefix("- "), () => md("<ul>\n  <li>", "</li>\n</ul>", "item")),
     ordered: run(() => exec("insertOrderedList"), () => linePrefix("1. "), () => md("<ol>\n  <li>", "</li>\n</ol>", "item")),
     quote: run(() => block("blockquote"), () => linePrefix("> "), tag("blockquote", "quote")),
     codeBlock: run(() => block("pre"), () => md("\n```\n", "\n```\n", "code"), () => md("<pre><code>", "</code></pre>", "code")),
     divider: run(() => exec("insertHorizontalRule"), () => md("\n\n---\n\n"), () => md("\n<hr>\n")),
   };
+  /** Markdown's Normal text: the line loses its heading, list or quote mark. */
+  function unprefix() {
+    const a2 = textView();
+    const at = a2.value.lastIndexOf("\n", a2.selectionStart - 1) + 1;
+    const m = a2.value.slice(at).match(/^(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)/);
+    if (!m) return;
+    a2.setSelectionRange(at, at + m[0].length);
+    document.execCommand("delete");
+    a2.dispatchEvent(new Event("input"));
+  }
+
+  // Markdown as you type, in Write: "## " a heading, "- " a list, "> " a quote, ``` a code block
+  const STARTERS = {
+    "#": () => exec("formatBlock", "h1"), "##": () => exec("formatBlock", "h2"), "###": () => exec("formatBlock", "h3"),
+    "-": () => exec("insertUnorderedList"), "*": () => exec("insertUnorderedList"), "1.": () => exec("insertOrderedList"),
+    ">": () => exec("formatBlock", "blockquote"),
+  };
+  surface.addEventListener("beforeinput", (e) => {
+    if (e.inputType !== "insertText" || (e.data !== " " && e.data !== "`")) return;
+    const s2 = sel();
+    if (!s2.rangeCount || !s2.isCollapsed) return;
+    let blockEl = s2.anchorNode;
+    while (blockEl && blockEl.parentNode !== surface && blockEl !== surface) blockEl = blockEl.parentNode;
+    if (!blockEl || blockEl.closest?.("li, pre, h1, h2, h3, h4, blockquote") || (blockEl.nodeType === 1 && blockEl.matches("ul, ol, pre, blockquote, h1, h2, h3, h4"))) return;
+    const r = document.createRange();
+    r.setStart(blockEl === surface ? surface : blockEl, 0);
+    r.setEnd(s2.anchorNode, s2.anchorOffset);
+    const typed = r.toString();
+    const go = e.data === " " ? STARTERS[typed] : typed === "``" ? () => block("pre") : null;
+    if (!go) return;
+    e.preventDefault();
+    s2.removeAllRanges();
+    s2.addRange(r);
+    document.execCommand("delete");
+    go();
+  });
+
   const clip = {
     cut: () => document.execCommand("cut"),
     copy: () => document.execCommand("copy"),
@@ -214,6 +252,18 @@ export function createTextEditor({ body = "", html = null, allowHtml = false, vi
     restore();
     exec("insertHTML", `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`);
   }, { upload: true }), { big: true });
+
+  // ---------- keys: the text and paragraph shortcuts (shortcuts.js), in every view ----------
+  const KEYS = ["bold", "italic", "strike", "code", "link", "heading", "subheading", "normal", "ordered", "list", "quote", "codeBlock"];
+  const onKey = (e) => {
+    const id = shortcutFor(e, KEYS);
+    if (!id) return;
+    e.preventDefault();
+    if (id === "link") linkBtn.click();
+    else C[id]();
+  };
+  [surface, mdArea, htmlArea].forEach((x) => x.addEventListener("keydown", onKey));
+  labelKeys(linkBtn, "link", "Link");
 
   // ---------- headings: for the Sections pane ----------
   function headings() {
@@ -289,7 +339,7 @@ export function createTextEditor({ body = "", html = null, allowHtml = false, vi
     linkBtn,
     imageBtn,
     /** A ribbon button for one of the commands. */
-    btn: (icon, lbl, key, opts) => rbButton(icon, lbl, C[key], opts),
+    btn: (icon, lbl, key, opts = {}) => rbButton(icon, lbl, C[key], { keys: KEYS.includes(key) || key === "undo" || key === "redo" ? key : "", ...opts }),
     headings,
     goToHeading,
   };

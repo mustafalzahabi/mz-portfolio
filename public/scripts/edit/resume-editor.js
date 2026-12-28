@@ -15,6 +15,7 @@ import { ed, hooks, changed, undo, redo, setCfg, githubForPreview } from "./core
 import { dropdown } from "../account.js";
 import { rbButton, rbGroup, remember, phone } from "./ribbon.js";
 import { createDocWindow } from "./window.js";
+import { tip, labelKeys, shortcutFor } from "./shortcuts.js";
 import { paginate, themeUnits, withNext, GAP } from "./paginate.js";
 import { normalizeConfig } from "../config.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
@@ -60,7 +61,7 @@ export function openResumeViewer(o) {
 }
 
 /** onClose: runs when the person closes the editor (the close button, Escape). */
-export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
+export function openResumeEditor({ onClose = () => {}, onPublish = null, onSaveDraft = null, readOnly = false, resume = null, theme = null, login = "", allowPrint = true, canEdit = false, onEdit = () => {}, onThemeChange = () => {} } = {}) {
   if (open || (readOnly && viewer)) return;
   const doc = () => (readOnly ? resume : ed.resume);
   // official themes are drawn by jsonresume.org from a published resume: the viewer's, or the owner's GitHub
@@ -617,8 +618,9 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const zoomRange = h("input.ed-zoom-range", { type: "range", min: "0", max: "100", step: "any", value: String(toSlider(zoom)), "aria-label": "Zoom", oninput: () => setZoom(Math.abs(zoomRange.value - 50) < 2 ? 1 : fromSlider(Number(zoomRange.value))) });
   const stepZoom = (dir) => setZoom(dir > 0 ? PRESETS.find((p) => p > zoom + 0.001) ?? 5 : [...PRESETS].reverse().find((p) => p < zoom - 0.001) ?? 0.1);
   const zoomStep = (dir, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => stepZoom(dir) }, svgIcon(ICONS[icon]));
-  const fitBtn = (m, icon, label, keys) => h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: `${label} (${keys})`, "aria-label": label, "aria-pressed": "false", dataset: { fit: m }, onclick: () => setFit(m) }, svgIcon(ICONS[icon]));
-  const fitBtns = [fitBtn("page", "fitPage", "Fit page", "Ctrl+0"), fitBtn("width", "fitWidth", "Fit width", "Ctrl+2"), fitBtn("actual", "actualSize", "Actual size, 100%", "Ctrl+1")];
+  // Fit page and Fit width are buttons only: Ctrl+1 and Ctrl+2 belong to the browser (its tabs)
+  const fitBtn = (m, icon, label, keys = "") => h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: keys ? tip(keys, label) : label, "aria-label": label, "aria-pressed": "false", dataset: { fit: m }, onclick: () => setFit(m) }, svgIcon(ICONS[icon]));
+  const fitBtns = [fitBtn("page", "fitPage", "Fit page"), fitBtn("width", "fitWidth", "Fit width"), fitBtn("actual", "actualSize", "Actual size, 100%", "zoom100")];
   fitBtns[2].onclick = () => setZoom(1);
   // the percentage is typed (any value from 10 to 500); ▾ lists the presets
   const zoomPctLabel = h("input.ed-zoom-input", { type: "text", inputmode: "numeric", "aria-label": "Zoom percentage, 10 to 500",
@@ -636,7 +638,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     className: ".ed-zoom-menu",
     items: [5, 4, 3, 2, 1.5, 1.25, 1, 0.75, 0.5, 0.25, 0.1].map((z) => ({ label: `${Math.round(z * 100)}%`, onclick: () => setZoom(z) })),
   });
-  const zoomBar = h("span.ed-zoom", ...fitBtns, h("span.ed-zoom-sep", { "aria-hidden": "true" }), zoomStep(-1, "minus", "Zoom out (Ctrl+−)"), zoomRange, zoomStep(1, "plus", "Zoom in (Ctrl+=)"), h("span.ed-zoom-box", zoomPctLabel, zoomPct));
+  const zoomBar = h("span.ed-zoom", ...fitBtns, h("span.ed-zoom-sep", { "aria-hidden": "true" }), labelKeys(zoomStep(-1, "minus", "Zoom out"), "zoomOut"), zoomRange, labelKeys(zoomStep(1, "plus", "Zoom in"), "zoomIn"), h("span.ed-zoom-box", zoomPctLabel, zoomPct));
   // the page box, as in Acrobat: ‹ [2] of 4 ›, type a number to go there
   const pageInput = h("input.ed-page-input", { type: "text", inputmode: "numeric", "aria-label": "Page number", value: "1",
     onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); goToSheet(Math.min(Math.max(1, parseInt(pageInput.value, 10) || 1), sheetCount()) - 1); pageInput.blur(); } else if (e.key === "Escape") { e.stopPropagation(); markThumb(); pageInput.blur(); } },
@@ -984,10 +986,10 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
     const z = fitZoom(fitMode);
     if (Math.abs(z - zoom) > 0.01) setZoom(z, true);
   }
-  const actualBtn = btn("actualSize", "Actual size", () => setZoom(1), { big: true, keep: false, title: "100%, the real size (Ctrl+1)" });
+  const actualBtn = btn("actualSize", "Actual size", () => setZoom(1), { big: true, keep: false, title: "100%, the real size", keys: "zoom100" });
   const fitRibbon = [
-    btn("fitPage", "Fit page", () => setFit("page"), { keep: false, title: "The whole page in view (Ctrl+0)" }),
-    btn("fitWidth", "Fit width", () => setFit("width"), { keep: false, title: "The page fills the width (Ctrl+2)" }),
+    btn("fitPage", "Fit page", () => setFit("page"), { keep: false, title: "The whole page in view" }),
+    btn("fitWidth", "Fit width", () => setFit("width"), { keep: false, title: "The page fills the width" }),
   ];
   fitRibbon[0].dataset.fit = "page";
   fitRibbon[1].dataset.fit = "width";
@@ -1034,12 +1036,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   // the window every editor shares: title bar, ribbon, navigation (Sections or Pages) and status bar
   const win = createDocWindow({
     app: "Resume",
+    keys: "resume",
+    escCloses: readOnly, // the viewer is a preview: Esc closes it
     nav: { id: "ed-doc-nav-panel", key: "mz-doc-nav", topLabel: "Sections and pages", railClick: (e) => railClick("bookmarks")(e), onToggle: () => showNavView() },
   });
   modeSet = readOnly ? null : win.modes({
     options: [
       { key: "edit", label: "Edit", icon: "pencil", title: "Edit the page" },
-      { key: "preview", label: "Preview", icon: "eye", title: "As it prints, in the chosen theme (Ctrl+P)" },
+      { key: "preview", label: "Preview", icon: "eye", title: tip("print", "As it prints, in the chosen theme") },
     ],
     value: mode,
     onChange: (k) => setMode(k),
@@ -1215,7 +1219,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   const TABS = [
     ["home", "Home", [
       group("Clipboard", btn("paste", "Paste", clip.paste, big), btn("cut", "Cut", clip.cut), btn("copy", "Copy", clip.copy)),
-      group("Undo", btn("undo", "Undo", () => undo()), btn("redo", "Redo", () => redo())),
+      group("Undo", btn("undo", "Undo", () => undo(), { keys: "undo" }), btn("redo", "Redo", () => redo(), { keys: "redo" })),
       group(entryLabel, newBtn, bulletBtn, upBtn, downBtn, dupBtn, delBtn),
       group("Section", sectionDelBtn),
       themeGroup,
@@ -1232,7 +1236,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       zoomGroup,
     ]],
     ["print", "Export", [
-      group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false })),
+      group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false, keys: "print" })),
       group("Export", btn("download", "resume.json", () => download(), { big: true, keep: false, title: "Download your resume as resume.json" })),
     ]],
   ];
@@ -1266,7 +1270,7 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
   }, true));
   // the same save state as the portfolio editor: every change is kept as a draft; Publish puts it online
   const saveState = win.saveState;
-  const publishBtn = !readOnly && onPublish ? h("button.btn.btn-primary.ed-doc-publish", { type: "button", onclick: async () => {
+  const publishBtn = !readOnly && onPublish ? h("button.btn.btn-primary.ed-doc-publish", { type: "button", title: tip("publish", "Publish your portfolio"), onclick: async () => {
     sync();
     await onPublish();
     showSave();
@@ -1514,10 +1518,13 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       if (allowPrint) printNow();
       return;
     }
-    // zoom keys, as in Acrobat and Word: Ctrl+0 fit page, Ctrl+1 actual size, Ctrl+2 fit width, Ctrl+= / Ctrl+− in and out
-    if (mod && !e.altKey && !phone()) {
-      const z = { "0": () => setFit("page"), "1": () => setZoom(1), "2": () => setFit("width"), "=": () => stepZoom(1), "+": () => stepZoom(1), "-": () => stepZoom(-1) }[e.key];
-      if (z) { e.preventDefault(); z(); return; }
+    // zoom keys, as in Google Docs and Word: Ctrl+0 actual size, Ctrl+= / Ctrl+− in and out (shortcuts.js)
+    const zk = !phone() && shortcutFor(e, ["zoom100", "zoomIn", "zoomOut"]);
+    if (zk) {
+      e.preventDefault();
+      if (zk === "zoom100") setZoom(1);
+      else stepZoom(zk === "zoomIn" ? 1 : -1);
+      return;
     }
     if (readOnly) return;
     if (e.key === "Escape" && mode === "preview" && !dialog.querySelector(".ed-theme-gallery")) {
@@ -1525,16 +1532,14 @@ export function openResumeEditor({ onClose = () => {}, onPublish = null, readOnl
       setMode("edit");
       return;
     }
-    if (mod && e.key.toLowerCase() === "z") {
-      e.preventDefault();
-      e.shiftKey ? redo() : undo();
-    } else if (mod && e.key.toLowerCase() === "y") {
-      e.preventDefault();
-      redo();
-    } else if (mod && e.key.toLowerCase() === "p") {
-      e.preventDefault();
-      setMode("preview").then(() => frame.contentWindow?.print());
-    }
+    const id = shortcutFor(e, ["undo", "redo", "print", "save", "publish"]);
+    if (!id) return;
+    e.preventDefault();
+    if (id === "undo") undo();
+    else if (id === "redo") redo();
+    else if (id === "print") mode === "preview" ? frame.contentWindow?.print() : setMode("preview"); // again in the preview, it prints
+    else if (id === "save") onSaveDraft?.();
+    else if (id === "publish") onPublish?.();
   });
 
   document.body.appendChild(dialog);

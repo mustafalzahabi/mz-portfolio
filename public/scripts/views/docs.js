@@ -9,6 +9,7 @@ import { ICONS } from "../icons.js";
 import { CONFIG_SCHEMA } from "../config.js";
 import { BASE_PATH } from "../router.js";
 import { siteHeader } from "./site-header.js";
+import { SHORTCUTS, GROUPS, CONTEXTS, keysOf, keyParts, isMac } from "../edit/shortcuts.js";
 
 // ---------------------------------------------------------------------------
 // Small content helpers
@@ -43,6 +44,22 @@ function table(head, rows) {
 // ---------------------------------------------------------------------------
 // Guide
 // ---------------------------------------------------------------------------
+
+/** Every shortcut, from the same list the editors use (edit/shortcuts.js). */
+function shortcutsPage() {
+  const mac = isMac();
+  const keys = (s) => keysOf(s, mac).flatMap((combo, i) => [i ? " or " : null, ...keyParts(combo, mac).map((k) => h("kbd", k))]).filter(Boolean);
+  const where = (s) => (s.in.length === Object.keys(CONTEXTS).length ? "Everywhere" : s.in.map((c) => CONTEXTS[c]).join(", "));
+  return [
+    p("The keys follow Google Docs and Word, so most will feel familiar. Keys the browser keeps for itself (Ctrl+1 to 9, Ctrl+T, Ctrl+W, Ctrl+N…) are left alone. ",
+      mac ? "On a Mac: ⌘ Command, ⌥ Option, ⇧ Shift." : "On a Mac, Ctrl is ⌘ and Alt is ⌥."),
+    p("In any editor, Ctrl+/ (⌘/ on a Mac) opens this list, searchable. So does ? when you're not typing; that single key can be turned off in the list. Esc closes a menu, a box or a preview, never the editor itself."),
+    ...GROUPS.flatMap((g) => [
+      h("h3", g),
+      table(["Action", "Keys", "Where"], SHORTCUTS.filter((s) => s.group === g).map((s) => [s.note ? [s.label, h("br"), h("small", s.note)] : s.label, h("span.docs-keys", keys(s)), where(s)])),
+    ]),
+  ];
+}
 
 const host = () => `${location.host}${BASE_PATH}`;
 
@@ -92,11 +109,12 @@ const GUIDE = [
           [h("strong", "Projects and posts"), " have their own pages, and that's where they're edited. On the profile and the blog list they only show an Edit button that takes you there."],
           [h("strong", "From GitHub."), " Text that comes from a repo (its description or README) is shown greyed out while editing. Edit the README from the project page: saving it asks for permission to change your public repositories, once or always."],
           [h("strong", "Sections."), " Each section title has Add, move up/down and Hide. Hidden and empty sections can be brought back at the bottom of the page."],
-          [h("strong", "Tabs."), " The + at the end of the tabs (or Add section → Tab) adds a tab. Click the open tab to rename it. Its content has one editor: Write (formatted text), Markdown, HTML (a live demo) or Web address (another site shown here when it allows it, its official player for video, music, design and document sites, or a preview card that opens it)."],
+          [h("strong", "Tabs."), " The + at the end of the tabs (or Insert → Tab) adds a tab. Click the open tab (or press F2) to rename it. Its content is edited right on the tab: the mode switch in the title bar shows it as Write (formatted text), Markdown, HTML (a live demo) or Preview, and Page → Content turns it into a Web address (another site shown here when it allows it, its official player for video, music, design and document sites, or a preview card that opens it)."],
           [h("strong", "Site settings"), " (the sliders icon in the top bar) opens over the page, grouped into Style, Layout, Content, Resume, Sharing and Advanced: colors, layout, animations, SEO, every setting in the ", link("#reference", "reference"), " below, and the raw JSON."],
-          [h("strong", "Undo and redo"), " with Ctrl+Z and Ctrl+Shift+Z; Ctrl+S publishes; ? lists all shortcuts."],
+          [h("strong", "Keys."), " Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+S saves the draft, Ctrl+Enter publishes, Ctrl+/ (or ?) lists every shortcut: see ", link("#shortcuts", "Keyboard shortcuts"), "."],
         ),
       ] },
+      { id: "shortcuts", title: "Keyboard shortcuts", body: shortcutsPage },
       { id: "drafts", title: "Drafts and publishing", body: () => [
         p("Changes are a draft until you publish. The draft is kept in this browser automatically."),
         ul(

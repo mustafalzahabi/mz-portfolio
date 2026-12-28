@@ -15,6 +15,7 @@ import { setPath, prune, getPath, validateField } from "../editor-core.js";
 import { markdownToHtml } from "../markdown.js";
 import { rbButton, rbGroup, remember } from "./ribbon.js";
 import { createTextEditor } from "./text-editor.js";
+import { showShortcuts as showKeys, shortcutFor, singleKeysOn, inText, tip } from "./shortcuts.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
 import { session, storage, myPortfolioPath, DRAFT_FILE as SHARED_DRAFT_FILE } from "../storage.js";
 import { getGoogleToken, renewGoogleToken } from "../google.js";
@@ -38,6 +39,7 @@ function syncResumeEditor() {
   if (onResumeRoute() && !resumeEditorOpen()) {
     openResumeEditor({
       onPublish: () => publish(),
+      onSaveDraft: () => saveDraftKey(),
       // closing leaves the resume altogether: back to the portfolio, still editing
       onClose: () => {
         if (resumeFromPage) history.back();
@@ -71,7 +73,7 @@ import { photoEditor, imageMenu, stripInput, fieldStrip, itemTools, editIcon, ad
 import {
   ed, hooks, ago, begin, changed, undo, redo, save, readDraft, bindControls,
   renderPanel, openPost, loadPosts, openSignIn, showChanges,
-  showShortcuts, choiceDialog, fetchOwnResume, beforeUnload, setCfg,
+  choiceDialog, fetchOwnResume, beforeUnload, setCfg,
   cfgFields, cfgRoot, uploadImage,
 } from "./core.js";
 
@@ -726,19 +728,13 @@ function decorateTab(slug) {
     body.after(editBox);
     const b2 = te.btn;
     homeTools = [
-      rbGroup("Text", b2("bold", "Bold", "bold", { title: "Bold (Ctrl+B)" }), b2("italic", "Italic", "italic", { title: "Italic (Ctrl+I)" }), b2("strike", "Strikethrough", "strike"), b2("code", "Code", "code")),
+      rbGroup("Text", b2("bold", "Bold", "bold"), b2("italic", "Italic", "italic"), b2("strike", "Strikethrough", "strike"), b2("code", "Code", "code")),
       rbGroup("Paragraph", b2("heading", "Heading", "heading", { big: true }), b2("heading", "Subheading", "subheading"), b2("list", "Bullets", "list"), b2("listOrdered", "Numbered", "ordered"), b2("quote", "Quote", "quote")),
     ];
     insertTools = [
       rbGroup("Media", te.imageBtn, te.linkBtn),
       rbGroup("Blocks", b2("codeBlock", "Code block", "codeBlock", { big: true }), b2("divider", "Divider", "divider")),
     ];
-    editBox.addEventListener("keydown", (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const k = e.key.toLowerCase();
-      if (k === "b" || k === "i") { e.preventDefault(); te.C[k === "b" ? "bold" : "italic"](); }
-      else if (k === "k") { e.preventDefault(); te.linkBtn.click(); }
-    });
     showStart();
     if (fromFile) toast("This tab shows a file from GitHub. Typing here replaces it with your own text.");
   }
@@ -833,7 +829,7 @@ function shortcutsInAccountMenu() {
     if (menu.closest(".profile-more") || menu.querySelector(".ed-shortcuts-item") || !menu.querySelector(".account-item")) continue;
     const item = h("button.account-item.ed-shortcuts-item", { role: "menuitem", type: "button", onclick: () => {
       menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      showShortcuts();
+      openShortcuts();
     } }, svgIcon(ICONS.keyboard), "Keyboard shortcuts");
     const sep = [...menu.querySelectorAll(".account-sep")].pop();
     if (sep) sep.before(item);
@@ -1465,7 +1461,7 @@ function decorateProject(slug) {
       ed.projectIndex = null;
       changed();
       navigate(`${api.state.base}#projects`);
-      toast("Project deleted. Undo with Ctrl+Z or the bottom bar.");
+      toast(`Project deleted. ${tip("undo", "Undo")} brings it back.`);
     }, "ghost");
   }
   const draw = () => {
@@ -1768,7 +1764,7 @@ function mountUi(kind) {
       undo, redo, publish, done: exitEdit, ai: openAiEdit, settings: openSettings, resume: goToResumeEditor,
       addSection: addSectionFromRibbon, addProject, addTab, newPost,
       saveDraft: saveDraftToAccount, download: () => downloadFile("resume.json", json(), "application/json"),
-      discard: discardChanges, changes: showChanges, shortcuts: showShortcuts,
+      discard: discardChanges, changes: showChanges, shortcuts: () => openShortcuts(),
     },
     sections: [{ key: "about", label: "About" }, ...SECTIONS.map((x) => ({ key: x.key, label: x.label }))],
   });
@@ -1828,26 +1824,30 @@ async function clearRemoteDraft() {
 
 function onKeydown(e) {
   if (!editing || document.querySelector("dialog[open]")) return;
-  const mod = e.ctrlKey || e.metaKey;
-  const key = e.key.toLowerCase();
-  if (mod && key === "s") {
-    e.preventDefault();
-    if (ed.user) publish();
-    else openSignIn();
-    return;
-  }
-  const inText = e.target instanceof HTMLElement && e.target.matches("input, textarea, [contenteditable]");
-  if (mod && !inText && (key === "z" || key === "y")) {
-    e.preventDefault();
-    if (key === "y" || e.shiftKey) redo();
-    else undo();
-    return;
-  }
-  if (!mod && !inText && e.key === "?" && !sheetOpen()) {
-    e.preventDefault();
-    showShortcuts();
-  }
+  const typing = inText(e.target);
+  const id = shortcutFor(e, ["save", "publish", "undo", "redo", "help", "ribbon", "rename"]);
+  if (!id) return;
+  // in a field, undo and redo are the field's own; F2 only renames from outside text
+  if ((id === "undo" || id === "redo" || id === "rename") && typing) return;
+  if (id === "help" && e.key === "?" && (typing || !singleKeysOn() || sheetOpen())) return;
+  e.preventDefault();
+  if (id === "save") saveDraftKey();
+  else if (id === "publish") publish();
+  else if (id === "undo") undo();
+  else if (id === "redo") redo();
+  else if (id === "help") openShortcuts();
+  else if (id === "ribbon") ui?.win.toggleRibbon();
+  else if (id === "rename") document.querySelector('#app .tabs a.tab[aria-current="page"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "F2" }));
 }
+
+/** Ctrl+S: the draft is always kept in this browser; signed in, it's saved to your account too. */
+function saveDraftKey() {
+  if (ed.user && editKind() === "own") return saveDraftToAccount();
+  toast(ed.user ? "Your changes are kept in this browser. Publish (Ctrl+Enter) to put them live." : "Your changes are kept in this browser. Sign in to save them to your account or publish.");
+}
+
+/** The shortcuts window, with the editor you're in first. */
+const openShortcuts = () => showKeys((api.state.page || "").startsWith("tab:") ? "tab" : "portfolio");
 
 /**
  * Publish. A linked account that publishes to Google Drive needs a fresh

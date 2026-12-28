@@ -20,6 +20,7 @@ import { rbButton, rbGroup, createZoom, remember, phone } from "./ribbon.js";
 import { createDocWindow } from "./window.js";
 import { createTextEditor } from "./text-editor.js";
 import { editPopover } from "./popover.js";
+import { tip, shortcutFor } from "./shortcuts.js";
 import { dropdown } from "../account.js";
 import { createPostPrint } from "./post-print.js";
 
@@ -30,7 +31,7 @@ export const postEditorOpen = () => !!open;
 const POST_MODES = [
   { key: "write", label: "Write", icon: "pencil", title: "With formatting, as it shows on the blog" },
   { key: "markdown", label: "Markdown", icon: "markdown", title: "The same text as Markdown" },
-  { key: "preview", label: "Preview", icon: "eye", title: "As it prints, page by page (Ctrl+P)" },
+  { key: "preview", label: "Preview", icon: "eye", title: tip("print", "As it prints, page by page") },
 ];
 
 /**
@@ -56,7 +57,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const kind = () => `post-${slugify(p.slug || p.title || "new")}`;
 
   // the window: title bar (with the mode switch), ribbon, Sections pane and status bar, as in every editor
-  const win = createDocWindow({ app: "Post", icon: "blog", label: "Post editor", cls: ".ed-post-doc", nav: { id: "ed-post-nav-panel", key: "mz-post-nav" } });
+  const win = createDocWindow({ app: "Post", icon: "blog", label: "Post editor", cls: ".ed-post-doc", nav: { id: "ed-post-nav-panel", key: "mz-post-nav" }, keys: "post" });
   const showState = win.showSave;
   showState(isNew ? "New post · not published" : "Published", isNew ? "warn" : "ok");
   const touch = () => {
@@ -128,7 +129,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     title, lead,
     h("p.ed-post-meta", h("label.ed-inline-label", svgIcon(ICONS.clock), date), " · ", readTime),
     tags, cover, ...te.els);
-  const { C, clip } = te;
+  const { clip } = te;
   const b = te.btn;
 
   // ---------- Post tab: address, original link, draft, public, delete ----------
@@ -213,7 +214,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   };
 
   // ---------- save ----------
-  const saveBtn = h("button.btn.btn-primary.ed-doc-publish", { type: "button", title: "Ctrl+S" }, isNew ? "Publish post" : "Save post");
+  const saveBtn = h("button.btn.btn-primary.ed-doc-publish", { type: "button", title: tip("save", isNew ? "Publish the post" : "Save the post") }, isNew ? "Publish post" : "Save post");
   async function save() {
     p.body = te.body;
     if (!p.title.trim()) {
@@ -317,8 +318,8 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     printView.setZoom(phone() ? 1 : z);
     actualBtns.forEach((x) => x.setAttribute("aria-pressed", String(z === 1)));
   };
-  const actualIcon = h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: "Actual size, 100% (Ctrl+0)", "aria-label": "Actual size, 100%", onclick: () => zoom.set(1) }, svgIcon(ICONS.actualSize));
-  const actualBig = rbButton("actualSize", "Actual size", () => zoom.set(1), { big: true, keep: false, title: "Actual size, 100% (Ctrl+0)" });
+  const actualIcon = h("button.ed-zoom-step.ed-zoom-fit", { type: "button", title: tip("zoom100", "Actual size, 100%"), "aria-label": "Actual size, 100%", onclick: () => zoom.set(1) }, svgIcon(ICONS.actualSize));
+  const actualBig = rbButton("actualSize", "Actual size", () => zoom.set(1), { big: true, keep: false, title: "Actual size, 100%", keys: "zoom100" });
   const actualBtns = [actualIcon, actualBig];
   const zoom = createZoom({ storageKey: "mz-post-zoom", onChange: applyZoom, extras: [actualIcon] });
   const rb = win.ribbon({
@@ -329,7 +330,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       ["home", "Home", [
         rbGroup("Clipboard", rbButton("paste", "Paste", clip.paste, { big: true }), rbButton("cut", "Cut", clip.cut), rbButton("copy", "Copy", clip.copy)),
         rbGroup("Undo", b("undo", "Undo", "undo"), b("redo", "Redo", "redo")),
-        rbGroup("Text", b("bold", "Bold", "bold", { title: "Bold (Ctrl+B)" }), b("italic", "Italic", "italic", { title: "Italic (Ctrl+I)" }), b("strike", "Strikethrough", "strike"), b("code", "Code", "code")),
+        rbGroup("Text", b("bold", "Bold", "bold"), b("italic", "Italic", "italic"), b("strike", "Strikethrough", "strike"), b("code", "Code", "code")),
         rbGroup("Paragraph", b("heading", "Heading", "heading", { big: true }), b("heading", "Subheading", "subheading"), b("list", "Bullets", "list"), b("listOrdered", "Numbered", "ordered"), b("quote", "Quote", "quote")),
       ]],
       ["insert", "Insert", [
@@ -376,36 +377,17 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     zoom.step(e.deltaY < 0 ? 1 : -1);
   }, { passive: false });
 
+  // the post's keys (shortcuts.js); the text's own are in the text editor, the window's in window.js
   dialog.addEventListener("keydown", (e) => {
-    const mod = e.ctrlKey || e.metaKey;
-    if (!mod) return;
-    const k = e.key.toLowerCase();
-    // zoom keys, as in the resume editor
-    const z = !e.altKey && !phone() && { "0": () => zoom.set(1), "=": () => zoom.step(1), "+": () => zoom.step(1), "-": () => zoom.step(-1) }[k];
-    if (z) {
-      e.preventDefault();
-      z();
-    } else if (k === "p" && !e.shiftKey) {
-      // Ctrl+P opens the preview; pressed there, it prints
-      e.preventDefault();
-      if (printView.shown) printView.print();
-      else toMode("preview");
-    } else if (k === "s") {
-      e.preventDefault();
-      save();
-    } else if ((k === "b" || k === "i") && te.contains(e.target)) {
-      e.preventDefault();
-      C[k === "b" ? "bold" : "italic"]();
-    } else if (k === "k" && te.contains(e.target)) {
-      e.preventDefault();
-      te.linkBtn.click();
-    }
+    const id = shortcutFor(e, ["save", "publish", "print", ...(phone() ? [] : ["zoomIn", "zoomOut", "zoom100"])]);
+    if (!id) return;
+    e.preventDefault();
+    if (id === "save" || id === "publish") save();
+    else if (id === "print") printView.shown ? printView.print() : toMode("preview"); // pressed in the preview, it prints
+    else if (id === "zoom100") zoom.set(1);
+    else zoom.step(id === "zoomIn" ? 1 : -1);
   });
   dialog.addEventListener("focusin", () => showWhere());
-  dialog.addEventListener("cancel", (e) => {
-    // Esc closes a menu or box first; the window only by its × (or Esc with nothing open)
-    if (document.querySelector(".ed-pop, .account-menu:not([hidden])")) e.preventDefault();
-  });
   dialog.addEventListener("close", () => {
     p.body = te.body;
     dialog.remove();

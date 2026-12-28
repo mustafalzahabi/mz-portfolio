@@ -8,6 +8,7 @@
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { dropdown } from "../account.js";
+import { labelKeys } from "./shortcuts.js";
 
 export const phone = () => matchMedia("(max-width: 899px)").matches;
 
@@ -22,9 +23,11 @@ export const remember = (k, v) => {
 };
 
 /** A ribbon button. keep: pressing it leaves the caret where it was. */
-export function rbButton(icon, label, onclick, { big = false, cls = "", title = label, keep = true, pressed } = {}) {
+export function rbButton(icon, label, onclick, { big = false, cls = "", title = label, keep = true, pressed, keys = "" } = {}) {
   const el = h(`button.ed-doc-btn${big ? ".is-big" : ""}${cls}`, { type: "button", title, onclick, "aria-pressed": pressed === undefined ? null : String(pressed) },
     svgIcon(ICONS[icon] || ICONS.doc), h("span", label));
+  // a shortcut (from shortcuts.js): in the tooltip and for assistive tech
+  if (keys) labelKeys(el, keys, title);
   if (keep) el.addEventListener("mousedown", (e) => e.preventDefault());
   return el;
 }
@@ -70,7 +73,7 @@ export function createRibbon({ tabs, host, storageKey = "", id = "ed-rb", onSele
     host().classList.toggle("is-ribbon-collapsed", hide);
     if (storageKey && !phone()) remember(`${storageKey}-ribbon`, hide ? "collapsed" : "open");
     collapseBtn.replaceChildren(svgIcon(ICONS[hide ? "chevronDown" : "chevronUp"]), h("span", hide ? "Show ribbon" : "Collapse ribbon"));
-    collapseBtn.title = hide ? "Show ribbon" : "Collapse ribbon";
+    labelKeys(collapseBtn, "ribbon", hide ? "Show ribbon" : "Collapse ribbon");
   }
   const tablist = h("div.ed-rb-tabs", { role: "tablist", "aria-label": "Ribbon" }, ...tabBtns);
   tablist.addEventListener("keydown", (e) => {
@@ -131,7 +134,7 @@ export function createZoom({ storageKey, onChange, extras = [] }) {
   });
   const stepBtn = (dir, icon, label) => h("button.ed-zoom-step", { type: "button", title: label, "aria-label": label, onclick: () => step(dir) }, svgIcon(ICONS[icon]));
   const bar = h("span.ed-zoom", ...extras, extras.length ? h("span.ed-zoom-sep", { "aria-hidden": "true" }) : null,
-    stepBtn(-1, "minus", "Zoom out (Ctrl+−)"), range, stepBtn(1, "plus", "Zoom in (Ctrl+=)"), h("span.ed-zoom-box", input, menu));
+    labelKeys(stepBtn(-1, "minus", "Zoom out"), "zoomOut"), range, labelKeys(stepBtn(1, "plus", "Zoom in"), "zoomIn"), h("span.ed-zoom-box", input, menu));
   function show() {
     range.value = String(toSlider(zoom));
     range.setAttribute("aria-valuetext", `${Math.round(zoom * 100)}%`);
