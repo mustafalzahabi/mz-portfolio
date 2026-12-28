@@ -329,6 +329,34 @@ export function prefersReducedMotion() {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/**
+ * An in-app modal with buttons (never the browser's alert or confirm).
+ * choices: [value, label, kind = "ghost"]. Resolves to the chosen value, or null on Esc.
+ */
+export function choiceDialog(title, content, choices) {
+  return new Promise((resolve) => {
+    const dialog = h("dialog.ed-dialog",
+      h("form", { method: "dialog" },
+        h("h2", title),
+        ...[].concat(content),
+        h("div.ed-row", choices.map(([value, label, kind = "ghost"]) =>
+          h(`button.btn.btn-${kind}`, { type: "button", onclick: () => { dialog.close(); resolve(value); } }, label))),
+      ),
+    );
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(null);
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
+}
+
+/** Asks before something that can't be undone: true when `yes` is chosen. */
+export async function ask(title, text, yes, no = "Cancel") {
+  return (await choiceDialog(title, text ? h("p", text) : [], [["no", no], ["yes", yes, "primary"]])) === "yes";
+}
+
 let toastTimer = null;
 export function toast(message, kind = "info") {
   let el = document.getElementById("mz-toast");

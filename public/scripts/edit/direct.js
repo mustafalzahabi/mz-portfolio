@@ -42,7 +42,14 @@ export function stripInput(path, [key, label, kind = "text", placeholder = ""], 
   });
   input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
   if (kind === "date") attachDatePicker(input, { present: key === "endDate" });
-  return h("label.ed-strip-field", { "data-key": key }, h("span.ed-strip-label", label), input);
+  return h("label.ed-strip-field", { "data-key": key }, h("span.ed-strip-label", label), svgIcon(ICONS[fieldIcon(key, kind)]), input);
+}
+
+/** The icon in front of a detail still to fill in (Website, Location, Score…). */
+function fieldIcon(key, kind) {
+  return { url: "link", image: "image", location: "pin", email: "mail", phone: "phone", score: "star", fluency: "zap", level: "zap",
+    type: "tag", area: "doc", studyType: "doc", keywords: "tag", courses: "list", roles: "user", highlights: "list" }[key]
+    || { date: "clock", url: "link", email: "mail", tel: "phone", list: "tag", textarea: "doc" }[kind] || "pencil";
 }
 
 /** Dates typed where they're shown: one date, or a start – end range (empty end = present). */
@@ -122,14 +129,25 @@ export function fieldStrip(basePath, fields, shown, { skip = [] } = {}) {
     const [key, label, kind] = f;
     if (shown.has(key) || skip.includes(key)) continue;
     const path = [...basePath, key];
-    if (kind === "list") strip.appendChild(chipList(path, { label }));
-    else if (kind === "textarea") {
+    if (kind === "list") {
+      const box = chipList(path, { label, placeholder: label });
+      box.prepend(svgIcon(ICONS[fieldIcon(key, kind)]));
+      strip.appendChild(box);
+    } else if (kind === "textarea") {
       // Not on the page yet: a typed line right here
       const p = h("p.ed-strip-text");
       editInPlace(p, { placeholder: label, multiline: true, read: () => getPath(ed.resume, path) ?? "", write: (v) => { setPath(ed.resume, path, v); changed(); } });
       p.textContent = String(getPath(ed.resume, path) ?? "");
       strip.appendChild(h("div.ed-strip-wide", h("span.ed-strip-label", label), p));
-    } else strip.appendChild(stripInput(path, f));
+    } else {
+      // a quiet property: its icon and its name until it's filled in; the format in the tooltip
+      const field = stripInput(path, f);
+      const input = field.querySelector("input");
+      if (f[3]) input.title = `${label}, like ${f[3]}`;
+      input.placeholder = label.replace(/ \(.*\)$/, "");
+      input.size = Math.max(6, Math.min(36, (input.value || input.placeholder).length + 1));
+      strip.appendChild(field);
+    }
   }
   return strip.children.length ? strip : null;
 }

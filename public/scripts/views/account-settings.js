@@ -13,7 +13,7 @@
 //   Data         download resume.json, sign out everywhere, forget this device
 // ============================================================================
 
-import { h, svgIcon, toast, copyText, downloadFile } from "../utils.js";
+import { h, svgIcon, toast, copyText, downloadFile, ask } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { BASE_PATH } from "../router.js";
 import { SECTIONS } from "../template.js";
@@ -115,7 +115,7 @@ function groups(redraw) {
           `One account${account.linkedAt ? ` since ${new Date(account.linkedAt).toLocaleDateString()}` : ""}: either sign-in opens it.`),
         settingRow("Show my name and photo from", segmented([["github", "GitHub"], ["google", "Google"]], prefs.primary, (v) => savePrefs({ primary: v }).then(redraw), "Primary account")),
         h("div.ed-set-actions", button("Unlink", busy(async () => {
-          if (!confirm("Unlink GitHub and Google? Each keeps its own portfolio. Publish once afterwards so visitors stop seeing them combined.")) return;
+          if (!await ask("Unlink GitHub and Google?", "Each keeps its own portfolio. Publish once afterwards so visitors stop seeing them combined.", "Unlink")) return;
           await unlinkAccount();
           toast("Unlinked.");
         }, redraw))))
@@ -207,8 +207,8 @@ function groups(redraw) {
       title: "Drafts",
       desc: "Unpublished changes, kept automatically on this device, and in your account when you save them there.",
       body: h("div.ed-set-body",
-        settingRow("On this device", button("Clear", () => {
-          if (!confirm("Clear the unpublished changes kept on this device?")) return;
+        settingRow("On this device", button("Clear", async () => {
+          if (!await ask("Clear the unpublished changes kept on this device?", "", "Clear")) return;
           for (const k of ["mz-editor-draft", "mz-editor-post-draft"]) {
             try {
               localStorage.removeItem(k);
@@ -219,7 +219,7 @@ function groups(redraw) {
           toast("Cleared.");
         })),
         settingRow(`Saved in your account`, button("Delete", busy(async () => {
-          if (!confirm("Delete the draft saved in your account?")) return;
+          if (!await ask("Delete the draft saved in your account?", "", "Delete")) return;
           await storage().clearDraft();
           toast("Deleted.");
         }, redraw)))),
@@ -295,8 +295,8 @@ function groups(redraw) {
         dialog?.close();
         signOut();
       }, "ghost", "logout")),
-      settingRow("Forget this device", button("Forget", () => {
-        if (!confirm("Sign out and remove everything this site kept in this browser (drafts, cached portfolios, preferences)?")) return;
+      settingRow("Forget this device", button("Forget", async () => {
+        if (!await ask("Forget this device?", "You're signed out, and everything this site kept in this browser goes: drafts, cached portfolios, preferences.", "Forget")) return;
         signOutAll();
         try {
           for (const k of Object.keys(localStorage)) if (k.startsWith("mz-")) localStorage.removeItem(k);

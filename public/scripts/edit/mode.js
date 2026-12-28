@@ -498,7 +498,7 @@ const tabPath = (i) => {
   return ["meta", "mz-portfolio-config", ...(Array.isArray(c) ? [0] : []), "tabs", i];
 };
 
-async function addTab(kind = "text") {
+async function addTab() {
   const list = tabsList();
   if (list.length >= 8) return toast("A portfolio can have up to 8 extra tabs.", "error");
   const labels = new Set(list.map((t) => t?.label));
@@ -506,9 +506,8 @@ async function addTab(kind = "text") {
   for (let n = 2; labels.has(label); n++) label = `New tab ${n}`;
   list.push({ label, type: "markdown", content: "" });
   ed.tabIndex = list.length - 1;
-  // a text tab: its name is selected in the tab, ready to type over; a web page: the address first
-  if (kind === "web") ed.newTabWeb = true;
-  else ed.renameNewTab = true;
+  // its name is selected in the tab, ready to type over; the empty tab offers Code or A website
+  ed.renameNewTab = true;
   changed();
   await rerenderNow();
   const t = cfg().tabs.find((x) => x.index === ed.tabIndex);
@@ -518,7 +517,7 @@ async function addTab(kind = "text") {
 /**
  * The tabs in the header, while editing: like a browser's. × on a tab you added deletes it (an
  * empty one at once, one with content after asking); the Blog tab has an eye instead, which hides
- * it (View → Tabs shows it again); Home stays. A + at the end adds a text tab or a web page.
+ * it (View → Tabs shows it again); Home stays. The + at the end adds a tab and opens it.
  */
 function decorateTabsNav() {
   syncTabsGroup();
@@ -541,16 +540,8 @@ function decorateTabsNav() {
       onclick: () => (isBlog ? hideBlog() : deleteTab(t.index)),
     }, svgIcon(isBlog ? ICONS.eyeOff : ICONS.close)));
   }
-  const choice = (title, note) => h("span.ed-size-item", h("strong", title), h("small", note));
-  inner.appendChild(dropdown({
-    button: h("button.ed-tab-new", { type: "button", title: "New tab", "aria-label": "New tab" }, svgIcon(ICONS.plus)),
-    label: "New tab",
-    className: ".ed-tab-new-menu",
-    items: [
-      { label: choice("Text", "Write it here: formatted, Markdown or HTML"), icon: "pencil", onclick: () => addTab("text") },
-      { label: choice("Web page", "Show another site in the tab, or link to it"), icon: "globe", onclick: () => addTab("web") },
-    ],
-  }));
+  // + adds a text tab and opens it, its name ready to type; an empty tab offers Code or A website itself
+  inner.appendChild(h("button.ed-tab-new", { type: "button", title: "New tab", "aria-label": "New tab", onclick: () => addTab() }, svgIcon(ICONS.plus)));
 }
 
 /** View → Tabs: a switch for each tab that can be hidden (Blog, once there are posts). */
@@ -805,11 +796,7 @@ function decorateTab(slug) {
   }
   textModes();
   if (isWeb) showWeb(true);
-  else if (ed.newTabWeb) {
-    // "+ New tab → Web page": the address box, ready to type
-    ed.newTabWeb = false;
-    kinds[1].click();
-  } else drawOutline();
+  else drawOutline();
   ui?.where(`${raw().label || "Tab"} · ${isWeb ? "Web address" : { write: "Write", markdown: "Markdown", html: "HTML", preview: "Preview" }[tabMode()] || "Write"}`);
 }
 

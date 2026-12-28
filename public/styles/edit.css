@@ -37,24 +37,29 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  min-width: 40px;
-  height: 40px;
-  padding: 0 0.6rem;
-  border: 2px solid var(--color-b);
-  border-radius: 999px;
-  background: var(--color-c);
-  color: var(--color-b);
+  gap: 0.35rem;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--color-b);
+  color: var(--color-c);
   box-shadow: var(--shadow);
   font: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: 0.82rem;
+  font-weight: 600;
   cursor: pointer;
-  transition: transform 0.15s, background 0.15s;
+  transition: background-color 0.12s, opacity 0.12s;
 }
 
 .ed-edit:hover {
-  transform: scale(1.05);
+  background: var(--well);
+}
+
+.ed-edit .icon svg {
+  width: 15px;
+  height: 15px;
 }
 
 .ed-edit:focus-visible {
@@ -95,7 +100,7 @@
   }
 
   .is-editing .ed-host:has(> .ed-edit.is-item):hover {
-    outline: 2px dashed color-mix(in oklab, var(--color-a) 55%, transparent);
+    outline: 1px solid var(--line-strong);
     outline-offset: 4px;
   }
 }
@@ -127,26 +132,42 @@
   margin-top: 0.1rem;
 }
 
-/* "+ Add language" at the end of a section */
-.ed-add-item {
+/* "+ Add language" at the end of a section, "+ Add highlight" after a list: quiet text buttons */
+.is-editing .ed-add-item,
+.ed-add-line {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  margin-top: 0.9rem;
-  min-height: 40px;
-  padding: 0 0.9rem;
-  border: 1px dashed var(--line-strong);
-  border-radius: 999px;
+  min-height: 32px;
+  margin-top: 0.6rem;
+  margin-inline-start: -0.5rem;
+  padding: 0 0.65rem 0 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink-muted);
-  font-size: 0.9rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
 }
 
-.ed-add-item:hover {
-  border-color: var(--color-a);
+.is-editing .ed-add-item:hover,
+.ed-add-line:hover {
+  background: var(--well);
   color: var(--color-c);
 }
 
-.ed-add-item .icon svg {
+.is-editing .ed-add-item:focus-visible,
+.ed-add-line:focus-visible {
+  outline: 2px solid var(--color-a);
+  outline-offset: 0;
+}
+
+.ed-add-item .icon svg,
+.ed-add-line .icon svg {
   width: 16px;
   height: 16px;
 }
@@ -578,33 +599,32 @@
 /* ---------- typing on the page ---------- */
 
 .is-editing .ed-inline {
-  border-radius: 0.3em;
-  outline: 1.5px dashed transparent;
-  outline-offset: 3px;
+  border-radius: 6px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   cursor: text;
-  transition: outline-color 0.15s, background 0.15s;
+  transition: outline-color 0.12s, background-color 0.12s;
 }
 
 .is-editing .ed-inline:hover {
-  outline-color: color-mix(in oklab, var(--color-a) 55%, transparent);
+  background: color-mix(in oklab, var(--color-c) 5%, transparent);
 }
 
 .is-editing .ed-inline:focus {
-  outline: 2px solid var(--color-a);
-  background: color-mix(in oklab, var(--color-a) 8%, transparent);
+  outline-color: color-mix(in oklab, var(--color-a) 60%, transparent);
+  background: transparent;
 }
 
 /* touch screens: show what's editable without hover */
 @media (hover: none) {
   .is-editing .ed-inline {
-    outline-color: color-mix(in oklab, var(--color-a) 35%, transparent);
+    background: color-mix(in oklab, var(--color-c) 4%, transparent);
   }
 }
 
 .is-editing .ed-inline.is-empty::before {
   content: attr(data-placeholder);
-  color: var(--ink-muted);
-  font-style: italic;
+  color: color-mix(in oklab, var(--ink-muted) 80%, transparent);
   pointer-events: none;
 }
 
@@ -640,15 +660,16 @@
 .ed-tool {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid var(--line-soft);
-  border-radius: 50%;
+  border-radius: 8px;
   background: var(--color-b);
   color: var(--color-c);
   box-shadow: var(--shadow);
   cursor: pointer;
+  transition: background-color 0.12s, opacity 0.12s;
 }
 
 .ed-tool:hover,
@@ -711,22 +732,21 @@
   opacity: 1;
 }
 
-/* ---------- detail strip: dates, links, lists ---------- */
+/* ---------- detail strip: what's still to fill in, as quiet properties ---------- */
 
 .ed-strip {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.6rem 0.9rem;
-  margin-top: 0.85rem;
-  padding-top: 0.75rem;
-  border-top: 1px dashed var(--line-strong);
+  align-items: center;
+  gap: 0.25rem 0.35rem;
+  margin-top: 0.6rem;
+  margin-inline-start: -0.6rem;
 }
 
 .ed-strip-field,
 .ed-strip-wide {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.2rem;
   min-width: 0;
 }
 
@@ -736,43 +756,124 @@
 
 .ed-strip-label {
   color: var(--ink-muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
+.ed-strip-field > .icon {
+  display: none;
+}
+
+/* in a popover: a field with its name above */
 .ed-strip-input {
   max-width: 100%;
   min-height: 36px;
-  padding: 0.3rem 0.5rem;
+  padding: 0.3rem 0.6rem;
   border: 1px solid var(--line-soft);
-  border-radius: calc(var(--radius) * 0.6);
-  background: color-mix(in oklab, var(--color-b) 70%, transparent);
+  border-radius: 8px;
+  background: var(--color-b);
   color: var(--color-c);
   font: inherit;
   font-size: 0.9rem;
 }
 
 .ed-strip-input:focus {
-  outline: 2px solid var(--color-a);
+  outline: 2px solid color-mix(in oklab, var(--color-a) 60%, transparent);
   outline-offset: 0;
-  border-color: transparent;
+  border-color: var(--color-a);
 }
 
 .ed-strip-input[aria-invalid="true"] {
   border-color: var(--color-f);
 }
 
+/* on the page: an icon and the field's name, no box until it's hovered or typed in */
+.ed-strip > .ed-strip-field,
+.ed-strip > .ed-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  padding: 0 0.6rem;
+  border-radius: 8px;
+  color: var(--ink-muted);
+  transition: background-color 0.12s, box-shadow 0.12s;
+}
+
+.ed-strip > .ed-strip-field > .ed-strip-label,
+.ed-strip > .ed-strip-wide > .ed-strip-label,
+.ed-strip > .ed-chips > .ed-strip-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ed-strip > .ed-strip-field > .icon,
+.ed-strip > .ed-chips > .icon {
+  display: inline-grid;
+  flex: none;
+}
+
+.ed-strip .icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ed-strip > .ed-strip-field:hover,
+.ed-strip > .ed-chips:hover {
+  background: var(--well);
+}
+
+.ed-strip > .ed-strip-field:focus-within,
+.ed-strip > .ed-chips:focus-within {
+  background: var(--well);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-a) 60%, transparent);
+  color: var(--color-c);
+}
+
+.ed-strip > .ed-strip-field:has([aria-invalid="true"]) {
+  box-shadow: 0 0 0 1.5px var(--color-f);
+}
+
+.ed-strip > .ed-strip-field > .ed-strip-input,
+.ed-strip > .ed-chips > .ed-chip-input {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 0.875rem;
+}
+
+.ed-strip > .ed-chips > .ed-chip-input {
+  flex: 0 1 8rem;
+  min-width: 5rem;
+}
+
+.ed-strip > .ed-strip-field > .ed-strip-input:focus,
+.ed-strip > .ed-chips > .ed-chip-input:focus {
+  outline: none;
+}
+
+.ed-strip .ed-strip-input::placeholder,
+.ed-strip .ed-chip-input::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
 .ed-strip-text {
-  min-height: 2.2rem;
+  min-height: 32px;
   margin: 0;
-  padding: 0.3rem 0.5rem;
+  padding: 0.3rem 0.6rem;
   white-space: pre-wrap;
 }
 
 .ed-header-strip {
   justify-content: center;
+  margin-inline-start: 0;
 }
 
 @media (min-width: 900px) {
@@ -797,20 +898,21 @@
 .ed-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.15rem;
-  min-height: 32px;
+  gap: 0.1rem;
+  min-height: 28px;
   padding: 0 0.15rem 0 0.65rem;
-  border: 1px solid var(--line-soft);
+  border: 0;
   border-radius: 999px;
   background: var(--well);
+  color: var(--color-c);
   font-size: 0.85rem;
 }
 
 .ed-chip-x {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -825,26 +927,32 @@
 }
 
 .ed-chip-x .icon svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .ed-chip-input {
   flex: 1 1 8rem;
   min-width: 6rem;
-  min-height: 32px;
-  padding: 0 0.5rem;
-  border: 1px dashed var(--line-strong);
-  border-radius: 999px;
+  min-height: 28px;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--color-c);
   font: inherit;
   font-size: 0.85rem;
+  transition: background-color 0.12s;
+}
+
+.ed-chip-input:hover {
+  background: var(--well);
 }
 
 .ed-chip-input:focus {
-  outline: 2px solid var(--color-a);
-  border-style: solid;
+  outline: 2px solid color-mix(in oklab, var(--color-a) 60%, transparent);
+  outline-offset: 0;
+  background: var(--well);
 }
 
 .ed-link-add {
@@ -1070,23 +1178,23 @@
 
 .ed-date-input {
   width: 6.5rem;
-  min-height: 32px;
-  padding: 0.15rem 0.45rem;
-  border: 1px dashed var(--line-strong);
-  border-radius: calc(var(--radius) * 0.5);
-  background: transparent;
+  min-height: 28px;
+  padding: 0.1rem 0.45rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--well);
   color: inherit;
   font: inherit;
   font-size: 0.88em;
 }
 
 .ed-date-input:focus {
-  outline: 2px solid var(--color-a);
-  border-style: solid;
+  outline: 2px solid color-mix(in oklab, var(--color-a) 60%, transparent);
+  outline-offset: 0;
 }
 
 .ed-date-input[aria-invalid="true"] {
-  border-color: var(--color-f);
+  outline: 1.5px solid var(--color-f);
 }
 
 .ed-date-sep {
@@ -1269,9 +1377,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 0.7rem;
-  border: 1px solid var(--line-soft);
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--well);
   color: var(--color-c);
@@ -1282,7 +1390,7 @@
 
 .ed-toggle-chip[aria-pressed="false"] {
   background: transparent;
-  border-style: dashed;
+  border-color: var(--line-soft);
   color: var(--ink-muted);
   text-decoration: line-through;
 }
@@ -1306,7 +1414,7 @@
   margin-inline-start: 0.35rem;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 6px;
   background: transparent;
   color: var(--ink-muted);
   vertical-align: middle;
@@ -1333,27 +1441,6 @@
   .ed-line-x:focus-visible {
     opacity: 1;
   }
-}
-
-.ed-add-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 36px;
-  margin-top: 0.4rem;
-  padding: 0 0.6rem;
-  border: 1px dashed var(--line-strong);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-
-.ed-add-line:hover {
-  border-style: solid;
-  color: var(--color-c);
 }
 
 /* ---------- project images while editing: the page's slider, a ⋯ menu on each ---------- */
@@ -3325,7 +3412,7 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 /* ============================================================================
    The header tabs while editing, like a browser's: × on a tab you added
    deletes it, an eye on Blog hides it (View → Tabs shows it again); both show
-   on the open tab and on hover. A + at the end opens a short menu.
+   on the open tab and on hover. The + at the end adds a tab.
    ============================================================================ */
 .is-editing .tabs .tab.has-x { padding-inline-end: 2.1rem; }
 .is-editing .tabs .ed-tab-x {
@@ -3339,15 +3426,14 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .is-editing .tabs .ed-tab-x:hover { background: color-mix(in oklab, var(--color-c) 10%, transparent); color: var(--color-c); }
 .is-editing .tabs .ed-tab-x:focus-visible { outline: 2px solid var(--color-a); outline-offset: 0; }
 @media (hover: none) { .is-editing .tabs .ed-tab-x { opacity: 0.75; } }
-.tabs .ed-tab-new-menu { display: flex; flex: none; align-items: center; margin-inline-start: 0.25rem; }
 .tabs .ed-tab-new {
+  flex: none; align-self: center; margin-inline-start: 0.25rem;
   display: grid; place-items: center; inline-size: 32px; block-size: 32px; padding: 0;
   border: 0; border-radius: 8px; background: none; color: var(--ink-muted); cursor: pointer;
   transition: background-color 0.12s, color 0.12s;
 }
-.tabs .ed-tab-new:hover, .tabs .ed-tab-new[aria-expanded="true"] { background: color-mix(in oklab, var(--color-c) 8%, transparent); color: var(--color-c); }
+.tabs .ed-tab-new:hover { background: color-mix(in oklab, var(--color-c) 8%, transparent); color: var(--color-c); }
 .tabs .ed-tab-new:focus-visible { outline: 2px solid var(--color-a); outline-offset: 0; }
 .tabs .ed-tab-new .icon svg { inline-size: 18px; block-size: 18px; }
 .ed-rb-group[hidden] { display: none; }
-.ed-tab-new-menu .account-item { min-inline-size: 17rem; }
 @media (prefers-reduced-motion: reduce) { .is-editing .tabs .ed-tab-x, .tabs .ed-tab-new { transition: none; } }

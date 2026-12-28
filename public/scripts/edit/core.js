@@ -6,7 +6,7 @@
 // saved to a secret gist to continue on another device.
 // ============================================================================
 
-import { h, svgIcon, toast, copyText, downloadFile, slugify, parseFrontmatter, readingTime } from "../utils.js";
+import { h, svgIcon, toast, copyText, downloadFile, slugify, parseFrontmatter, readingTime, choiceDialog, ask } from "../utils.js";
 import { ICONS, logoImg } from "../icons.js";
 import { BASE_PATH } from "../router.js";
 import { CONFIG_SCHEMA, DEFAULT_CONFIG, COLOR_TOKENS, normalizeConfig, migrateLegacy, isValidColor } from "../config.js";
@@ -266,9 +266,9 @@ function itemList({ path, fields, title, addLabel, noun = "item", newItem = () =
             items.splice(i + 1, 0, structuredClone(item));
             changed({ rerender: true });
           }),
-          iconButton("close", "Remove", (e) => {
+          iconButton("close", "Remove", async (e) => {
             e.preventDefault();
-            if (isEmpty(prune(item)) || confirm(`Remove "${title(item) || `this ${noun}`}"?`)) {
+            if (isEmpty(prune(item)) || await ask(`Remove "${title(item) || `this ${noun}`}"?`, "", "Remove")) {
               items.splice(i, 1);
               setPath(ed.resume, path, items.length ? items : []);
               changed({ rerender: true });
@@ -1215,14 +1215,17 @@ function savePostDraft(p) {
   store.set(POST_DRAFT_KEY, { gistId: p.gistId, ...Object.fromEntries(POST_FIELDS.map((k) => [k, p[k]])), editedAt: new Date().toISOString() });
 }
 
-function takePostDraft(p) {
+async function takePostDraft(p) {
   const d = store.get(POST_DRAFT_KEY);
   if (!d || d.gistId !== p.gistId) return;
-  const differs = POST_FIELDS.some((k) => JSON.stringify(d[k]) !== JSON.stringify(p[k]));
-  if (differs && confirm(`You have unsaved changes to ${p.gistId ? `"${p.title}"` : "a new post"} from ${ago(d.editedAt)}. Restore them?`)) {
+  if (!POST_FIELDS.some((k) => JSON.stringify(d[k]) !== JSON.stringify(p[k]))) return;
+  const choice = await choiceDialog("Restore your unsaved changes?",
+    h("p", `You have unsaved changes to ${p.gistId ? `"${p.title}"` : "a new post"} from ${ago(d.editedAt)}.`),
+    [["discard", "Discard them"], ["restore", "Restore", "primary"]]);
+  if (choice === "restore") {
     for (const k of POST_FIELDS) if (k in d) p[k] = d[k];
     p.dirty = true;
-  } else if (differs) store.remove(POST_DRAFT_KEY);
+  } else if (choice === "discard") store.remove(POST_DRAFT_KEY);
 }
 
 /** Reads a post's file (once) and fills in its fields; a new, empty post without one. */
@@ -1237,7 +1240,7 @@ async function loadPost(post) {
   const p = post || {
     gistId: null, filename: "", slug: "", title: "", date: new Date().toISOString().slice(0, 10), tags: [], description: "", image: "", canonical: "", draft: false, body: "", isPublic: true, loaded: true,
   };
-  takePostDraft(p);
+  await takePostDraft(p);
   return p;
 }
 
@@ -1384,7 +1387,7 @@ function postEditor(panel) {
   p.save = save;
 
   const remove = async () => {
-    if (!p.gistId || !confirm(`Delete "${p.title}"? This deletes the ${storage().postNoun} and can't be undone.`)) return;
+    if (!p.gistId || !await ask(`Delete "${p.title}"?`, `This deletes the ${storage().postNoun} and can't be undone.`, "Delete")) return;
     try {
       await storage().deletePost(p);
       ed.posts = ed.posts.filter((x) => x !== p);
@@ -1429,26 +1432,6 @@ function postEditor(panel) {
 // ============================================================================
 // DIALOGS
 // ============================================================================
-
-/** A modal with buttons. Resolves to the chosen value (or null on Esc/cancel). */
-function choiceDialog(title, content, choices) {
-  return new Promise((resolve) => {
-    const dialog = h("dialog.ed-dialog",
-      h("form", { method: "dialog" },
-        h("h2", title),
-        ...[].concat(content),
-        h("div.ed-row", choices.map(([value, label, kind = "ghost"]) =>
-          h(`button.btn.btn-${kind}`, { type: "button", onclick: () => { dialog.close(); resolve(value); } }, label))),
-      ),
-    );
-    dialog.addEventListener("close", () => {
-      dialog.remove();
-      resolve(null);
-    });
-    document.body.appendChild(dialog);
-    dialog.showModal();
-  });
-}
 
 function showChanges() {
   const changes = diffSummary(ed.base || {}, prune(ed.resume));

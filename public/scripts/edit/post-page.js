@@ -7,7 +7,7 @@
 // their own, separately from the portfolio.
 // ============================================================================
 
-import { h, svgIcon, toast, slugify, readingTime } from "../utils.js";
+import { h, svgIcon, toast, slugify, readingTime, ask } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { validateField } from "../editor-core.js";
 import { markdownToText } from "../markdown.js";
@@ -200,7 +200,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   canonical.addEventListener("change", showMeta);
   showMeta();
   const remove = async () => {
-    if (!confirm(`Delete "${p.title}"? This deletes the ${storage()?.postNoun || "post"} and can't be undone.`)) return;
+    if (!await ask(`Delete "${p.title}"?`, `This deletes the ${storage()?.postNoun || "post"} and can't be undone.`, "Delete")) return;
     try {
       await storage().deletePost(p);
       ed.posts = ed.posts?.filter((x) => x !== p);
