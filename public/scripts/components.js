@@ -143,7 +143,7 @@ export function buildHeader(vm, cfg, ctx) {
   // Actions
   const actions = h("div.profile-actions");
   if (cfg.header.resume && vm.hasResume) {
-    actions.appendChild(h("button.btn.btn-primary", { type: "button", onclick: () => ctx.openResume() }, svgIcon(ICONS.doc), "Resume"));
+    actions.appendChild(h("button.btn.btn-primary", { type: "button", onclick: () => ctx.openResume(), onpointerenter: ctx.preloadResume, onfocus: ctx.preloadResume }, svgIcon(ICONS.doc), "Resume"));
   }
   const links = h("nav.profile-links", { "aria-label": "Profiles" });
   for (const key of cfg.header.links) {

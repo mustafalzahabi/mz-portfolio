@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 // ============================================================================
 // STATIC CHECKS — zero dependencies. `node tools/check.mjs` or via node --test.
 // - every relative import in public/scripts resolves
@@ -6,9 +5,14 @@ import { spawnSync } from "node:child_process";
 // - colors come only from the token block (style.css) — resume themes and
 //   the logo excepted, since they must look like their originals
 // - every @import in styles/style.css exists
+// - visitors never download the editor (scripts/edit), the AI or the resume themes
+// - index.html preloads, and sw.js caches, exactly what a visitor loads.
+//   After adding or removing a file: node tools/check.mjs --fix, and bump
+//   CACHE_NAME in sw.js
 // ============================================================================
 
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative, resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,7 +68,7 @@ function loadedStyles(entry = join(PUBLIC, "styles", "style.css")) {
   return [entry, ...parts];
 }
 
-export function checkColors(files = loadedStyles()) {
+export function checkColors(files = [...loadedStyles(), join(PUBLIC, "styles", "edit.css"), join(PUBLIC, "styles", "ai.css")]) {
   const problems = [];
   for (const file of files) {
     let src = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -92,23 +96,73 @@ export function checkCssImports(file = join(PUBLIC, "styles", "style.css")) {
   return problems;
 }
 
-/** sw.js pre-caches every loaded file, with the same ?v= as index.html. */
-export function checkSwCache() {
-  const problems = [];
-  const sw = readFileSync(join(PUBLIC, "sw.js"), "utf8");
-  const listed = [...sw.match(/const urlsToCache = \[([\s\S]*?)\];/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  const paths = new Set(listed.map((u) => u.split("?")[0]));
-  for (const u of listed) if (!existsSync(join(PUBLIC, u.split("?")[0]))) problems.push(`sw.js: cached "${u}" does not exist`);
+/** What every visitor's browser loads before anything shows: index.js and all it imports (not import(), which is on demand). */
+export function visitorScripts(entry = join(PUBLIC, "scripts", "index.js")) {
+  const seen = new Set();
+  const visit = (file) => {
+    if (seen.has(file) || !existsSync(file)) return;
+    seen.add(file);
+    for (const m of readFileSync(file, "utf8").matchAll(/^(?:import|export)\b[^;"'`(]*?(?:from\s*|import\s*)["'](\.[^"'?]+)/gm)) visit(resolve(dirname(file), m[1]));
+  };
+  visit(entry);
+  return [...seen];
+}
+
+const url = (file) => "/" + relative(PUBLIC, file).replace(/\\/g, "/");
+
+/** Visitors never download the editor or the AI: those load on demand (scripts/editing.js). */
+export function checkVisitorSize() {
+  return visitorScripts().map(url).filter((u) => /^\/scripts\/(edit|ai|resume)\//.test(u))
+    .map((u) => `${u.slice(1)}: loaded by every visitor; use import() (see scripts/editing.js)`);
+}
+
+const PRELOAD_RE = /( *<!-- preload:start[^\n]*\n)([\s\S]*?)( *<!-- preload:end -->)/;
+
+/** The page names all those files up front, so the browser fetches them together, not one import after another. */
+function preloadLinks() {
+  const css = readFileSync(join(PUBLIC, "styles", "style.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const styles = [...css.matchAll(/@import\s+(?:url\()?["']([^"')]+)/g)].map((m) => `  <link rel="preload" as="style" href="/styles/${m[1]}">\n`);
+  const scripts = visitorScripts().slice(1).map((f) => `  <link rel="modulepreload" href="${url(f)}">\n`);
+  return [...styles, ...scripts].join("");
+}
+
+export function checkPreloads() {
+  const found = readFileSync(join(PUBLIC, "index.html"), "utf8").replace(/\r\n/g, "\n").match(PRELOAD_RE);
+  return found?.[2] === preloadLinks() ? [] : ["index.html: the preload list is out of date; run node tools/check.mjs --fix"];
+}
+
+const CACHE_RE = /(const urlsToCache = \[\n)([\s\S]*?)(\n\];)/;
+
+/** sw.js pre-caches what a visitor needs offline. The rest is cached when first used. */
+function cacheList() {
   const html = readFileSync(join(PUBLIC, "index.html"), "utf8");
-  for (const m of html.matchAll(/(?:href|src)="(\/(?:styles|scripts)\/[^"]+\?v=\d+)"/g)) {
-    if (!listed.includes(m[1])) problems.push(`sw.js: index.html loads "${m[1]}" but it isn't pre-cached`);
-  }
-  const loaded = [...walk(join(PUBLIC, "scripts")).filter((f) => extname(f) === ".js"), ...loadedStyles()];
-  for (const f of loaded) {
-    const url = "/" + relative(PUBLIC, f).replace(/\\/g, "/");
-    if (!paths.has(url)) problems.push(`sw.js: "${url}" is not pre-cached`);
-  }
-  return problems;
+  const versioned = (u) => html.match(new RegExp(`"(${u.replace(/\./g, "\\.")}\\?v=\\d+)"`))?.[1] || u;
+  const fixed = ["/index.html", "/manifest.json", "/assets/images/logo.svg", "/markup/sandbox.html"];
+  return [...fixed, ...loadedStyles().map(url).map(versioned), ...visitorScripts().map(url).map(versioned)];
+}
+
+export function checkSwCache() {
+  const sw = readFileSync(join(PUBLIC, "sw.js"), "utf8").replace(/\r\n/g, "\n");
+  const listed = [...sw.match(CACHE_RE)[2].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const wanted = cacheList();
+  const fix = "; run node tools/check.mjs --fix";
+  return [
+    ...listed.filter((u) => !existsSync(join(PUBLIC, u.split("?")[0]))).map((u) => `sw.js: cached "${u}" does not exist${fix}`),
+    ...wanted.filter((u) => !listed.includes(u)).map((u) => `sw.js: "${u}" is not pre-cached${fix}`),
+    ...listed.filter((u) => !wanted.includes(u)).map((u) => `sw.js: "${u}" is pre-cached but visitors don't load it${fix}`),
+  ];
+}
+
+/** --fix: writes both generated lists (index.html's preloads, sw.js's cache). */
+function fixLists() {
+  const write = (name, re, body) => {
+    const file = join(PUBLIC, name);
+    const src = readFileSync(file, "utf8");
+    const next = src.replace(/\r\n/g, "\n").replace(re, (_, start, old, end) => start + body + end);
+    writeFileSync(file, src.includes("\r\n") ? next.replace(/\n/g, "\r\n") : next);
+  };
+  write("index.html", PRELOAD_RE, preloadLinks());
+  write("sw.js", CACHE_RE, cacheList().map((u) => `  "${u}",`).join("\n"));
 }
 
 /** Every script parses (a module that fails to parse blanks the whole page). */
@@ -123,10 +177,11 @@ export function checkSyntax() {
 }
 
 export function runAll() {
-  return { syntax: checkSyntax(), imports: checkImports(), html: checkHtml(), colors: checkColors(), cssImports: checkCssImports(), swCache: checkSwCache() };
+  return { syntax: checkSyntax(), imports: checkImports(), html: checkHtml(), colors: checkColors(), cssImports: checkCssImports(), visitorSize: checkVisitorSize(), preloads: checkPreloads(), swCache: checkSwCache() };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes("--fix")) fixLists();
   const results = runAll();
   let failed = 0;
   for (const [name, problems] of Object.entries(results)) {

@@ -25,7 +25,6 @@ import { dropdown } from "../account.js";
 import { createPostPrint } from "./post-print.js";
 
 let open = null;
-export const postEditorOpen = () => !!open;
 
 /** The modes of a post, in the title bar. */
 const POST_MODES = [

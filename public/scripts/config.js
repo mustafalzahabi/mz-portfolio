@@ -5,7 +5,6 @@
 // ============================================================================
 
 import { slugify } from "./utils.js";
-import { accentCompanions } from "./palette.js";
 
 export const SECTION_KEYS = [
   "about",
@@ -22,9 +21,6 @@ export const SECTION_KEYS = [
   "references",
   "contact",
 ];
-
-/** The defaults in styles/style.css (:root), for palette math. */
-export const DEFAULT_COLORS = { base: "#f7f5f2", core: "#1f1d1a", accent: "#2f5d62", variant: "#6c5c91", surface: "#c6dfd7", depth: "#6f9e96", optimal: "#3f8f5f", risky: "#b07a1f", fatal: "#b4483f", prime: "#3b3a5a" };
 
 export const COLOR_TOKENS = [
   "base",

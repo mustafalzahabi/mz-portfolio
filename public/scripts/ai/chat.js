@@ -6,6 +6,7 @@
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
+import { aiStyles } from "../styles.js";
 import * as ai from "./engine.js";
 import {
   greeting, chatSystem, EDIT_SYSTEM, EDIT_EXAMPLES, changeGrammar, parseChange, expandChange, splitRequest, checkChange, describeChange,
@@ -25,6 +26,7 @@ const editPrefix = () => ai.START + ai.turn("system", EDIT_SYSTEM) + EDIT_EXAMPL
 
 /** Shows the "Ask AI" button for this portfolio (null hides it). */
 export function setChatSource(getResume) {
+  if (getResume) aiStyles();
   if (!getResume) {
     fab?.remove();
     fab = null;
@@ -51,6 +53,7 @@ export function setChatSource(getResume) {
  * onApply (edit mode) applies one accepted change to the resume being edited.
  */
 export function openAiPanel(o) {
+  aiStyles();
   if (panel && panel.mode === o.mode) {
     Object.assign(panel, o);
     panel.input.focus();
@@ -108,7 +111,7 @@ async function start() {
 // Once a question is on its way, preparing again would be harmful, not just
 // wasted: the model's cache can't keep a shorter prefix of what it holds, so a
 // late "prepare" would make it re-read the whole conversation.
-let asked = { chat: false, edit: false };
+const asked = { chat: false, edit: false };
 function prepare() {
   if (!panel) return;
   renderStatus(ai.getStatus());

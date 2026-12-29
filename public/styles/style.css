@@ -1,27 +1,26 @@
 /*
  * TwOP Architecture Color Scheme
  * The only stylesheet the page links. Component styles are imported parts
- * (they must come first: @import is only valid at the top of a file).
+ * (they must come first: @import is only valid at the top of a file). The
+ * editor's and the AI's (edit.css, ai.css) load on demand: scripts/styles.js.
+ * Changed a part? Raise its ?v= here, then: node tools/check.mjs --fix
  */
 
-@import url("global.css?v=7");
-@import url("header.css?v=11");
+@import url("global.css?v=8");
+@import url("header.css?v=12");
 @import url("navbar.css?v=6");
-@import url("sections.css?v=7");
+@import url("sections.css?v=8");
 @import url("projects.css?v=6");
-@import url("detail.css?v=10");
-@import url("project-page.css?v=11");
+@import url("detail.css?v=11");
+@import url("project-page.css?v=12");
 @import url("blog.css?v=10");
-@import url("home.css?v=6");
+@import url("home.css?v=7");
 @import url("status.css?v=6");
 @import url("animations.css?v=7");
-@import url("resume-overlay.css?v=7");
-@import url("editor.css?v=7");
-@import url("account.css?v=11");
-@import url("edit.css?v=73");
+@import url("editor.css?v=8");
+@import url("account.css?v=12");
 @import url("ui.css?v=6");
 @import url("landing.css?v=6");
-@import url("ai.css?v=2");
 
 /* ============================================================================
    DESIGN TOKENS
@@ -67,7 +66,6 @@
 
   /* Typography */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-family: var(--font-sans);
   --font-family-mono: var(--font-mono);
@@ -122,7 +120,6 @@
   --well: color-mix(in oklab, var(--color-s) 70%, var(--color-d));
   --tint-a: color-mix(in oklab, var(--color-a) 12%, var(--color-b));
   --tint-v: color-mix(in oklab, var(--color-v) 14%, var(--color-b));
-  --tint-p: color-mix(in oklab, var(--color-p) 12%, var(--color-b));
   --tint-o: color-mix(in oklab, var(--color-o) 14%, var(--color-b));
   --tint-r: color-mix(in oklab, var(--color-r) 16%, var(--color-b));
   --tint-f: color-mix(in oklab, var(--color-f) 14%, var(--color-b));

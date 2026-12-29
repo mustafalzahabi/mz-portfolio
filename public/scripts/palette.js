@@ -124,16 +124,6 @@ function companionsOf(p) {
   return out;
 }
 
-/** The companions for both modes: { light: { ink, on }, dark: { ink, on } }. */
-export function accentCompanions(tokens) {
-  const res = {};
-  for (const scheme of ["light", "dark"]) {
-    const p = resolvePalette(tokens, scheme);
-    res[scheme] = p ? companionsOf({ ...p, a: p.a }) : {};
-  }
-  return res;
-}
-
 // ---------- WCAG contrast ----------
 
 function luminance(rgb) {

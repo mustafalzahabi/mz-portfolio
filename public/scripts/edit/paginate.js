@@ -8,7 +8,6 @@
 
 export const PAGE_H = 1056;
 export const GAP = 24;
-export const PERIOD = PAGE_H + GAP;
 
 /**
  * @param {Element[]} units          blocks in document order

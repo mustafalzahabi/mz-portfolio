@@ -5,7 +5,7 @@
 import { resolveImage, isGistImage } from "./images.js";
 import { templateResume } from "./template.js";
 import { completeSignIn, isSignInReturn } from "./account.js";
-import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion } from "./utils.js";
+import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion, toast } from "./utils.js";
 import { ICONS } from "./icons.js";
 import { debug } from "./log.js";
 import { BASE_PATH, parsePath, rescueRedirect, interceptLinks, navigate, isEditUrl } from "./router.js";
@@ -34,10 +34,7 @@ import {
 import { loadLanguageColors } from "./languages.js";
 import { setupAnimations, teardownAnimations } from "./animations/index.js";
 import { renderLanding } from "./views/landing.js";
-import { setChatSource } from "./ai/chat.js";
-import { renderDocs } from "./views/docs.js";
-import { setupEditing, afterRender, routeEdit, leaveEditing, setResumeTheme, isEditing, canEditResume, editResume } from "./edit/mode.js";
-import { openResumeViewer, resumeEditorOpen } from "./edit/resume-editor.js";
+import { setupEditing, afterRender, routeEdit, leaveEditing, setResumeTheme, isEditing, canEditResume, editResume, loadResumeViewer } from "./editing.js";
 import { renderPreviewEditor, getPreviewJson, analyzeResume } from "./views/preview.js";
 import {
   showLoading,
@@ -71,6 +68,9 @@ const state = {
 };
 
 let lastRoutedHref = null;
+
+/** Visitors' AI chat: its code is only loaded when AI is on (config.js). */
+const setChatSource = AI_ENABLED ? (source) => import("./ai/chat.js").then((m) => m.setChatSource(source)) : () => {};
 
 // Inside the editor's live-preview frame: no intro animations, no preview bar.
 const EMBEDDED = typeof window !== "undefined" && window.self !== window.top;
@@ -115,8 +115,16 @@ async function route() {
     leaveEditing();
     closeResume();
     resetPortfolio();
-    if (path.view === "docs") renderDocs();
-    else if (path.view === "edit") return routeEdit(navigate, path.target);
+    const { loadId } = state;
+    if (path.view === "docs") {
+      try {
+        const { renderDocs } = await import("./views/docs.js");
+        if (loadId !== state.loadId) return; // gone on to another page meanwhile
+        renderDocs();
+      } catch {
+        return showError("This page couldn't be loaded. Check your connection and try again.");
+      }
+    } else if (path.view === "edit") return routeEdit(navigate, path.target).catch(() => showError("The editor couldn't be loaded. Check your connection and try again."));
     else if (path.view === "preview") renderPreviewEditor((_, { edit }) => navigate(`${BASE_PATH}preview/view${edit ? "/edit" : ""}`));
     else renderLanding();
     focusMain();
@@ -312,6 +320,7 @@ function ctx() {
     // GitHub-backed portfolios have an RSS feed (functions/_post-meta.js)
     feedHref: /^(gh|auto):/.test(state.key || "") ? `${state.base}/feed.xml` : "",
     embedded: EMBEDDED,
+    preloadResume: () => loadResumeViewer().catch(() => {}), // about to be opened: pointed at or focused
     openResume: () => navigate(`${state.base}/resume${isEditing() ? "/edit" : ""}`),
   };
 }
@@ -531,11 +540,33 @@ function setActiveTab(name) {
 // RESUME OVERLAY (/<id>/resume)
 // ============================================================================
 
-function openResume() {
-  if (state.resumeOverlay || !state.vm?.hasResume || resumeEditorOpen()) return;
+async function openResume() {
+  if (state.resumeOverlay || !state.vm?.hasResume) return;
   const { config, vm } = state;
+  let closed = false; // before its code had loaded
+  state.resumeOverlay = () => { closed = true; };
+  const onClose = ({ quiet } = {}) => {
+    state.resumeOverlay = null;
+    if (quiet) return; // the editor took its place, or the route moved on
+    if (parsePath().sub?.name === "resume") {
+      history.replaceState(null, "", state.base + location.search);
+      lastRoutedHref = location.href;
+    }
+  };
+  let viewer;
+  try {
+    viewer = await loadResumeViewer();
+  } catch {
+    if (!closed) onClose();
+    return toast("The resume couldn't be loaded. Check your connection and try again.", "error");
+  }
+  if (closed) return;
+  if (viewer.resumeEditorOpen()) {
+    state.resumeOverlay = null;
+    return;
+  }
   // The same window as the resume editor, without the editing; Edit on your own resume
-  state.resumeOverlay = openResumeViewer({
+  state.resumeOverlay = viewer.openResumeViewer({
     resume: vm.resume,
     theme: config.resume.theme,
     login: vm.source?.type === "gh" && (!vm.source.resumeFile || vm.source.resumeFile === "resume.json") ? vm.source.id : "",
@@ -543,14 +574,7 @@ function openResume() {
     canEdit: canEditResume(),
     onEdit: editResume,
     onThemeChange: setResumeTheme,
-    onClose: ({ quiet } = {}) => {
-      state.resumeOverlay = null;
-      if (quiet) return; // the editor took its place, or the route moved on
-      if (parsePath().sub?.name === "resume") {
-        history.replaceState(null, "", state.base + location.search);
-        lastRoutedHref = location.href;
-      }
-    },
+    onClose,
   });
 }
 

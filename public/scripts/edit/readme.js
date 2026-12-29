@@ -74,18 +74,15 @@ export async function openReadmeEditor(project, { restore = null, autoSave = fal
 
   const mount = (text) => {
     state.text = text;
-    const md = markdownEditor({ value: text, label: "README.md", toHtml: (t) => readmeHtml(project, t), onInput: (t) => (state.text = t) });
-    editorSlot.replaceChildren(md.el);
-    return md;
+    editorSlot.replaceChildren(markdownEditor({ value: text, label: "README.md", toHtml: (t) => readmeHtml(project, t), onInput: (t) => (state.text = t) }).el);
   };
-  let md;
-  if (restore) md = mount(state.text);
+  if (restore) mount(state.text);
   else {
     try {
       const file = await getRepoReadme(owner, name, branch);
       Object.assign(state, { path: file.path, sha: file.sha });
       dialog.querySelector(".readme-titles code").textContent = file.path;
-      md = mount(file.text);
+      mount(file.text);
       status.textContent = "";
       saveBtn.disabled = false;
     } catch (e) {
@@ -136,7 +133,7 @@ export async function openReadmeEditor(project, { restore = null, autoSave = fal
     const latest = await getRepoReadme(owner, name, branch).catch((e) => (status.textContent = e.message, null));
     if (!latest) return;
     state.sha = latest.sha;
-    if (choice === "theirs") md = mount(latest.text);
+    if (choice === "theirs") mount(latest.text);
     else if (choice === "mine") save();
   };
 

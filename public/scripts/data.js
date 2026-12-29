@@ -18,7 +18,7 @@ import {
   listDriveFolder,
   downloadDriveFile,
 } from "./api.js";
-import { parseFrontmatter, slugify } from "./utils.js";
+import { parseFrontmatter } from "./utils.js";
 import { postFields, sortPosts } from "./posts.js";
 export { sortPosts };
 import { unpack, tabFilesOf, configOf } from "./resume-file.js";

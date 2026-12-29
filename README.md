@@ -216,7 +216,22 @@ Unauthenticated visitors get 60 GitHub API calls per hour.
 node tools/dev-server.mjs        # http://localhost:8000 — serves public/ like Cloudflare Pages
 node --test                      # unit tests + static checks (Node 20.11+, no dependencies)
 node tools/check.mjs             # static checks only
+node tools/check.mjs --fix       # after adding, removing or renaming a script or stylesheet
+npx --yes eslint@9               # names that were never imported, unused code (CI runs it too)
 ```
+
+### What loads when
+
+Visitors get only what a portfolio needs; the rest loads the first time it's used.
+
+| Loaded | What |
+| --- | --- |
+| On every page | `index.js` and everything it `import`s, `style.css` and its parts. `index.html` lists these files up front (generated), so the browser fetches them together |
+| For the owner, and on the "Try it" page | `scripts/edit/` and `edit.css`, through `scripts/editing.js` |
+| When opened | The resume window and its themes, the docs, account settings |
+| Only when AI is on (`AI_ENABLED` in `config.js`) | `scripts/ai/` and `ai.css` |
+
+So code that visitors load must never `import` from `scripts/edit/`: use `import()`, or go through `editing.js`. `tools/check.mjs` fails if it does. The service worker saves the first row for offline use, and the others once they've been used.
 
 Cloudflare Pages serves `public/index.html` for every route that isn't a file (SPA fallback), so path URLs like `/username/project/x` just work. `wrangler.toml` sets the Pages output directory to `./public`. The dev server does the same locally. Other static servers have no fallback; use `?p=username` there. Assets are linked with absolute paths (`/styles/…`), so the site must be served from the domain root.
 
@@ -232,6 +247,8 @@ public/                       Static public origin (Cloudflare Pages output)
 ├── markup/                   Other HTML: error.html, sandbox.html (isolated demo runner)
 ├── scripts/
 │   ├── index.js              Entry: PortfolioCore class → window.App
+│   ├── editing.js            Loads the editor when it's needed; the app's only way into edit/
+│   ├── styles.js             Loads the editor's and the AI's stylesheets when they're needed
 │   ├── app.js  router.js  config.js  data.js  api.js  merge.js
 │   ├── components.js  theme.js  icons.js  languages.js  markdown.js  utils.js  log.js
 │   ├── resume-file.js        resume.json as saved ⇄ as the app uses it (docs/DATA.md)
@@ -241,20 +258,22 @@ public/                       Static public origin (Cloudflare Pages output)
 │   ├── editor-core.js        Editor logic without the DOM (undo, diff, validation)
 │   ├── github.js             Gist API for the editor
 │   ├── views/                landing · docs · preview (Try it) · site-header · status
-│   ├── edit/                 mode.js (editing on the page) · core.js (draft, forms, saving)
+│   ├── edit/                 mode.js (editing on the page) · core.js (draft, settings, saving) · the windows
 │   ├── animations/           index · code-reveal
 │   └── resume/               index · helpers · themes/*.js
 ├── styles/
 │   ├── style.css             TwOP color scheme; imports the parts below
 │   └── global · header · navbar · sections · projects · detail · project-page
-│       blog · home · status · animations · resume-overlay (.css)
+│       blog · home · status · animations · editor (dialogs, shared) · account · ui
+│       landing (.css). Loaded on demand: edit.css, ai.css
 └── assets/
     ├── images/               logo.svg (logo + favicon) …
 docs/DATA.md                  Where the data lives, and the rules for changing it
 tests/                        node --test (fixtures/ is test-only data)
 tools/dev-server.mjs          Local server with the same SPA fallback as Cloudflare
-tools/check.mjs               Static checks: imports, CSP-safe HTML, no stray colors, @imports
-.github/workflows/test.yml    Runs the tests on every push and PR
+tools/check.mjs               Static checks: imports, CSP-safe HTML, colors, what visitors load
+eslint.config.mjs             Lint rules: real mistakes only, no style rules
+.github/workflows/test.yml    Runs the tests and the linter on every push and PR
 wrangler.toml                 Pages settings (output dir: ./public)
 ```
 

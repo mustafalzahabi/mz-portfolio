@@ -147,35 +147,6 @@
 .account-item:hover .icon,
 .account-item:focus-visible .icon { color: var(--ink-a); }
 
-.landing-welcome {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
-  margin-bottom: 0.5rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--card);
-}
-
-.landing-welcome-text {
-  display: grid;
-  flex: 1;
-  min-width: 10rem;
-  line-height: 1.3;
-}
-
-.landing-welcome-text .muted {
-  font-size: 0.88rem;
-}
-
-.landing-welcome-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
 /* which account you're signed in with */
 .account-provider {
   display: inline-flex;

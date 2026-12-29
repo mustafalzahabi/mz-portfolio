@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { combineResumes, combinePosts, newestStore, publicSources, isBlank } from "../public/scripts/combine.js";
+import { combineResumes, combinePosts, publicSources, isBlank } from "../public/scripts/combine.js";
 import { normalizeConfig } from "../public/scripts/config.js";
 
 const gh = (resume, updatedAt = "2026-01-01T00:00:00Z") => ({ store: "github", resume, updatedAt });
@@ -68,8 +68,7 @@ test("posts: union, same slug keeps the newer copy, filtered by store", () => {
   assert.deepEqual(combinePosts(lists, { posts: "github" }).map((p) => p.slug), ["b", "a"]);
 });
 
-test("newestStore and isBlank", () => {
-  assert.equal(newestStore([gh({ a: 1 }), gd({ a: 1 })]), "google");
+test("isBlank", () => {
   assert.equal(isBlank({ a: "", b: [] }), true);
   assert.equal(isBlank([0]), false);
 });

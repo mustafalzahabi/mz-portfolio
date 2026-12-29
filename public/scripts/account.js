@@ -7,6 +7,7 @@
 // #access_token=…&state=… (see google.js).
 // ============================================================================
 
+import { editorStyles } from "./styles.js";
 import { h, svgIcon, toast } from "./utils.js";
 import { ICONS, logoImg } from "./icons.js";
 import { BASE_PATH } from "./router.js";
@@ -172,7 +173,7 @@ export function offerLink() {
 
 /** Opens Account settings (loaded when first needed). */
 export function openAccountSettings(group) {
-  import("./views/account-settings.js").then((m) => m.openAccountSettings(group)).catch((e) => toast(e.message, "error"));
+  Promise.all([import("./views/account-settings.js"), editorStyles()]).then(([m]) => m.openAccountSettings(group)).catch((e) => toast(e.message, "error"));
 }
 
 export function signOut() {

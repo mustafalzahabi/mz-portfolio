@@ -161,13 +161,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     ];
     return h("div.ed-doc-entry", { dataset: { section: s.key, index: String(i) } }, head, metaLine, ...body);
   }
-  const tool = (icon, label, enabled, onclick, cls = "") => h(`button.ed-doc-tool${cls}`, { type: "button", contenteditable: "false", "aria-label": label, title: label, disabled: !enabled, onclick }, svgIcon(ICONS[icon]));
-  const move = (key, from, to) => {
-    const items = doc()[key];
-    const [x] = items.splice(from, 1);
-    items.splice(to, 0, x);
-    changed();
-  };
   const addItem = (key, focus = true) => {
     if (!Array.isArray(doc()[key])) doc()[key] = [];
     doc()[key].push({});
@@ -1322,7 +1315,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     prevStatus();
     queueMicrotask(showSave);
   };
-  const toggleRibbon = (show) => win.toggleRibbon(show);
 
   // ---------- navigation: Bookmarks (sections) or Pages (the sheets), like a PDF reader ----------
   let navView = remember("mz-doc-nav-view") === "pages" ? "pages" : "bookmarks";
@@ -1415,7 +1407,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   function toggleNav(show) {
     win.toggleNav(show);
   }
-
 
   // ---------- print preview ----------
   const status = h("p.ed-re-status", { role: "status", "aria-live": "polite" });

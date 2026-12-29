@@ -8,16 +8,6 @@
   padding: 1.25rem 0 2rem;
 }
 
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  justify-self: start;
-  min-height: 44px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
 .detail-head {
   display: grid;
   gap: 0.6rem;
@@ -37,45 +27,6 @@
 .detail-meta {
   color: var(--ink-muted);
   font-size: 0.92rem;
-}
-
-.detail-lead {
-  max-width: var(--reading-width);
-  font-size: 1.1rem;
-}
-
-.detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
-}
-
-.detail-layout {
-  display: grid;
-  gap: 1.5rem;
-  min-width: 0;
-}
-
-.detail-main {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
-
-.detail-main > h2 {
-  font-size: 1.2rem;
-}
-
-.detail-aside {
-  display: grid;
-  gap: 1rem;
-  align-content: start;
-}
-
-.aside-title {
-  font-size: 0.95rem;
 }
 
 .post-cover {
@@ -281,21 +232,10 @@
 }
 
 @media (min-width: 900px) {
-  .detail-layout {
-    grid-template-columns: minmax(0, 1fr) 17rem;
-    gap: 2.5rem;
-  }
 
   .detail {
     padding-top: 2rem;
   }
-}
-
-.post-detail > .back-link {
-  justify-self: stretch;
-  width: 100%;
-  max-width: var(--reading-width);
-  margin-inline: auto;
 }
 
 /* ---------- subtitle, banner, progress, current section ---------- */

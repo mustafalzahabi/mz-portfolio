@@ -439,8 +439,7 @@ pre {
   background: var(--well);
 }
 
-.prose pre,
-.code-sample {
+.prose pre {
   padding: 1rem;
   overflow-x: auto;
   border: 1px solid var(--line-soft);
@@ -653,9 +652,9 @@ pre {
 
 /* Grid/flex children may shrink below their content width (long URLs,
    unbroken words) instead of widening the page on small screens. */
-:where(.profile-info, .profile-details, .sections, .section, .about-grid, .about-text, .card-grid, .timeline,
-  .projects, .detail, .detail-head, .detail-layout, .detail-main, .blog, .post-list, .landing-main,
-  .docs-main, .landing-hero, .landing-features, .landing-form, .status-card, .preview-form) > * {
+:where(.profile-info, .profile-details, .sections, .section, .about-text, .card-grid, .timeline,
+  .projects, .detail, .detail-head, .blog, .post-list,
+  .docs-main, .status-card, .preview-form) > * {
   min-width: 0;
   max-width: 100%;
 }

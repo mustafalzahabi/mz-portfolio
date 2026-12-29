@@ -156,28 +156,10 @@
 
 /* ---------- about ---------- */
 
-.about-grid {
-  display: grid;
-  gap: 1.25rem;
-  align-items: start;
-}
-
 .about-text {
   display: grid;
   gap: 0.75rem;
   font-size: 1.05rem;
-}
-
-.about-subtitle {
-  margin-top: 0.5rem;
-  font-size: 1.05rem;
-}
-
-@media (min-width: 900px) {
-  .about-grid {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    gap: 2rem;
-  }
 }
 
 /* ---------- skills ---------- */

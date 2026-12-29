@@ -135,11 +135,6 @@ export function combinePosts(lists, sources = {}) {
   return sortPosts([...bySlug.values()]);
 }
 
-/** Which store was updated last ("" when unknown). */
-export function newestStore(parts) {
-  return newestFirst(parts)[0]?.store || "";
-}
-
 /** The account's public addresses, as kept in the published config: { github: login, drive: folderId }. */
 export function publicSources(resume) {
   const s = configOf(resume)?.sources;

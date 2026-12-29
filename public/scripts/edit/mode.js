@@ -8,15 +8,14 @@
 // and can be saved to your account to continue on another device.
 // ============================================================================
 
-import { h, svgIcon, toast, copyText, downloadFile } from "../utils.js";
+import { h, svgIcon, toast, downloadFile } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
-import { markdownToHtml } from "../markdown.js";
 import { rbButton, rbGroup, rbMenu, remember } from "./ribbon.js";
 import { createTextEditor } from "./text-editor.js";
 import { showShortcuts as showKeys, shortcutFor, singleKeysOn, inText, tip } from "./shortcuts.js";
-import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
+import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, templateResume, blankScaffold } from "../template.js";
 import { session, storage, myPortfolioPath } from "../storage.js";
 import { exportFile } from "../resume-file.js";
 import { getGoogleToken, renewGoogleToken, googleSessionExpired, googleHome } from "../google.js";
@@ -25,7 +24,6 @@ import { normalizeConfig, AI_ENABLED } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
 import { buildSlider, lookupEmbed } from "../components.js";
-import { closeSheet, sheetOpen } from "./sheet.js";
 import { editPopover, closePopover } from "./popover.js";
 import { openResumeEditor, closeResumeEditor, resumeEditorOpen } from "./resume-editor.js";
 import { mountSiteWindow } from "./site-window.js";
@@ -56,7 +54,6 @@ function syncResumeEditor() {
   }
 }
 /** The resume viewer offers Edit on your own resume. */
-export const canEditResume = () => !!editKind();
 export function editResume() {
   // from the viewer: the editor takes its place, and closing it goes to the portfolio
   resumeFromPage = false;
@@ -70,14 +67,12 @@ import { canEditReadme, openReadmeEditor, resumeReadmeEdit } from "./readme.js";
 import { editInPlace, focusLater } from "./inline.js";
 import { editPostOnPage } from "./post-page.js";
 import { openOverlay } from "./settings-ui.js";
-import { openAiPanel, closePanel as closeAiEdit } from "../ai/chat.js";
-import { applyChange } from "../ai/prompts.js";
 import { photoEditor, imageItems, imageMenu, stripInput, fieldStrip, editIcon, inlineDates, chipList } from "./direct.js";
 import {
   ed, hooks, ago, begin, changed, undo, redo, save, saveDraft, readDraft, bindControls,
-  renderPanel, focusSetting, openPost, loadPosts, openSignIn, showChanges,
+  renderPanel, focusSetting, loadPosts, openSignIn, showChanges,
   choiceDialog, fetchOwnResume, beforeUnload, setCfg,
-  cfgFields, cfgRoot, uploadImage,
+  cfgRoot, liveStorage,
 } from "./core.js";
 
 const EMBEDDED = typeof window !== "undefined" && window.self !== window.top;
@@ -95,7 +90,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const cfg = () => normalizeConfig(ed.resume?.meta || {}).config;
 
 // ============================================================================
-// SETUP (called once by app.js)
+// SETUP (called once by editing.js, when the editor is first needed)
 // ============================================================================
 
 export function setupEditing(appApi) {
@@ -104,10 +99,11 @@ export function setupEditing(appApi) {
   hooks.onSaved = onPublished;
   addEventListener("keydown", onKeydown);
   addEventListener("beforeunload", beforeUnload);
-  // Back to the page as it was before editing: leave edit mode (runs before the app routes)
-  addEventListener("popstate", () => {
-    if (editing && !isEditUrl()) stopEditing();
-  });
+}
+
+/** Back to the page as it was before editing: leave edit mode (editing.js calls it before the app routes). */
+export function leaveIfLeft() {
+  if (editing && !isEditUrl()) stopEditing();
 }
 
 export const isEditing = () => editing;
@@ -282,15 +278,13 @@ function stopEditing() {
 }
 
 function leaveUi() {
-  closeSheet();
   closePopover();
-  closeAiEdit();
+  aiChat?.closePanel();
   document.querySelector(".ed-fab")?.remove();
   ui?.remove();
   ui = null;
   tools = null;
   ed.root = null;
-  ed.sheetRender = null;
   document.querySelector(".ed-settings-dialog")?.close();
   document.body.classList.remove("is-editing");
   bindControls({});
@@ -457,10 +451,12 @@ function newPost() {
 let settingsDialog = null;
 let staleSinceSettings = false;
 
-/** Full screen on phones; a large panel with the groups in a side menu on desktop. */
 /** "Edit with AI": accepted changes go through changed(), like any other edit (undo, drafts, publish). */
-function openAiEdit() {
-  openAiPanel({
+let aiChat = null; // ai/chat.js, once opened
+async function openAiEdit() {
+  const [chat, { applyChange }] = await Promise.all([import("../ai/chat.js"), import("../ai/prompts.js")]);
+  aiChat = chat;
+  chat.openAiPanel({
     mode: "edit",
     getResume: () => ed.resume,
     onApply: (change, request) => {
@@ -470,7 +466,10 @@ function openAiEdit() {
   });
 }
 
-/** card: the setting to open at (Design → Colors…); none opens the list of all of them. */
+/**
+ * Full screen on phones; a large panel with the groups in a side menu on desktop.
+ * card: the setting to open at (Design → Colors…); none opens the list of all of them.
+ */
 function openSettings(card = "") {
   focusSetting(card);
   const show = () => {
@@ -498,7 +497,6 @@ function openSettings(card = "") {
     },
   });
   settingsDialog = dialog;
-  ed.tab = "settings";
   ed.root = dialog;
   renderPanel();
   if (card) show();
@@ -513,11 +511,6 @@ function tabsList() {
   if (!Array.isArray(root.tabs)) root.tabs = [];
   return root.tabs;
 }
-
-const tabPath = (i) => {
-  const c = ed.resume.meta["mz-portfolio-config"];
-  return ["meta", "mz-portfolio-config", ...(Array.isArray(c) ? [0] : []), "tabs", i];
-};
 
 async function addTab() {
   const list = tabsList();
@@ -1322,7 +1315,7 @@ function enableContactDrag(details) {
 }
 
 function decorateProfile() {
-  const { vm, config } = api.state;
+  const { vm } = api.state;
   for (const section of document.querySelectorAll("#view section.section[data-section]")) {
     const key = section.dataset.section;
     section.classList.add("ed-section");
@@ -1734,8 +1727,6 @@ function resumeIndex(key, item) {
   return list.indexOf(item);
 }
 
-
-
 /** One of the page's own actions: a button in the ribbon's Project tab. */
 function addPageAction(label, icon, onclick) {
   ui?.action(label, icon, onclick);
@@ -1771,7 +1762,6 @@ function editProject(p) {
   navigate(`${api.state.base}/project/${encodeURIComponent(p.slug)}/edit`);
 }
 
-
 function addProject() {
   if (!Array.isArray(ed.resume.projects)) ed.resume.projects = [];
   const names = new Set(ed.resume.projects.map((p) => p?.name));
@@ -1789,14 +1779,12 @@ function addProject() {
   }, 450);
 }
 
-
 /** Goes to the post's own page in edit mode, where its editor opens. */
 function editPost(post) {
   const sub = parsePath().sub;
   if (sub?.name === "post" && sub.param === post.slug) return;
   navigate(`${api.state.base}/blog/${encodeURIComponent(post.slug)}/edit`);
 }
-
 
 // ============================================================================
 // TOOLBAR + BOTTOM BAR
@@ -1889,7 +1877,7 @@ function onKeydown(e) {
   if (!id) return;
   // in a field, undo and redo are the field's own; F2 only renames from outside text
   if ((id === "undo" || id === "redo" || id === "rename") && typing) return;
-  if (id === "help" && e.key === "?" && (typing || !singleKeysOn() || sheetOpen())) return;
+  if (id === "help" && e.key === "?" && (typing || !singleKeysOn())) return;
   e.preventDefault();
   if (id === "save") saveDraftKey();
   else if (id === "publish") publish();
@@ -1937,7 +1925,7 @@ export async function routeEdit(go, target) {
     // Drive portfolios live at their folder's address: find it, or create it
     try {
       const backend = storage();
-      let own = await backend.findResume(getResumeFilename());
+      const own = await backend.findResume(getResumeFilename());
       if (!own) {
         toast("Creating your portfolio in Google Drive…");
         const resume = { ...blankScaffold(), basics: { name: s.user.name || "" } };
