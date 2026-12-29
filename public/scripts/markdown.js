@@ -20,13 +20,47 @@ import { latexToMathml } from "./latex.js";
  */
 export function markdownToHtml(markdown, opts = {}) {
   const src = String(markdown || "").replace(/\r\n?/g, "\n").replace(/\t/g, "    ");
-  const ctx = {
-    baseUrl: opts.baseUrl || "",
-    rawBaseUrl: opts.rawBaseUrl || opts.baseUrl || "",
-    headingOffset: opts.headingOffset ?? 0,
-    refs: collectReferences(src),
+  return parseBlocks(stripReferences(src).split("\n"), contextOf(src, opts));
+}
+
+const contextOf = (src, opts) => ({
+  baseUrl: opts.baseUrl || "",
+  rawBaseUrl: opts.rawBaseUrl || opts.baseUrl || "",
+  headingOffset: opts.headingOffset ?? 0,
+  refs: collectReferences(src),
+});
+
+/**
+ * The same HTML in pieces, each with the Markdown it came from, for the Write
+ * view: a block nobody touched is saved exactly as it was written (see
+ * edit/text-editor.js). Math carries its LaTeX, so it can be read back.
+ * @returns {{ blocks: { html: string, md: string, gap: string }[], refs: string }}
+ *   gap: what stood before the block; refs: the link definitions ([label]: url)
+ */
+export function markdownToBlocks(markdown) {
+  const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n"); // as typed, tabs too
+  const isRef = (l) => REF_RE.test(l.replace(/\t/g, "    "));
+  const raw = lines.filter((l) => !isRef(l));
+  const src = lines.join("\n").replace(/\t/g, "    ");
+  const marks = [];
+  parseBlocks(raw.map((l) => l.replace(/\t/g, "    ")), { ...contextOf(src, {}), editable: true }, marks);
+  const blocks = [];
+  let end = 0;
+  let open = 0; // inside <details>, whose parts are one block
+  for (const { from, to, html } of marks) {
+    if (open > 0) blocks.at(-1).html += `\n${html}`;
+    else blocks.push({ html, from: end, start: from });
+    blocks.at(-1).to = to;
+    open += (html.match(/<details\b/g) || []).length - (html.match(/<\/details>/g) || []).length;
+    end = to;
+  }
+  return {
+    refs: lines.filter(isRef).join("\n"),
+    blocks: blocks.map(({ html, from, start, to }) => {
+      const gap = raw.slice(from, start).map((l) => `${l}\n`).join("");
+      return { html, md: raw.slice(start, to).join("\n"), gap: from ? `\n${gap}` : gap };
+    }),
   };
-  return parseBlocks(stripReferences(src).split("\n"), ctx);
 }
 
 // ============================================================================
@@ -65,14 +99,24 @@ const RE = {
   list: /^( *)([-*+]|\d{1,9}[.)])\s+(.*)$/,
   tableSep: /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/,
   blank: /^\s*$/,
+  summary: /^\s*(<details\b[^>]*>)?\s*<summary\b[^>]*>(.*?)<\/summary>\s*$/i,
   htmlBlock: /^\s*<\/?(div|p|center|table|section|picture|h[1-6]|details|summary)\b[^>]*>\s*$/i,
 };
 
-function parseBlocks(lines, ctx) {
+/** marks: gets { from, to, html } for each block, when its place in the source matters. */
+function parseBlocks(lines, ctx, marks = null) {
   const out = [];
   let i = 0;
+  let from = 0;
+  let seen = 0;
+  const mark = () => {
+    if (marks && out.length > seen) marks.push({ from, to: i, html: out.slice(seen).join("\n") });
+    seen = out.length;
+    from = i;
+  };
 
   while (i < lines.length) {
+    mark();
     const line = lines[i];
 
     if (RE.blank.test(line)) {
@@ -93,7 +137,7 @@ function parseBlocks(lines, ctx) {
       }
       i++; // closing fence
       if (lang === "math") {
-        out.push(`<div class="math-block">${latexToMathml(body.join("\n"), { display: true })}</div>`);
+        out.push(`<div class="math-block"${texAttr(body.join("\n"), ctx)}>${latexToMathml(body.join("\n"), { display: true })}</div>`);
         continue;
       }
       const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
@@ -155,6 +199,14 @@ function parseBlocks(lines, ctx) {
       continue;
     }
 
+    // <summary>Title</summary>, straight inside its <details> (not in a paragraph, or it wouldn't open it)
+    const summary = line.match(RE.summary);
+    if (summary) {
+      out.push(`${summary[1] ? "<details>" : ""}<summary>${renderInline(summary[2].trim(), ctx)}</summary>`);
+      i++;
+      continue;
+    }
+
     // Standalone HTML block line (<p align="center">, </div>, …) → sanitize inline
     if (RE.htmlBlock.test(line)) {
       const html = sanitizeHtml(line.trim(), ctx);
@@ -191,9 +243,13 @@ function parseBlocks(lines, ctx) {
     }
     if (para.length) out.push(`<p>${renderInline(para.join("\n"), ctx)}</p>`);
   }
+  mark();
 
   return out.join("\n");
 }
+
+/** In the Write view math is one piece (its LaTeX is edited in Markdown), and keeps its source. */
+const texAttr = (tex, ctx) => (ctx.editable ? ` data-tex="${escapeHtml(tex)}" contenteditable="false"` : "");
 
 function renderHeading(level, text, ctx) {
   const lvl = Math.min(6, Math.max(1, level + ctx.headingOffset));
@@ -383,13 +439,13 @@ export function renderInline(text, ctx = { baseUrl: "", rawBaseUrl: "", refs: {}
   s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, code) => stash(`<code>${escapeHtml(code.trim())}</code>`));
 
   // Inline math $…$ (GitHub's rule: no space just inside the dollars, no digit after)
-  s = s.replace(/(^|[^\\$])\$(?=[^\s$])((?:\\.|[^$\\\n])*?[^\s\\])\$(?![\d$])/g, (_, pre, tex) => pre + stash(latexToMathml(tex)));
+  s = s.replace(/(^|[^\\$])\$(?=[^\s$])((?:\\.|[^$\\\n])*?[^\s\\])\$(?![\d$])/g, (_, pre, tex) => pre + stash(ctx.editable ? `<span class="math-inline"${texAttr(tex, ctx)}>${latexToMathml(tex)}</span>` : latexToMathml(tex)));
 
   // Backslash escapes
   s = s.replace(/\\([\\`*_{}[\]()#+\-.!|~<>$])/g, (_, ch) => stash(escapeHtml(ch)));
 
-  // Whitelisted inline HTML (before escaping)
-  s = s.replace(/<\/?[a-z][a-z0-9]*\b[^<>]*>/gi, (tag) => {
+  // Whitelisted inline HTML (before escaping); <https://…> and <me@…> are links, below
+  s = s.replace(/<(?!https?:|[^\s@<>]+@)\/?[a-z][a-z0-9]*\b[^<>]*>/gi, (tag) => {
     const html = sanitizeTag(tag, ctx);
     return html === null ? tag : stash(html);
   });
@@ -501,10 +557,13 @@ export function markdownToText(markdown) {
 }
 
 // ============================================================================
-// HTML → MARKDOWN (the Write mode of the tab editor, and paste cleaning)
-// Covers what markdownToHtml makes: paragraphs, h1–h6, bold, italic, strike,
-// links, images, inline and fenced code, nested lists, quotes, rules, breaks.
+// HTML → MARKDOWN (the Write mode of the text editor, and paste cleaning)
+// Must cover everything markdownToHtml makes, or editing would lose it:
+// paragraphs, h1–h6, bold, italic, strike, links, images, inline and fenced
+// code, nested and task lists (with blocks inside), quotes, tables, rules,
+// breaks, details, kbd/sub/sup, and math that carries its LaTeX (data-tex).
 // Anything else keeps only its text. Pure string code: runs in Node too.
+// tests/html-to-markdown.test.mjs holds it to that.
 // ============================================================================
 
 const VOID_TAGS = new Set(["br", "hr", "img", "input", "meta", "link", "wbr", "col", "source"]);
@@ -543,60 +602,131 @@ function parseHtmlTree(html) {
   return root;
 }
 
-const mdEscape = (s) => s.replace(/([\\`*_[\]])/g, "\\$1").replace(/^(\s*)([#>+-])(?=\s)/gm, "$1\\$2").replace(/^(\s*\d+)\.(?=\s)/gm, "$1\\.");
-const textOf = (n) => (typeof n === "string" ? n : n.kids.map(textOf).join(""));
+/** Text that Markdown would read as something else gets a backslash. */
+const mdEscape = (s) => s
+  .replace(/[\\`*[\]]/g, "\\$&")
+  .replace(/_/g, (c, i) => (/\w/.test(s[i - 1] || "") && /[A-Za-z0-9]/.test(s[i + 1] || "") && s[i - 1] !== "_" ? c : "\\_"))
+  .replace(/~~/g, "\\~~")
+  .replace(/<(?=\/?[a-z!])/gi, "\\<")
+  .replace(/(^|[^\\$])\$(?=[^\s$](?:[^$\n]*[^\s])?\$(?![\d$]))/g, "$1\\$")
+  .replace(/^(\s*)([#>+-]|#{2,6})(?=\s)/gm, "$1\\$2")
+  .replace(/^(\s*\d+)([.)])(?=\s)/gm, "$1\\$2");
+const textOf = (n) => (typeof n === "string" ? n : n.tag === "br" ? "\n" : n.kids.map(textOf).join(""));
 const BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "hr", "table", "section", "article", "header", "footer", "figure", "details"]);
+const isTag = (n, ...tags) => typeof n !== "string" && tags.includes(n.tag);
+const isBlock = (n) => typeof n !== "string" && BLOCK.has(n.tag);
+const findTag = (n, tag) => (typeof n === "string" ? null : n.tag === tag ? n : n.kids.reduce((hit, k) => hit || findTag(k, tag), null));
+
+function codeMd(t) {
+  const ticks = "`".repeat(Math.max(0, ...(t.match(/`+/g) || []).map((x) => x.length)) + 1);
+  const pad = t.startsWith("`") || t.endsWith("`") ? " " : "";
+  return `${ticks}${pad}${t}${pad}${ticks}`;
+}
 
 function inlineMd(nodes) {
   let out = "";
-  for (const n of nodes) {
-    if (typeof n === "string") { out += mdEscape(n.replace(/\s+/g, " ")); continue; }
-    if (DROP_TAGS.has(n.tag)) continue;
+  nodes.forEach((n, i) => {
+    if (typeof n === "string") { out += mdEscape(n.replace(/\s+/g, " ")); return; }
+    if (n.attrs["data-tex"] !== undefined) { out += `$${n.attrs["data-tex"]}$`; return; }
+    if (DROP_TAGS.has(n.tag)) return;
     const inner = () => inlineMd(n.kids);
-    const wrap = (mark) => {
+    const wrap = (mark, tag) => {
       const s = inner();
       const t = s.trim();
       if (!t) return s;
-      return s.slice(0, s.indexOf(t[0])) + mark + t + mark + s.slice(s.lastIndexOf(t.at(-1)) + 1);
+      // *a*b isn't italic in Markdown: inside a word, the HTML tag is
+      const next = nodes[i + 1];
+      const tight = mark === "*" && (/[\w*]$/.test(out) || /^\w/.test(typeof next === "string" ? next : next ? textOf(next) : ""));
+      const [a, b] = tight ? [`<${tag}>`, `</${tag}>`] : [mark, mark];
+      return s.slice(0, s.indexOf(t[0])) + a + t + b + s.slice(s.lastIndexOf(t.at(-1)) + 1);
     };
     switch (n.tag) {
-      case "strong": case "b": out += wrap("**"); break;
-      case "em": case "i": out += wrap("*"); break;
-      case "s": case "del": case "strike": out += wrap("~~"); break;
-      case "code": { const t = textOf(n); const fence = t.includes("`") ? "``" : "`"; out += `${fence}${t}${fence}`; break; }
+      case "strong": case "b": out += wrap("**", "strong"); break;
+      case "em": case "i": out += wrap("*", "em"); break;
+      case "s": case "del": case "strike": out += wrap("~~", "s"); break;
+      case "kbd": case "sub": case "sup": out += textOf(n).trim() ? `<${n.tag}>${inner()}</${n.tag}>` : ""; break;
+      case "code": { const t = textOf(n); out += t.trim() ? codeMd(t) : t; break; }
       case "br": out += "  \n"; break;
       case "a": {
         const href = safeUrl(n.attrs.href || "") ? n.attrs.href.trim() : "";
         const label = inner().trim();
-        out += href ? `[${label || href}](${href})` : label;
+        if (href && textOf(n).trim() === href) {
+          // an address on its own links itself, unless it would run into the text around it
+          const next = nodes[i + 1];
+          const after = next === undefined ? "" : typeof next === "string" ? next : textOf(next);
+          const bare = /^https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]$/.test(href) && /(^|[\s(])$/.test(out) && /^($|[\s)]|[.,;:!?'"]($|\s))/.test(after);
+          out += bare ? href : `<${href}>`;
+        }
+        else out += href ? `[${label || href}](${/[\s()]/.test(href) ? `<${href}>` : href})` : label;
         break;
       }
       case "img": {
-        const src = safeUrl(n.attrs.src || "") ? n.attrs.src.trim() : "";
-        if (src) out += `![${(n.attrs.alt || "").replace(/[[\]]/g, "")}](${src})`;
+        const src = safeUrl(n.attrs.src || "", { allowDataImage: true }) ? n.attrs.src.trim() : "";
+        const alt = (n.attrs.alt || "").replace(/[[\]]/g, "");
+        if (src && /^\d+%?$/.test(n.attrs.width || "")) out += `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${n.attrs.width}">`;
+        else if (src) out += `![${alt}](${src})`;
         break;
       }
       default: out += BLOCK.has(n.tag) ? `\n${blocksMd(n.kids).trim()}\n` : inner();
     }
-  }
+  });
   return out;
 }
 
-function listMd(n, depth) {
+/** One line of Markdown: what a table cell or a heading can hold. */
+const lineMd = (nodes) => inlineMd(nodes).trim().replace(/\s*\n+\s*/g, " ");
+
+function listMd(n) {
   const ordered = n.tag === "ol";
   let i = Number(n.attrs.start) || 1;
-  const lines = [];
+  const items = [];
   for (const li of n.kids) {
-    if (typeof li === "string") { if (li.trim()) lines.push(`${"  ".repeat(depth)}- ${mdEscape(li.trim())}`); continue; }
-    const kids = li.tag === "li" ? li.kids : [li];
-    const nested = kids.filter((k) => typeof k !== "string" && (k.tag === "ul" || k.tag === "ol"));
-    const rest = kids.filter((k) => !nested.includes(k));
-    const text = blocksMd(rest).trim().replace(/\n+/g, " ");
-    const marker = ordered ? `${i++}.` : "-";
-    lines.push(`${"  ".repeat(depth)}${marker} ${text}`);
-    for (const sub of nested) lines.push(listMd(sub, depth + 1));
+    if (typeof li === "string" && !li.trim()) continue;
+    const kids = isTag(li, "li") ? li.kids : [li];
+    // browsers put a list nested by Tab straight in its parent list
+    if (isTag(li, "ul", "ol") && items.length) {
+      items[items.length - 1] += `\n${indent(listMd(li))}`;
+      continue;
+    }
+    const box = kids.find((k) => isTag(k, "input") && k.attrs.type === "checkbox");
+    const task = box ? `[${box.attrs.checked !== undefined ? "x" : " "}] ` : "";
+    let text = "";
+    let run = [];
+    const flush = () => {
+      const t = inlineMd(run).trim();
+      if (t) text += `${text ? "\n\n" : ""}${t}`;
+      run = [];
+    };
+    for (const k of kids) {
+      if (k === box) continue;
+      if (!isBlock(k)) { run.push(k); continue; }
+      flush();
+      const t = blocksMd([k]);
+      if (t) text += `${!text ? "" : isTag(k, "ul", "ol") ? "\n" : "\n\n"}${t}`;
+    }
+    flush();
+    items.push(`${ordered ? `${i++}.` : "-"} ${task}${indent(text).trimStart()}`);
   }
-  return lines.join("\n");
+  return items.join("\n");
+}
+const indent = (text) => text.split("\n").map((l) => (l ? `  ${l}` : l)).join("\n");
+
+function tableMd(n) {
+  const rows = [];
+  const visit = (k) => {
+    if (typeof k === "string") return;
+    if (k.tag === "tr") rows.push(k.kids.filter((c) => isTag(c, "td", "th")));
+    else if (k.tag !== "td" && k.tag !== "th") k.kids.forEach(visit);
+  };
+  n.kids.forEach(visit);
+  const width = Math.max(0, ...rows.map((r) => r.length));
+  if (!width) return "";
+  // a break stays a break; everything else is one line, and a | is not a new cell
+  const cell = (c) => (c ? inlineMd(c.kids).trim().replace(/ {2}\n/g, "<br>").replace(/\s*\n+\s*/g, " ").replace(/\|/g, "\\|") : "");
+  const line = (cells) => `| ${cells.join(" | ")} |`;
+  const fill = (r) => Array.from({ length: width }, (_, k) => cell(r[k]));
+  const align = (c) => ({ left: ":---", center: ":---:", right: "---:" })[(c?.attrs.style || "").match(/text-align:\s*(\w+)/)?.[1] || c?.attrs.align] || "---";
+  return [line(fill(rows[0])), line(Array.from({ length: width }, (_, k) => align(rows[0][k]))), ...rows.slice(1).map((r) => line(fill(r)))].join("\n");
 }
 
 function blocksMd(nodes) {
@@ -608,20 +738,24 @@ function blocksMd(nodes) {
     run = [];
   };
   for (const n of nodes) {
-    if (typeof n === "string" || !BLOCK.has(n.tag)) { run.push(n); continue; }
+    if (!isBlock(n)) { run.push(n); continue; }
     flush();
     const t = n.tag;
-    if (/^h[1-6]$/.test(t)) out.push(`${"#".repeat(Number(t[1]))} ${inlineMd(n.kids).trim()}`);
-    else if (t === "ul" || t === "ol") out.push(listMd(n, 0));
+    if (n.attrs["data-tex"] !== undefined) out.push(`\`\`\`math\n${n.attrs["data-tex"]}\n\`\`\``);
+    else if (/^h[1-6]$/.test(t)) out.push(textOf(n).trim() ? `${"#".repeat(Number(t[1]))} ${lineMd(n.kids)}` : "");
+    else if (t === "ul" || t === "ol") out.push(listMd(n));
+    else if (t === "table") out.push(tableMd(n));
     else if (t === "blockquote") out.push(blocksMd(n.kids).trim().split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n"));
-    else if (t === "pre") {
-      const code = n.kids.find((k) => typeof k !== "string" && k.tag === "code");
-      const lang = ((code?.attrs.class || n.attrs["data-lang"] || "").match(/language-([\w+#-]+)/) || [])[1] || n.attrs["data-lang"] || "";
-      const body = textOf(code || n).replace(/\n$/, "");
-      const fence = body.includes("```") ? "~~~" : "```";
+    else if (t === "details") {
+      const sum = n.kids.find((k) => isTag(k, "summary"));
+      out.push(`<details>\n${sum ? `<summary>${lineMd(sum.kids)}</summary>\n` : ""}\n${blocksMd(n.kids.filter((k) => k !== sum))}\n\n</details>`);
+    } else if (t === "pre") {
+      const code = findTag(n, "code");
+      const lang = ((code?.attrs.class || n.attrs["data-lang"] || "").match(/language-([\w+#.-]+)/) || [])[1] || n.attrs["data-lang"] || "";
+      const body = textOf(code && n.kids.filter((k) => typeof k !== "string" || k.trim()).length === 1 ? code : n).replace(/\n$/, "");
+      const fence = /^\s*```/m.test(body) ? "~~~" : "```";
       out.push(`${fence}${lang}\n${body}\n${fence}`);
     } else if (t === "hr") out.push("---");
-    else if (t === "li") out.push(`- ${blocksMd(n.kids).trim()}`);
     else out.push(blocksMd(n.kids).trim());
   }
   flush();
@@ -630,6 +764,5 @@ function blocksMd(nodes) {
 
 /** @param {string} html @returns {string} Markdown */
 export function htmlToMarkdown(html) {
-  const md = blocksMd(parseHtmlTree(html).kids);
-  return md.replace(/\n{3,}/g, "\n\n").trim();
+  return blocksMd(parseHtmlTree(html).kids).trim();
 }

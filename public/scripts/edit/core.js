@@ -24,6 +24,7 @@ import { loginUrl } from "../account.js";
 import { imageToDataUrl, IMAGE_FILES } from "../images.js";
 import { selectMenu } from "../ui.js";
 import { settingsLayout } from "./settings-ui.js";
+import { postDrafts } from "./post-drafts.js";
 
 /** "photoShape" / "two-column" → "Photo shape" / "Two column" */
 const humanize = (v) => String(v).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
@@ -31,7 +32,6 @@ const humanize = (v) => String(v).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[
 const DRAFT_KEY = "mz-editor-draft";
 const LOCAL_DRAFT_KEY = "mz-editor-draft-local"; // not saved in any account yet (the preview): kept apart, so trying things there never replaces your own draft
 const draftKey = (source) => (!source || source.type === "local" ? LOCAL_DRAFT_KEY : DRAFT_KEY);
-const POST_DRAFT_KEY = "mz-editor-post-draft";
 
 /** Set by edit/mode.js: onChange re-renders the page, onSaved reloads it from GitHub. */
 export const hooks = { onChange: () => {}, onSaved: () => {}, onStatus: () => {} };
@@ -827,13 +827,17 @@ async function loadPosts() {
 
 const POST_FIELDS = ["title", "date", "tags", "description", "image", "canonical", "draft", "body", "slug", "isPublic"];
 
+const drafts = postDrafts(store);
+const dropPostDraft = (id) => drafts.remove(id);
+
+/** False when this browser couldn't keep it. */
 function savePostDraft(p) {
-  store.set(POST_DRAFT_KEY, { gistId: p.gistId, ...Object.fromEntries(POST_FIELDS.map((k) => [k, p[k]])), editedAt: new Date().toISOString() });
+  return drafts.set(p.gistId, { gistId: p.gistId, ...Object.fromEntries(POST_FIELDS.map((k) => [k, p[k]])), editedAt: new Date().toISOString() });
 }
 
 async function takePostDraft(p) {
-  const d = store.get(POST_DRAFT_KEY);
-  if (!d || d.gistId !== p.gistId) return;
+  const d = drafts.get(p.gistId);
+  if (!d) return;
   if (!POST_FIELDS.some((k) => JSON.stringify(d[k]) !== JSON.stringify(p[k]))) return;
   const choice = await choiceDialog("Restore your unsaved changes?",
     h("p", `You have unsaved changes to ${p.gistId ? `"${p.title}"` : "a new post"} from ${ago(d.editedAt)}.`),
@@ -841,7 +845,7 @@ async function takePostDraft(p) {
   if (choice === "restore") {
     for (const k of POST_FIELDS) if (k in d) p[k] = d[k];
     p.dirty = true;
-  } else if (choice === "discard") store.remove(POST_DRAFT_KEY);
+  } else if (choice === "discard") dropPostDraft(p.gistId);
 }
 
 /** Reads a post's file (once) and fills in its fields; a new, empty post without one. */
@@ -1069,7 +1073,7 @@ export function bindControls(controls) {
 
 export {
   ed, store, ago, begin, changed, undo, redo, save, saveDraft, readDraft, computeDirty, updateStatus,
-  renderPanel, focusSetting, loadPost, loadPosts, savePostDraft, POST_DRAFT_KEY,
+  renderPanel, focusSetting, loadPost, loadPosts, savePostDraft, dropPostDraft,
   githubForPreview, openSignIn, showChanges, choiceDialog,
   fetchOwnResume, liveStorage, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
 };

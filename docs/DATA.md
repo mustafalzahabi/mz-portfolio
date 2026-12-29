@@ -40,7 +40,7 @@ Things to know:
 
 Older versions used `mz-portfolio-draft.json`, `mz-portfolio-account.json` and `mz-follows.json`, each in its own gist. They are still read, and replaced on the next save.
 
-In the browser (`localStorage`): `mz-editor-draft` is the draft of your published portfolio, `mz-editor-draft-local` one that isn't published yet, and `mz-editor-post-draft` a post. `mz-portfolio-data-*` are cached portfolios, for 30 minutes.
+In the browser (`localStorage`): `mz-editor-draft` is the draft of your published portfolio, `mz-editor-draft-local` one that isn't published yet, and `mz-editor-post-drafts` your unsaved posts, one draft for each (older versions kept only one, in `mz-editor-post-draft`; it is still read). `mz-portfolio-data-*` are cached portfolios, for 30 minutes.
 
 ## Two forms of a portfolio
 

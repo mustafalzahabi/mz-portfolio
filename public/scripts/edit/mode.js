@@ -64,7 +64,7 @@ function goToResumeEditor() {
   navigate(`${api.state.base}/resume/edit`);
 }
 import { canEditReadme, openReadmeEditor, resumeReadmeEdit } from "./readme.js";
-import { editInPlace, focusLater } from "./inline.js";
+import { editInPlace, focusLater, keepTyped } from "./inline.js";
 import { editPostOnPage } from "./post-page.js";
 import { openOverlay } from "./settings-ui.js";
 import { photoEditor, imageItems, imageMenu, stripInput, fieldStrip, editIcon, inlineDates, chipList } from "./direct.js";
@@ -99,6 +99,9 @@ export function setupEditing(appApi) {
   hooks.onSaved = onPublished;
   addEventListener("keydown", onKeydown);
   addEventListener("beforeunload", beforeUnload);
+  // phones close a background tab without a word: what's being typed is kept first
+  addEventListener("pagehide", keepTyped);
+  document.addEventListener("visibilitychange", () => document.hidden && keepTyped());
 }
 
 /** Back to the page as it was before editing: leave edit mode (editing.js calls it before the app routes). */
@@ -197,7 +200,14 @@ async function enterEditNow(kind) {
   document.querySelector(".ed-fab")?.setAttribute("disabled", "");
   ed.user = session()?.user || null;
   if (kind === "preview") {
-    if (!ed.resume || ed.source?.type !== "local") begin(structuredClone(state.data.resume || {}), { type: "local" });
+    const resume = await previewToEdit(state.data.resume || {});
+    if (stale()) return;
+    if (!resume) {
+      // closed without choosing: stay on the page, with the draft untouched
+      setEditParam(false);
+      return void api.rerender(state.data.resume);
+    }
+    if (resume !== ed.resume) begin(resume, { type: "local" });
   } else {
     let own = null;
     try {
@@ -223,6 +233,25 @@ async function enterEditNow(kind) {
   setEditParam(true, { push: true });
   mountUi(kind);
   await rerenderNow();
+}
+
+/**
+ * What the pencil edits on a preview. This browser keeps one unpublished
+ * portfolio, so an example or an imported file never replaces a draft without
+ * asking. null: closed without choosing.
+ */
+async function previewToEdit(shown) {
+  const same = (a, b) => JSON.stringify(prune(a)) === JSON.stringify(prune(b));
+  if (ed.resume && ed.source?.type === "local" && same(ed.resume, shown)) return ed.resume; // back to it, with its undo steps
+  const kept = readDraft({ local: true });
+  if (kept && !same(kept.resume, shown) && !same(kept.resume, templateResume())) {
+    const choice = await choiceDialog("Continue your draft?",
+      h("p", `You have an unpublished portfolio in this browser, edited ${ago(kept.editedAt)}. Editing this one instead replaces it.`),
+      [["replace", "Replace it"], ["draft", "Continue draft", "primary"]]);
+    if (!choice) return null;
+    if (choice === "draft") return kept.resume;
+  }
+  return structuredClone(shown);
 }
 
 /** Offers to continue a newer draft from this browser or from GitHub (another device). */
@@ -1848,7 +1877,7 @@ async function saveDraftToAccount() {
   try {
     const backend = await liveStorage();
     await backend.saveDraft(content);
-    toast(`Draft saved to ${backend.label}. Open edit mode on any device to continue.`);
+    toast(`Draft saved to ${backend.draftLabel || backend.label}. Open edit mode on any device to continue.`);
   } catch (e) {
     toast(e.message, "error");
   }

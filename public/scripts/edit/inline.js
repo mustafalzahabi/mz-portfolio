@@ -16,6 +16,21 @@ const PLAINTEXT = (() => {
   }
 })();
 
+// What's typed is stored when the field is left. A page can close before that (a reload, or a phone
+// dropping a tab in the background), so it's also stored whenever the page is hidden.
+let typing = null; // { el, keep } of the field being typed in
+
+/** `keep` stores what `el` holds so far, without leaving it. */
+export function whileTyping(el, keep) {
+  el.addEventListener("focus", () => { typing = { el, keep }; });
+  el.addEventListener("blur", () => { if (typing?.el === el) typing = null; });
+}
+
+/** Stores what's being typed right now, if anything. */
+export function keepTyped() {
+  if (typing?.el.isConnected) typing.keep();
+}
+
 /**
  * Makes `el` editable in place.
  * @param {HTMLElement} el
@@ -40,9 +55,10 @@ export function editInPlace(el, { read, write, placeholder = "", multiline = fal
   const empty = () => el.classList.toggle("is-empty", !el.textContent.trim());
   empty();
 
-  let start = "";
+  let start = ""; // before typing: what Escape goes back to
+  let stored = "";
   el.addEventListener("focus", () => {
-    start = String(read() ?? "");
+    start = stored = String(read() ?? "");
     // Show the raw value (no link, icon or formatting) while it's being typed
     if (el.textContent !== start || el.children.length) el.textContent = start;
     empty();
@@ -57,6 +73,14 @@ export function editInPlace(el, { read, write, placeholder = "", multiline = fal
   el.addEventListener("click", (e) => {
     if (e.target.closest("a")) e.preventDefault();
   });
+
+  const store = (value) => {
+    if (value === stored.trim()) return;
+    stored = value;
+    write(multiline ? value : value.replace(/\s*\n\s*/g, " "));
+  };
+  const typed = () => el.innerText.replace(/\u00a0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  whileTyping(el, () => store(typed()));
 
   let cancelled = false;
   let entered = false;
@@ -79,13 +103,12 @@ export function editInPlace(el, { read, write, placeholder = "", multiline = fal
     }
   });
   el.addEventListener("blur", () => {
-    const value = el.innerText.replace(/ /g, " ").replace(/\n{3,}/g, "\n\n").trim();
     const wasCancelled = cancelled;
     const wasEntered = entered;
     cancelled = false;
     entered = false;
+    store(wasCancelled ? start.trim() : typed()); // cancelled: only what was stored meanwhile goes back
     if (wasCancelled) return;
-    if (value !== start.trim()) write(multiline ? value : value.replace(/\s*\n\s*/g, " "));
     if (wasEntered) onEnter();
   });
 }

@@ -13,7 +13,7 @@ import { validateField } from "../editor-core.js";
 import { markdownToText } from "../markdown.js";
 import { frontmatter } from "../posts.js";
 import { storage } from "../storage.js";
-import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY, liveStorage } from "./core.js";
+import { ed, loadPost, savePostDraft, dropPostDraft, liveStorage } from "./core.js";
 import { chips, imageItems, imageMenu } from "./direct.js";
 import { attachDatePicker } from "./datepicker.js";
 import { rbButton, rbGroup, createZoom, remember, phone } from "./ribbon.js";
@@ -62,8 +62,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   showState(isNew ? "New post · not published" : "Published", isNew ? "warn" : "ok");
   const touch = () => {
     p.dirty = true;
-    savePostDraft(p);
-    showState("Draft kept on this device · not saved", "warn");
+    showState(savePostDraft(p) ? "Draft kept on this device · not saved" : "Not saved · this browser can't keep a draft", "warn");
     stats();
   };
 
@@ -204,6 +203,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     if (!await ask(`Delete "${p.title}"?`, `This deletes the ${storage()?.postNoun || "post"} and can't be undone.`, "Delete")) return;
     try {
       await (await liveStorage()).deletePost(p);
+      dropPostDraft(p.gistId);
       ed.posts = ed.posts?.filter((x) => x !== p);
       storage().forgetCache();
       toast("Post deleted.");
@@ -227,11 +227,12 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     saveBtn.disabled = true;
     showState("Saving…", "busy");
     try {
+      const draftOf = p.gistId; // a new post gets its id from the save
       const filename = isNew ? `${p.slug}.md` : p.filename;
       Object.assign(p, await (await liveStorage()).writePost(isNew ? null : p, { title: p.title, filename, content: frontmatter(p), isPublic: p.isPublic !== false }));
       if (isNew) ed.posts?.unshift(p);
       p.dirty = false;
-      store.remove(POST_DRAFT_KEY);
+      dropPostDraft(draftOf);
       storage().forgetCache();
       ed.ownResume = null;
       showState("Saved", "ok");

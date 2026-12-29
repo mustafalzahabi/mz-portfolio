@@ -2263,7 +2263,7 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-zoom-box:focus-within { border-color: var(--color-a); }
 .ed-zoom-input { inline-size: 4.2ch; block-size: 22px; padding: 0 0.15rem 0 0.35rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: end; }
 .ed-zoom-input:focus { outline: none; }
-.ed-zoom-more { display: grid; place-items: center; inline-size: 18px; block-size: 22px; padding: 0; border: 0; border-inline-start: 1px solid var(--line-soft); background: none; color: inherit; cursor: pointer; }
+.ed-zoom-more { display: grid; place-items: center; inline-size: 24px; block-size: 24px; padding: 0; border: 0; border-inline-start: 1px solid var(--line-soft); background: none; color: inherit; cursor: pointer; }
 .ed-zoom-more:hover { background: var(--tint-a); }
 .ed-zoom-more svg { inline-size: 12px; block-size: 12px; }
 .ed-zoom-menu .account-menu { min-inline-size: 6.5rem; }
@@ -2519,7 +2519,7 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-edit .ed-post-md[hidden] { display: none; }
 .ed-tab-edit .ed-post-html { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.6; white-space: pre; overflow-x: auto; }
 .ed-post-page .ed-post-cover.is-empty { min-height: 0; margin: 0; padding: 0; border: 0; background: none; display: block; }
-.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn { padding: 0 2px; min-height: 0; border: 0; background: none; font-size: 0.95rem; color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
+.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn { padding: 0 2px; min-height: 24px; border: 0; background: none; font-size: 0.95rem; color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
 .ed-post-page .ed-post-cover.is-empty .ed-image-add-btn:hover { color: var(--doc-ink); background: color-mix(in oklab, var(--doc-ink) 5%, transparent); }
 /* Website, one of the tab's modes: an address bar at the top of the same box, the site under it */
 .ed-tab-webbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }

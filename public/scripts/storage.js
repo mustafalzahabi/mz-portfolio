@@ -684,6 +684,9 @@ const accountStore = {
   },
 
   // The draft is kept in the primary store (or whichever is signed in here)
+  get draftLabel() {
+    return STORE_LABEL[writeTarget()];
+  },
   saveDraft: (content) => BACKENDS[writeTarget()].saveDraft(content),
   loadDraft: () => BACKENDS[writeTarget()].loadDraft(),
   clearDraft: () => Promise.all(STORES.filter(hasToken).map((s) => BACKENDS[s].clearDraft().catch(() => null))),

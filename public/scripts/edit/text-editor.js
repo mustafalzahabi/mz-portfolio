@@ -4,6 +4,8 @@
 // grows with its text. Used by the post window and by custom tabs, which are
 // edited right on the portfolio. Stored as Markdown; HTML typed in the HTML
 // view is kept exactly as written until the text is changed in another view.
+// Write reads back only the blocks that changed: the rest is saved exactly as
+// it was written, so opening and touching a post never rewrites it.
 //
 //   const te = createTextEditor({ body, allowHtml: true, onChange: () => save(te.content()) });
 //   page.append(...te.els);
@@ -11,11 +13,12 @@
 // ============================================================================
 
 import { h, toast, escapeHtml } from "../utils.js";
-import { markdownToHtml, htmlToMarkdown } from "../markdown.js";
+import { markdownToHtml, markdownToBlocks, htmlToMarkdown } from "../markdown.js";
 import { uploadImage } from "./core.js";
 import { rbButton } from "./ribbon.js";
 import { shortcutFor, labelKeys } from "./shortcuts.js";
 import { editPopover } from "./popover.js";
+import { whileTyping } from "./inline.js";
 
 /**
  * @param {object} o
@@ -42,17 +45,57 @@ export function createTextEditor({ body = "", html = null, allowHtml = false, vi
   const prettyHtml = (x) => x.replace(/></g, ">\n<").replace(/\n<\/(li|a|strong|em|code|s)>/g, "</$1>");
 
   const changed = () => { onEdit(); onChange(); };
+  let drawn = { html: "", text: "", refs: "", blocks: [], byHtml: new Map() }; // what Write shows, and its source
   const drawSurface = () => {
-    surface.innerHTML = text.trim() ? markdownToHtml(text) : "";
+    const { blocks, refs } = markdownToBlocks(text);
+    surface.innerHTML = blocks.map((b) => b.html).join("\n");
     surface.classList.toggle("is-empty", !text.trim());
+    const byHtml = new Map();
+    blocks.forEach((b, i) => {
+      const t = document.createElement("template");
+      t.innerHTML = b.html;
+      const key = t.content.childNodes.length === 1 && t.content.firstElementChild?.outerHTML;
+      if (key) byHtml.set(key, [...(byHtml.get(key) || []), i]);
+    });
+    drawn = { html: surface.innerHTML, text, refs, blocks, byHtml };
   };
+  /** The Write view as Markdown: untouched blocks as they were written, the others converted. */
+  function readSurface() {
+    if (surface.innerHTML === drawn.html) return drawn.text;
+    const left = new Map([...drawn.byHtml].map(([k, v]) => [k, [...v]]));
+    let out = "";
+    let last = -1; // the block before, when it's an untouched one
+    let run = ""; // text and inline elements typed outside any block
+    const add = (md, gap) => { if (md.trim()) out += out ? gap + md : md; };
+    const flush = () => {
+      if (run.trim()) { add(htmlToMarkdown(run), "\n\n"); last = -1; }
+      run = "";
+    };
+    for (const node of surface.childNodes) {
+      const html = node.outerHTML ?? escapeHtml(node.data || "");
+      const same = left.get(html);
+      if (same?.length) {
+        flush();
+        const i = same.includes(last + 1) ? same.splice(same.indexOf(last + 1), 1)[0] : same.shift();
+        const { md, gap } = drawn.blocks[i];
+        add(md, i && i === last + 1 ? gap : "\n\n");
+        last = i;
+      } else if (node.nodeType === 1 && getComputedStyle(node).display !== "inline") {
+        flush();
+        add(htmlToMarkdown(html), "\n\n");
+        last = -1;
+      } else run += html;
+    }
+    flush();
+    return drawn.refs && out ? `${out.trimEnd()}\n\n${drawn.refs}` : out;
+  }
   let timer = null;
   /** Reads the Write view back into the text. */
   const fromSurface = () => {
     clearTimeout(timer);
     if (mode !== "write") return;
-    const md = htmlToMarkdown(surface.innerHTML);
-    surface.classList.toggle("is-empty", !surface.textContent.trim() && !surface.querySelector("img, hr"));
+    const md = readSurface();
+    surface.classList.toggle("is-empty", !surface.textContent.trim() && !surface.querySelector("img, hr, table"));
     if (md === text) return;
     text = md;
     onChange();
@@ -63,6 +106,7 @@ export function createTextEditor({ body = "", html = null, allowHtml = false, vi
     timer = setTimeout(fromSurface, 250);
   });
   surface.addEventListener("blur", fromSurface);
+  whileTyping(surface, fromSurface);
   // pasted pages come in clean: only what Markdown can hold
   surface.addEventListener("paste", (e) => {
     const pasted = e.clipboardData?.getData("text/html");
