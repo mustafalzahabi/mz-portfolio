@@ -17,7 +17,8 @@ import { rbButton, rbGroup, rbMenu, remember } from "./ribbon.js";
 import { createTextEditor } from "./text-editor.js";
 import { showShortcuts as showKeys, shortcutFor, singleKeysOn, inText, tip } from "./shortcuts.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
-import { session, storage, myPortfolioPath, DRAFT_FILE as SHARED_DRAFT_FILE } from "../storage.js";
+import { session, storage, myPortfolioPath } from "../storage.js";
+import { exportFile } from "../resume-file.js";
 import { getGoogleToken, renewGoogleToken, googleSessionExpired, googleHome } from "../google.js";
 import { dropdown } from "../account.js";
 import { normalizeConfig, AI_ENABLED } from "../config.js";
@@ -79,7 +80,6 @@ import {
   cfgFields, cfgRoot, uploadImage,
 } from "./core.js";
 
-export const DRAFT_FILE = SHARED_DRAFT_FILE;
 const EMBEDDED = typeof window !== "undefined" && window.self !== window.top;
 
 let api = null; // { state, rerender(resume), setPublished(resume) } from app.js
@@ -1091,6 +1091,8 @@ function itemValue(key) {
   if (BASIC_KEYS.includes(key)) return String(b[key] || "");
   return profiles().find((p) => lower(p.network) === key)?.url || "";
 }
+/** Hiding only changes this site: said wherever something from the resume is hidden. */
+const STILL_PUBLIC = "It stays in your public resume.json, which other sites can read; delete it to take it out.";
 const itemName = (key) => BASIC_NAMES[key] || ACTION_KEYS[key] || profiles().find((p) => lower(p.network) === key)?.network || key;
 const filledKeys = () => [...BASIC_KEYS.filter((k) => itemValue(k)), ...profiles().filter((p) => p.url && p.network).map((p) => lower(p.network)), ...Object.keys(ACTION_KEYS)];
 const boxField = (path, k, list, onCommit) => {
@@ -1176,9 +1178,9 @@ function itemBox(anchor, key) {
   return editPopover(anchor, {
     title: itemName(key),
     fields,
-    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it to move it.` : filled ? "Hidden. View → Hidden shows it again." : "",
+    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it to move it.` : filled ? `Hidden. ${STILL_PUBLIC} View → Hidden shows it again.` : "",
     actions: [
-      place ? { label: "Hide", icon: "eyeOff", onclick: () => { setPlace(key, ""); changed(); } } : null,
+      place ? { label: "Hide", icon: "eyeOff", onclick: () => { setPlace(key, ""); changed(); toast(`${itemName(key)} hidden. ${STILL_PUBLIC}`); } } : null,
       filled && remove ? { label: "Delete", icon: "trash", danger: true, onclick: () => { remove(); setPlace(key, ""); changed(); } } : null,
     ],
   });
@@ -1490,7 +1492,7 @@ function toggleSection(key, hide) {
   else set.delete(key);
   setCfg(["sections", "hide"], [...set]);
   changed();
-  toast(hide ? `${SPEC[key]?.label || cap(key)} hidden. View → Hidden shows it again.` : "Section shown.");
+  toast(hide ? `${SPEC[key]?.label || cap(key)} hidden. ${STILL_PUBLIC} View → Hidden shows it again.` : "Section shown.");
 }
 
 function decorateProject(slug) {
@@ -1829,7 +1831,7 @@ function mountUi(kind) {
   if (!ed.user) ui.saveBtn.textContent = "Sign in to publish";
 }
 
-const json = () => `${JSON.stringify(prune(ed.resume), null, 2)}\n`;
+const json = () => `${JSON.stringify(exportFile(prune(ed.resume)), null, 2)}\n`;
 
 async function discardChanges() {
   const choice = await choiceDialog("Discard your changes?",

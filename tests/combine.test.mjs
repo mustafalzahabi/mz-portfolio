@@ -80,3 +80,16 @@ test("public sources: only addresses and source choices, validated; not a config
   assert.equal(publicSources({ meta: { "mz-portfolio-config": { sources: { github: "bad name!" } } } }), null);
   assert.deepEqual(normalizeConfig(resume.meta).warnings, []);
 });
+
+test("once the linked account has published, a section deleted there stays deleted", () => {
+  const cfg = { meta: { "mz-portfolio-config": { sources: { github: "octo" } } } };
+  const older = gh({ awards: [{ title: "x" }], basics: { name: "N", phone: "1" } });
+  const newer = gd({ basics: { name: "N" }, ...cfg });
+  const { resume } = combineResumes([older, newer]);
+  assert.equal(resume.awards, undefined);
+  assert.equal(resume.basics.phone, undefined);
+  // a section set to one place is still taken from there
+  assert.equal(combineResumes([older, newer], { resume: { awards: "github" } }).resume.awards[0].title, "x");
+  // the older copy being a linked one changes nothing
+  assert.ok(combineResumes([gh({ awards: [{ title: "x" }], ...cfg }), gd({ basics: { name: "N" } })]).resume.awards);
+});

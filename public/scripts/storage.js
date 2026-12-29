@@ -10,6 +10,7 @@
 //   backend.findResume(file)  → { resume, source } | null
 //   backend.readResume(src)   → { text, updatedAt }
 //   backend.writeResume(src|null, content, file) → source
+//   (both in the app's own form; resume-file.js turns it into the saved one)
 //   backend.uploadImage(src, name, dataUrl) → public image URL
 //   backend.listPosts / readPost / writePost / deletePost
 //   backend.saveDraft / loadDraft / clearDraft   (private, never public)
@@ -27,11 +28,27 @@ import {
   cachedGoogleUser, clearGoogle, driveRequest, DRIVE_UPLOAD, googleHome, setGoogleHome, getGoogleToken,
 } from "./google.js";
 import {
-  ACCOUNT_FILE, readCachedAccount, writeCachedAccount, normalizeRecord, mergeRecords, makeLinkedRecord, isLinked, recordMatches, publicSourcesOf,
+  readCachedAccount, writeCachedAccount, normalizeRecord, mergeRecords, makeLinkedRecord, isLinked, recordMatches, publicSourcesOf,
 } from "./account-link.js";
 import { combineResumes, STORES, STORE_LABEL } from "./combine.js";
+import { DRAFT_FILE, ACCOUNT_FILE, FOLLOWS_FILE, OLD_NAMES, PRIVATE_FILES, TAB_FILE } from "./files.js";
+import { pack, unpack, tabFilesOf, configOf, CONFIG_KEY } from "./resume-file.js";
 
-export const DRAFT_FILE = "mz-portfolio-draft.json";
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+/**
+ * The saved form of each resume.json, as last read or written here (by gist or
+ * file id): publishing compares with it, so only what was edited changes.
+ * { saved: the parsed file, or null when it wasn't valid JSON; names: the gist's files }
+ */
+const lastSaved = new Map();
+
+/** Uploaded images the old version used and the new one doesn't, by what `find` matches (a file name or id). */
+function droppedImages(before, after, find) {
+  const now = JSON.stringify(after);
+  const used = [...JSON.stringify(before || {}).matchAll(find)].map((m) => m[1]);
+  return [...new Set(used)].filter((x) => !now.includes(x));
+}
 
 /**
  * Who is signed in. Both providers can be at once; a linked account (one
@@ -81,8 +98,44 @@ export function myPortfolioPath() {
 }
 
 // ============================================================================
+// PRIVATE FILES — the draft, the account link and the followed blogs. The
+// names and where they live: files.js. Older versions used other names (each
+// in its own gist): those are still read, and replaced on the next save.
+// ============================================================================
+
+/** The most recently saved of several copies, by the time written in them. */
+function newestCopy(texts) {
+  const at = (t) => {
+    try {
+      const d = JSON.parse(t);
+      return String(d?.updatedAt || d?.savedAt || "");
+    } catch {
+      return "";
+    }
+  };
+  const [text] = texts.filter(Boolean).sort((a, b) => at(b).localeCompare(at(a)));
+  return text ? { text } : null;
+}
+
+// ============================================================================
 // GITHUB GISTS
 // ============================================================================
+
+/** A resume gist → the app's form of it, remembering the saved one. */
+async function openResumeGist(gist, filename) {
+  const names = Object.keys(gist.files);
+  lastSaved.set(gist.id, { saved: null, names });
+  const saved = parseResumeJson(await gistFileText(gist, filename));
+  const texts = new Map(await Promise.all(tabFilesOf(saved).filter((f) => gist.files[f]).map(async (f) => {
+    const text = await gistFileText(gist, f);
+    if (text === null) throw new Error(`"${f}" couldn't be read from GitHub.`);
+    return [f, text];
+  })));
+  lastSaved.set(gist.id, { saved, names });
+  return unpack(saved, { strict: true, file: (name) => (texts.has(name) ? { content: texts.get(name) } : null) });
+}
+
+const isPrivateGist = (g) => !g.public && PRIVATE_FILES.some((name) => g.files[name]);
 
 const gistBackend = {
   kind: "gist",
@@ -95,23 +148,40 @@ const gistBackend = {
     const gist = mine.find((g) => g.public) || mine[0];
     if (!gist) return null;
     const full = await getGist(gist.id);
+    const resume = await openResumeGist(full, filename);
     return {
-      resume: withoutPublicSources(parseResumeJson(await gistFileText(full, filename))),
+      linked: Boolean(configOf(resume)?.sources),
+      resume: withoutPublicSources(resume),
       source: { type: "gist", id: gist.id, filename, updatedAt: full.updated_at, url: full.html_url },
     };
   },
 
   async readResume(source) {
     const gist = await getGist(source.id);
-    return { updatedAt: gist.updated_at, read: async () => gistFileText(gist, source.filename) };
+    const opened = openResumeGist(gist, source.filename);
+    opened.catch(() => null); // reported by read(), if it's needed
+    await opened.catch((e) => { if (e.name !== "ResumeParseError") throw e; });
+    return { updatedAt: gist.updated_at, read: async () => json(withoutPublicSources(await opened)) };
   },
 
   async writeResume(source, content, filename) {
+    const now = new Date().toISOString();
+    const write = ({ resume, files }, name) => ({ [name]: { content: json(resume) }, ...Object.fromEntries(Object.entries(files).map(([f, text]) => [f, { content: text }])) });
     if (source) {
-      const saved = await updateGist(source.id, { files: { [source.filename]: { content } } });
+      if (!lastSaved.has(source.id)) await openResumeGist(await getGist(source.id), source.filename);
+      const { saved: before, names } = lastSaved.get(source.id);
+      const packed = pack(JSON.parse(content), { before: before || {}, now });
+      const files = write(packed, source.filename);
+      // Files this publish leaves unused: a deleted or renamed tab's, a removed image's
+      const images = droppedImages(before, packed.resume, /\/(portfolio-[\w-]+\.txt)/g);
+      for (const old of names) if (!files[old] && (TAB_FILE.test(old) || images.includes(old))) files[old] = null;
+      const saved = await updateGist(source.id, { files });
+      lastSaved.set(source.id, { saved: packed.resume, names: Object.keys(saved.files || files) });
       return { ...source, updatedAt: saved.updated_at };
     }
-    const gist = await createGist({ description: "My resume", files: { [filename]: { content } }, isPublic: true });
+    const packed = pack(JSON.parse(content), { now });
+    const gist = await createGist({ description: "My resume", files: write(packed, filename), isPublic: true });
+    lastSaved.set(gist.id, { saved: packed.resume, names: Object.keys(gist.files || {}) });
     return { type: "gist", id: gist.id, filename, updatedAt: gist.updated_at, url: gist.html_url };
   },
 
@@ -120,6 +190,7 @@ const gistBackend = {
     const filename = `${name}.txt`;
     const saved = await updateGist(source.id, { files: { [filename]: { content: dataUrl } } });
     source.updatedAt = saved.updated_at;
+    if (lastSaved.has(source.id)) lastSaved.get(source.id).names = Object.keys(saved.files || {});
     const raw = saved.files?.[filename]?.raw_url;
     if (!raw) throw new Error("GitHub didn't return a link for the uploaded image.");
     return raw;
@@ -154,28 +225,35 @@ const gistBackend = {
   postNoun: "gist",
   canBePrivate: true,
 
-  // Private files (the draft, the account link) are secret gists: unlisted, never shown on the portfolio
-  async writePrivate(name, content, description) {
+  // Private files: together in one secret gist (unlisted, never shown on the portfolio)
+  async writePrivate(name, content) {
     const gists = await listMyGists();
-    const existing = gists.find((g) => g.files[name]);
-    if (existing) await updateGist(existing.id, { files: { [name]: { content } } });
-    else await createGist({ description, files: { [name]: { content } }, isPublic: false });
+    const home = gists.find((g) => isPrivateGist(g) && g.files[name]) || gists.find(isPrivateGist);
+    const files = { [name]: { content } };
+    if (home) await updateGist(home.id, { files });
+    else await createGist({ description: "mz-portfolio private files (draft, account link, followed blogs)", files, isPublic: false });
+    await this.dropPrivate(gists, OLD_NAMES[name]);
   },
 
   async readPrivate(name) {
-    const gists = await listMyGists();
-    const found = gists.find((g) => g.files[name]);
-    if (!found) return null;
-    return { text: await gistFileText(await getGist(found.id), name) };
+    const found = (await listMyGists()).filter((g) => !g.public && (g.files[name] || g.files[OLD_NAMES[name]]));
+    return newestCopy(await Promise.all(found.map(async (g) => gistFileText(await getGist(g.id), g.files[name] ? name : OLD_NAMES[name]))));
   },
 
   async deletePrivate(name) {
     const gists = await listMyGists();
-    await Promise.all(gists.filter((g) => g.files[name]).map((g) => deleteGist(g.id)));
+    await this.dropPrivate(gists, name);
+    await this.dropPrivate(gists, OLD_NAMES[name]);
+  },
+
+  /** Takes one file out; the gist goes with its last file, never with others still in it. */
+  async dropPrivate(gists, name) {
+    await Promise.all(gists.filter((g) => !g.public && g.files[name]).map((g) =>
+      (Object.keys(g.files).length > 1 ? updateGist(g.id, { files: { [name]: null } }) : deleteGist(g.id))));
   },
 
   saveDraft(content) {
-    return this.writePrivate(DRAFT_FILE, content, "mz-portfolio draft (unpublished changes)");
+    return this.writePrivate(DRAFT_FILE, content);
   },
   loadDraft() {
     return this.readPrivate(DRAFT_FILE);
@@ -258,6 +336,33 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type });
 }
 
+/** The tab files in the portfolio folder: name → file id. */
+async function driveTabs(folderId) {
+  const files = folderId ? await driveFind(`'${folderId}' in parents and ${tagged("tab")}`) : [];
+  return new Map(files.map((f) => [f.name, f.id]));
+}
+
+/** resume.json in Drive → the app's form of it, remembering the saved one. */
+async function openResumeFile(id, folderId) {
+  lastSaved.set(id, { saved: null });
+  const saved = parseResumeJson(await download(id));
+  const names = tabFilesOf(saved);
+  const ids = names.length ? await driveTabs(folderId) : new Map();
+  const texts = new Map(await Promise.all(names.filter((n) => ids.has(n)).map(async (n) => [n, await download(ids.get(n))])));
+  lastSaved.set(id, { saved });
+  return unpack(saved, { strict: true, file: (name) => (texts.has(name) ? { content: texts.get(name) } : null) });
+}
+
+/** Writes the tab files beside resume.json. Returns the ones no longer used, to delete once resume.json is saved. */
+async function writeDriveTabs(folderId, files, before) {
+  if (!Object.keys(files).length && !tabFilesOf(before).length) return [];
+  const ids = await driveTabs(folderId);
+  await Promise.all(Object.entries(files).map(([name, text]) => (ids.has(name)
+    ? driveUpdate(ids.get(name), text, "text/plain")
+    : driveCreate({ name, parents: [folderId], mimeType: "text/plain", appProperties: { mzPortfolio: "tab" } }, text, "text/plain"))));
+  return [...ids].filter(([name]) => !(name in files)).map(([, id]) => id);
+}
+
 const driveBackend = {
   kind: "drive",
   label: "Google Drive",
@@ -267,20 +372,32 @@ const driveBackend = {
     if (!file) return null;
     const folderId = file.parents?.[0] || "";
     setGoogleHome(folderId);
+    const resume = await openResumeFile(file.id, folderId);
     return {
-      resume: withoutPublicSources(parseResumeJson(await download(file.id))),
+      linked: Boolean(configOf(resume)?.sources),
+      resume: withoutPublicSources(resume),
       source: { type: "drive", id: file.id, folderId, filename: file.name || filename, updatedAt: file.modifiedTime, url: file.webViewLink },
     };
   },
 
   async readResume(source) {
     const meta = await driveRequest(`/files/${source.id}?fields=modifiedTime`);
-    return { updatedAt: meta.modifiedTime, read: () => download(source.id) };
+    return { updatedAt: meta.modifiedTime, read: async () => json(withoutPublicSources(await openResumeFile(source.id, source.folderId))) };
   },
 
   async writeResume(source, content, filename) {
+    const now = new Date().toISOString();
     if (source) {
-      const saved = await driveUpdate(source.id, content);
+      if (!lastSaved.has(source.id)) await openResumeFile(source.id, source.folderId);
+      const before = lastSaved.get(source.id).saved || {};
+      const packed = pack(JSON.parse(content), { before, now, inlineTabs: !source.folderId });
+      const unused = await writeDriveTabs(source.folderId, packed.files, before);
+      const saved = await driveUpdate(source.id, json(packed.resume));
+      lastSaved.set(source.id, { saved: packed.resume });
+      await Promise.all(unused.map((id) => driveRequest(`/files/${id}`, { method: "DELETE" }).catch(() => null)));
+      // Images no longer used go to the Drive trash, where they can still be brought back
+      await Promise.all(droppedImages(before, packed.resume, /lh3\.googleusercontent\.com\/d\/([\w-]+)/g).map((id) =>
+        driveRequest(`/files/${id}`, { method: "PATCH", body: JSON.stringify({ trashed: true }), headers: { "Content-Type": "application/json" } }).catch(() => null)));
       return { ...source, updatedAt: saved.modifiedTime };
     }
     // First publish: a shared folder with the resume inside
@@ -290,18 +407,23 @@ const driveBackend = {
       headers: { "Content-Type": "application/json" },
     });
     await makeFolderPublic(folder.id);
-    const file = await driveCreate({ name: filename, parents: [folder.id], mimeType: "application/json", appProperties: { mzPortfolio: "resume" } }, content);
+    const packed = pack(JSON.parse(content), { now });
+    await writeDriveTabs(folder.id, packed.files, null);
+    const file = await driveCreate({ name: filename, parents: [folder.id], mimeType: "application/json", appProperties: { mzPortfolio: "resume" } }, json(packed.resume));
+    lastSaved.set(file.id, { saved: packed.resume });
     setGoogleHome(folder.id);
     return { type: "drive", id: file.id, folderId: folder.id, filename, updatedAt: file.modifiedTime, url: file.webViewLink };
   },
 
-  /** A real image file in the folder; a new file per upload so no cache shows the old one. */
+  /**
+   * A real image file in the folder; a new file per upload so no cache shows the
+   * old one. The old one stays until a publish stops using it (writeResume): what
+   * visitors see now, or another project, may still show it.
+   */
   async uploadImage(source, name, dataUrl) {
     const blob = dataUrlToBlob(dataUrl);
     const ext = blob.type.split("/")[1]?.replace("jpeg", "jpg") || "img";
-    const old = await driveFind(`'${source.folderId}' in parents and ${tagged(`image-${name}`)}`);
     const file = await driveCreate({ name: `${name}.${ext}`, parents: [source.folderId], appProperties: { mzPortfolio: `image-${name}` } }, blob, blob.type);
-    await Promise.all(old.map((f) => driveRequest(`/files/${f.id}`, { method: "DELETE" }).catch(() => null)));
     return `https://lh3.googleusercontent.com/d/${file.id}`;
   },
 
@@ -338,14 +460,20 @@ const driveBackend = {
     const [existing] = await driveFind(`name = '${name}'`, { space: "appDataFolder", fields: "id" });
     if (existing) await driveUpdate(existing.id, content);
     else await driveCreate({ name, parents: ["appDataFolder"], mimeType: "application/json" }, content);
+    await this.dropPrivate(OLD_NAMES[name]);
   },
 
   async readPrivate(name) {
-    const [found] = await driveFind(`name = '${name}'`, { space: "appDataFolder", fields: "id" });
-    return found ? { text: await download(found.id) } : null;
+    const found = await driveFind(`(name = '${name}' or name = '${OLD_NAMES[name]}')`, { space: "appDataFolder", fields: "id" });
+    return newestCopy(await Promise.all(found.map((f) => download(f.id))));
   },
 
   async deletePrivate(name) {
+    await this.dropPrivate(name);
+    await this.dropPrivate(OLD_NAMES[name]);
+  },
+
+  async dropPrivate(name) {
     const files = await driveFind(`name = '${name}'`, { space: "appDataFolder", fields: "id" });
     await Promise.all(files.map((f) => driveRequest(`/files/${f.id}`, { method: "DELETE" })));
   },
@@ -386,7 +514,6 @@ const BACKENDS = { github: gistBackend, google: driveBackend };
 const hasToken = (store) => (store === "github" ? Boolean(getToken()) : Boolean(getGoogleToken()));
 const linkedAccount = () => session()?.account || null;
 const prefs = () => linkedAccount()?.prefs;
-const CONFIG_KEY = "mz-portfolio-config";
 
 /** The store a new post / image goes to: the chosen one, else the primary, among those signed in here. */
 function writeTarget(pref) {
@@ -404,11 +531,9 @@ function withPublicSources(content, account) {
   try {
     const resume = JSON.parse(content);
     resume.meta ||= {};
-    let c = resume.meta[CONFIG_KEY];
-    if (Array.isArray(c)) c = c[0] ||= {};
-    else if (!c || typeof c !== "object") c = resume.meta[CONFIG_KEY] = {};
-    c.sources = sources;
-    return `${JSON.stringify(resume, null, 2)}\n`;
+    if (!configOf(resume)) resume.meta[CONFIG_KEY] = {};
+    configOf(resume).sources = sources;
+    return json(resume);
   } catch {
     return content;
   }
@@ -416,9 +541,8 @@ function withPublicSources(content, account) {
 
 /** The editor never sees "sources": it's written on publish from Account settings. */
 function withoutPublicSources(resume) {
-  let c = resume?.meta?.[CONFIG_KEY];
-  if (Array.isArray(c)) c = c[0];
-  if (c && typeof c === "object") delete c.sources;
+  const c = configOf(resume);
+  if (c) delete c.sources;
   return resume;
 }
 
@@ -436,7 +560,7 @@ const accountStore = {
       if (hasToken(store)) {
         try {
           const found = await BACKENDS[store].findResume(filename);
-          return { store, resume: found?.resume || null, updatedAt: found?.source.updatedAt || "", source: found?.source || null };
+          return { store, resume: found?.resume || null, linked: Boolean(found?.linked), updatedAt: found?.source.updatedAt || "", source: found?.source || null };
         } catch (e) {
           // Still signed in, so this copy is there but unreadable. Editing without
           // it would publish a portfolio with its parts missing: stop here.
@@ -468,7 +592,7 @@ const accountStore = {
   /** For "changed elsewhere" checks: the combined version and its stamp. */
   async readResume(source) {
     const found = await this.findResume(source.filename);
-    return { updatedAt: found?.source.updatedAt || "", read: async () => JSON.stringify(found?.resume || {}) };
+    return { updatedAt: found?.source.updatedAt || "", read: async () => json(found?.resume || {}) };
   },
 
   async writeResume(source, content, filename) {
@@ -606,7 +730,7 @@ export async function saveAccount(rec) {
   const record = { ...rec, updatedAt: new Date().toISOString() };
   const content = `${JSON.stringify(record, null, 2)}\n`;
   await Promise.all(STORES.filter(hasToken).map((s) =>
-    BACKENDS[s].writePrivate(ACCOUNT_FILE, content, "mz-portfolio account (links your GitHub and Google sign-ins)").catch(() => null)));
+    BACKENDS[s].writePrivate(ACCOUNT_FILE, content).catch(() => null)));
   writeCachedAccount(record);
   return record;
 }
@@ -692,8 +816,6 @@ export async function createCopyIn(store) {
 // { enabled, blogs: [{ feed, name, blogUrl, added }], removed: { feed: time } }
 // ============================================================================
 
-const FOLLOWS_FILE = "mz-follows.json";
-
 /** The synced list from every signed-in store, combined; null when there is none. */
 export async function readFollows() {
   const copies = await Promise.all(STORES.filter(hasToken).map(async (store) => {
@@ -721,5 +843,5 @@ export async function writeFollows(data) {
   const content = `${JSON.stringify({ ...data, updatedAt: new Date().toISOString() }, null, 2)}
 `;
   await Promise.all(STORES.filter(hasToken).map((s) =>
-    BACKENDS[s].writePrivate(FOLLOWS_FILE, content, "mz-portfolio followed blogs (synced between your devices)").catch(() => null)));
+    BACKENDS[s].writePrivate(FOLLOWS_FILE, content).catch(() => null)));
 }

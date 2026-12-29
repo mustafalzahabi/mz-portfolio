@@ -12,6 +12,7 @@ import { BASE_PATH } from "../router.js";
 import { CONFIG_SCHEMA, DEFAULT_CONFIG, COLOR_TOKENS, normalizeConfig, migrateLegacy, isValidColor, AI_ENABLED } from "../config.js";
 import { validateResume } from "../merge.js";
 import { parseResumeJson, getResumeFilename } from "../data.js";
+import { unpack } from "../resume-file.js";
 import { fetchGistList, fetchText } from "../api.js";
 import { markdownToHtml } from "../markdown.js";
 import { checkPalette, darkHex, fixPalette, CHECK_TOKEN } from "../palette.js";
@@ -1186,7 +1187,7 @@ function jsonPanel() {
   } }, "Apply");
   const check = () => {
     try {
-      parsed = parseResumeJson(area.value);
+      parsed = unpack(parseResumeJson(area.value));
       const unchanged = JSON.stringify(parsed) === JSON.stringify(ed.resume);
       apply.disabled = unchanged;
       status.textContent = unchanged ? "Valid. No changes yet." : "Valid. Apply to use it.";

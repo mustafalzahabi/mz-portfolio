@@ -21,6 +21,7 @@ import { STORE_LABEL } from "../combine.js";
 import { googleClientId, googleSessionExpired, getGoogleToken, renewGoogleToken } from "../google.js";
 import { repoScopeRemembered, forgetRepoScope } from "../github.js";
 import { getResumeFilename } from "../data.js";
+import { exportFile } from "../resume-file.js";
 import { session, storage, signOutOf, signOutAll, linkNow, unlinkAccount, updateAccountPrefs, createCopyIn } from "../storage.js";
 import { connectProvider, signOut } from "../account.js";
 import { settingsLayout, openOverlay, settingRow, segmented } from "../edit/settings-ui.js";
@@ -289,7 +290,7 @@ function groups(redraw) {
       settingRow("Your resume, as published", button("Download resume.json", busy(async () => {
         const found = await storage().findResume(getResumeFilename());
         if (!found) throw new Error("Nothing published yet.");
-        downloadFile("resume.json", `${JSON.stringify(found.resume, null, 2)}\n`, "application/json");
+        downloadFile("resume.json", `${JSON.stringify(exportFile(found.resume), null, 2)}\n`, "application/json");
       }, () => {}), "ghost", "download")),
       settingRow("Sign out of everything on this device", button("Sign out everywhere", () => {
         dialog?.close();

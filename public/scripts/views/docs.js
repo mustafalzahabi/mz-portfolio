@@ -6,7 +6,7 @@
 
 import { h, svgIcon, copyText, toast } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { CONFIG_SCHEMA } from "../config.js";
+import { CONFIG_SCHEMA, AI_ENABLED } from "../config.js";
 import { BASE_PATH } from "../router.js";
 import { siteHeader } from "./site-header.js";
 import { SHORTCUTS, GROUPS, CONTEXTS, keysOf, keyParts, isMac } from "../edit/shortcuts.js";
@@ -120,8 +120,8 @@ const GUIDE = [
       { id: "drafts", title: "Drafts and publishing", body: () => [
         p("Changes are a draft until you publish. The draft is kept in this browser automatically."),
         ul(
-          [h("strong", "Save draft to your account"), " (File) stores it in a secret gist named ", code("mz-portfolio-draft.json"), " on GitHub, or in the app's hidden Drive folder on Google, so you can continue on another device. It's deleted when you publish."],
-          [h("strong", "Publish"), " updates your portfolio's gist or Drive file, or creates it the first time. Empty fields are dropped. If it changed elsewhere since you opened it, you choose which version wins."],
+          [h("strong", "Save draft to your account"), " (File) stores it in a secret gist (", code("portfolio-private-draft.json"), ") on GitHub, or in the app's hidden Drive folder on Google, so you can continue on another device. It's deleted when you publish."],
+          [h("strong", "Publish"), " updates your portfolio's gist or Drive file, or creates it the first time. Only what you changed is written: fields this site doesn't use stay as they were. If it changed elsewhere since you opened it, you choose which version wins."],
         ),
       ] },
       { id: "projects", title: "Projects and GitHub", body: () => [
@@ -165,7 +165,9 @@ Write the post in **Markdown** here.`, "post.md"),
           ["Your content", [code("basics"), ", ", code("work"), ", ", code("projects"), " and the other sections"]],
           ["Portfolio settings", code("meta[\"mz-portfolio-config\"]")],
           ["Resume theme", code("meta.theme")],
+          ["Uploaded images and the text of your tabs", ["files beside it, named ", code("portfolio-…"), ". Leave them there"]],
         ]),
+        note(h("strong", "Hiding isn't deleting."), " Something you hide (a phone number, a section) no longer shows on this site, but it stays in resume.json, which is public and which other JSON Resume sites can read. Delete it to take it out."),
         p("You can copy or download the whole file from the File tab while editing."),
       ] },
       { id: "import", title: "Import a JSON Resume", body: () => [
@@ -175,13 +177,13 @@ Write the post in **Markdown** here.`, "post.md"),
         p("Signed in with one, open ", h("strong", "Account settings"), " from your avatar and connect the other (or accept the offer when you're signed in with both). Either sign-in then opens the same account, on any device."),
         ul(
           "Signing in to both is the proof they're yours. A matching email alone never links accounts.",
-          "Your portfolio combines both: each resume section comes from whichever was saved last, or the one you choose in Account settings → Sources. Posts come from both; the same post in both shows its newer copy.",
+          "Your portfolio combines both: the copy saved last counts, section by section the first time you link them, or the one you choose in Account settings → Sources. Posts come from both; the same post in both shows its newer copy.",
           "Publishing writes to both by default, so the two stay the same. Both addresses show the same portfolio.",
           "Google's sign-in lasts an hour: publishing renews it in a small window that closes itself.",
         ),
         note("The link is stored privately in your own accounts (a secret gist and Drive's hidden app folder). This site has no database."),
       ] },
-      { id: "ai", title: "AI chat and Edit with AI", body: () => [
+      ...(!AI_ENABLED ? [] : [{ id: "ai", title: "AI chat and Edit with AI", body: () => [
         p("Visitors can ask an AI about your portfolio from the ", h("strong", "Ask about …"), " button. In edit mode, ", h("strong", "Edit with AI"), " (the sparkles in the toolbar) turns requests like “add Python and move me to Berlin” into changes you accept or reject one by one."),
         ul(
           "The model (LFM2.5-1.2B, about 730 MB) runs on the visitor's own device: no account, no key, no shared limit, and nothing typed leaves the device.",
@@ -190,10 +192,10 @@ Write the post in **Markdown** here.`, "post.md"),
           "It answers only from your portfolio, and says so when something isn't there. Edit with AI covers your name, title, bio, city, contact details, current job and skills.",
         ),
         note("Turn the visitor chat off in Site settings → Content → AI chat."),
-      ] },
+      ] }]),
       { id: "drive", title: "Google Drive", body: () => [
         p("Share a ", code("resume.json"), " file, or a folder containing it, as ", h("em", "Anyone with the link"), ", then open ", code(`${host()}<file-or-folder-id>`), ". You can also paste the full Drive link into the box on the home page."),
-        note("Drive portfolios are read-only here: edit the file in Drive. Site owners need a Google API key; see the README."),
+        note("Someone else's file opens read-only. Sign in with Google to make a portfolio you can edit here. Site owners need a Google API key; see the README."),
       ] },
     ],
   },

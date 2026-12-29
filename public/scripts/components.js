@@ -128,7 +128,7 @@ export function buildHeader(vm, cfg, ctx) {
 
   // Contact details and actions: each one is a button, a text line, an entry
   // in the ⋯ menu, or not shown (header.links / header.lines / header.menu, in order)
-  const act = { share: () => sharePage(b), vcard: () => downloadVCard(vm) };
+  const act = { share: () => sharePage(b), vcard: () => downloadVCard(vm, cfg) };
   const item = (key) => contactItem(b, key, ctx, act);
   const facts = h("ul.profile-facts", { role: "list" });
   for (const key of cfg.header.lines) {
@@ -208,7 +208,9 @@ function vcardEscape(s) {
   return String(s || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
 }
 
-export function buildVCard(vm) {
+/** Only what the page shows: a hidden phone stays out, and so does the street address (never shown). */
+export function buildVCard(vm, cfg) {
+  const shown = (key) => [...cfg.header.links, ...cfg.header.lines, ...cfg.header.menu].includes(key);
   const b = vm.basics;
   const parts = b.name.split(/\s+/);
   const last = parts.length > 1 ? parts.pop() : "";
@@ -221,11 +223,11 @@ export function buildVCard(vm) {
   if (b.label) lines.push(`TITLE:${vcardEscape(b.label)}`);
   if (vm.work[0]?.name && !vm.work[0].endDate) lines.push(`ORG:${vcardEscape(vm.work[0].name)}`);
   if (b.email) lines.push(`EMAIL;TYPE=INTERNET:${vcardEscape(b.email)}`);
-  if (b.phone) lines.push(`TEL;TYPE=CELL:${vcardEscape(b.phone)}`);
+  if (b.phone && shown("phone")) lines.push(`TEL;TYPE=CELL:${vcardEscape(b.phone)}`);
   if (b.url) lines.push(`URL:${vcardEscape(b.url)}`);
   const loc = b.locationParts || {};
-  if (loc.city || loc.countryCode) {
-    lines.push(`ADR;TYPE=WORK:;;${vcardEscape(loc.address)};${vcardEscape(loc.city)};${vcardEscape(loc.region)};${vcardEscape(loc.postalCode)};${vcardEscape(loc.countryCode)}`);
+  if (shown("location") && (loc.city || loc.countryCode)) {
+    lines.push(`ADR;TYPE=WORK:;;;${vcardEscape(loc.city)};${vcardEscape(loc.region)};;${vcardEscape(loc.countryCode)}`);
   }
   for (const p of b.profiles) lines.push(`X-SOCIALPROFILE;TYPE=${vcardEscape(p.network.toLowerCase())}:${vcardEscape(p.url)}`);
   lines.push(`URL;TYPE=portfolio:${vcardEscape(location.href.split("#")[0])}`);
@@ -234,9 +236,9 @@ export function buildVCard(vm) {
   return lines.join("\r\n");
 }
 
-function downloadVCard(vm) {
+function downloadVCard(vm, cfg) {
   const file = `${vm.basics.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "") || "contact"}.vcf`;
-  downloadFile(file, buildVCard(vm), "text/vcard");
+  downloadFile(file, buildVCard(vm, cfg), "text/vcard");
 }
 
 // ============================================================================

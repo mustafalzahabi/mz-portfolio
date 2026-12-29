@@ -19,6 +19,7 @@ import { tip, labelKeys, shortcutFor } from "./shortcuts.js";
 import { paginate, withNext, GAP } from "./paginate.js";
 import { createPrintLayout, fullLayout, sheetOf, emulatePrint, PAPER as PRINT_PAPER } from "./print-layout.js";
 import { normalizeConfig } from "../config.js";
+import { exportFile } from "../resume-file.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
 let open = null;
@@ -1268,7 +1269,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   ];
   // resume.json is offered only to its owner, in the editor
   const download = () => {
-    const url = URL.createObjectURL(new Blob([`${JSON.stringify(prune(structuredClone(doc())), null, 2)}\n`], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([`${JSON.stringify(exportFile(prune(structuredClone(doc()))), null, 2)}\n`], { type: "application/json" }));
     const a = h("a", { href: url, download: "resume.json", rel: "noopener" });
     document.body.appendChild(a);
     a.click();

@@ -4,7 +4,8 @@
 //
 // Resume: section by section. A section only one store has is used as is;
 // when both have it, the store updated most recently wins, unless the owner
-// picked a store for that section. `basics` is combined field by field and
+// picked a store for that section. Once the linked account has published, the
+// newest copy counts alone: a section it lacks was deleted, not missing. `basics` is combined field by field and
 // the site config key by key, with the same rule.
 // Posts: everything from both (or only the chosen store); the same post
 // (same slug) in both → the newer copy.
@@ -12,9 +13,9 @@
 
 export const STORES = ["github", "google"];
 export const STORE_LABEL = { github: "GitHub", google: "Google Drive" };
-const CONFIG_KEY = "mz-portfolio-config";
 
 import { sortPosts } from "./posts.js";
+import { configOf, CONFIG_KEY } from "./resume-file.js";
 
 const time = (v) => {
   const t = Date.parse(v || "");
@@ -29,32 +30,32 @@ export function isBlank(v) {
   return false;
 }
 
+// A copy published by the linked account ("sources" is in its settings) was
+// made from both, so it is complete: what's missing from it was deleted.
+const isComplete = (p) => p.linked ?? Boolean(configOf(p.resume)?.sources);
+
 const newestFirst = (parts) => parts.filter((p) => p && p.resume).slice().sort((a, b) => time(b.updatedAt) - time(a.updatedAt));
 
 /** For site settings an empty list is a choice ("no contact buttons"), so only a missing key counts as nothing. */
 const isUnset = (v) => v === undefined || v === null || v === "";
 
-/** Picks a value for one key: the chosen store's, else the newest store that has one. */
-function pick(parts, get, choice, blank = isBlank) {
+/** Picks a value for one key: the chosen store's, else that of the first of `auto` that has one. */
+function pickFrom(parts, auto, get, choice, blank = isBlank) {
   if (choice && choice !== "auto") {
     const chosen = parts.find((p) => p.store === choice);
     const v = chosen && get(chosen.resume);
     if (!blank(v)) return { value: v, from: chosen.store };
   }
-  for (const p of parts) {
+  for (const p of auto) {
     const v = get(p.resume);
     if (!blank(v)) return { value: v, from: p.store };
   }
   return { value: undefined, from: null };
 }
 
-const configOf = (resume) => {
-  const c = resume?.meta?.[CONFIG_KEY];
-  return (Array.isArray(c) ? c[0] : c) || undefined;
-};
-
 /**
- * @param {{ store: "github"|"google", resume: object, updatedAt?: string }[]} parts
+ * @param {{ store: "github"|"google", resume: object, updatedAt?: string, linked?: boolean }[]} parts
+ *   linked: published by the linked account (read from the settings when not given)
  * @param {{ resume?: Record<string, "auto"|"github"|"google"> }} [sources]
  * @returns {{ resume: object|null, origins: Record<string, string> }}
  *   origins: which store each section (and "basics.<field>", "config.<key>") came from
@@ -64,6 +65,8 @@ export function combineResumes(parts, sources = {}) {
   if (!list.length) return { resume: null, origins: {} };
   if (list.length === 1) return { resume: structuredClone(list[0].resume), origins: {} };
   const choice = sources.resume || {};
+  const auto = isComplete(list[0]) ? [list[0]] : list;
+  const pick = (get, chosen, blank) => pickFrom(list, auto, get, chosen, blank);
   const resume = {};
   const origins = {};
   const keys = [...new Set(list.flatMap((p) => Object.keys(p.resume)))];
@@ -73,7 +76,7 @@ export function combineResumes(parts, sources = {}) {
       const fields = [...new Set(list.flatMap((p) => Object.keys(p.resume.basics || {})))];
       const basics = {};
       for (const f of fields) {
-        const r = pick(list, (x) => x.basics?.[f], choice.basics);
+        const r = pick((x) => x.basics?.[f], choice.basics);
         if (r.from) {
           basics[f] = structuredClone(r.value);
           origins[`basics.${f}`] = r.from;
@@ -84,7 +87,7 @@ export function combineResumes(parts, sources = {}) {
       const metaKeys = [...new Set(list.flatMap((p) => Object.keys(p.resume.meta || {})))].filter((k) => k !== CONFIG_KEY);
       const meta = {};
       for (const k of metaKeys) {
-        const r = pick(list, (x) => x.meta?.[k], choice.meta);
+        const r = pick((x) => x.meta?.[k], choice.meta);
         if (r.from) meta[k] = structuredClone(r.value);
       }
       // The site config, key by key
@@ -92,7 +95,7 @@ export function combineResumes(parts, sources = {}) {
       if (cfgKeys.length) {
         const config = {};
         for (const k of cfgKeys) {
-          const r = pick(list, (x) => configOf(x)?.[k], choice.config, isUnset);
+          const r = pick((x) => configOf(x)?.[k], choice.config, isUnset);
           if (r.from) {
             config[k] = structuredClone(r.value);
             origins[`config.${k}`] = r.from;
@@ -102,7 +105,7 @@ export function combineResumes(parts, sources = {}) {
       }
       if (Object.keys(meta).length) resume.meta = meta;
     } else {
-      const r = pick(list, (x) => x[key], choice[key]);
+      const r = pick((x) => x[key], choice[key]);
       if (r.from) {
         resume[key] = structuredClone(r.value);
         origins[key] = r.from;

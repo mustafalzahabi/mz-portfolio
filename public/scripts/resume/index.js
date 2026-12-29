@@ -6,6 +6,7 @@
 
 import { normalizeThemeName } from "./helpers.js";
 import { selectMenu } from "../ui.js";
+import { exportFile } from "../resume-file.js";
 import { isOfficialTheme, themeLabel } from "./official-themes.js";
 
 // ============================================================================
@@ -300,7 +301,7 @@ export function openResumeOverlay(resume, opts = {}) {
   });
 
   downloadBtn?.addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(resume, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(exportFile(resume), null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;

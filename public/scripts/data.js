@@ -21,6 +21,8 @@ import {
 import { parseFrontmatter, slugify } from "./utils.js";
 import { postFields, sortPosts } from "./posts.js";
 export { sortPosts };
+import { unpack, tabFilesOf, configOf } from "./resume-file.js";
+import { TAB_FILE } from "./files.js";
 import { debug } from "./log.js";
 import { combineResumes, combinePosts, publicSources } from "./combine.js";
 
@@ -163,10 +165,13 @@ async function loadFromGithub(username) {
   // More than one: the one changed last, which is also the one the editor opens (storage.js)
   const gist = gists.filter((g) => g.files?.[resumeFile]).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
   let resume = null;
+  const tabUrls = {}; // the portfolio's own tab files: name → where to load it
   if (gist) {
+    for (const [name, f] of Object.entries(gist.files)) if (TAB_FILE.test(name)) tabUrls[name] = f.raw_url;
     const text = await fetchText(gist.files[resumeFile].raw_url);
     if (text === null) return { status: "error", message: `Found ${resumeFile} but couldn't download it. Try again in a moment.` };
-    resume = parseResumeJson(text); // throws ResumeParseError
+    // throws ResumeParseError. A tab's text is loaded when it's opened
+    resume = unpack(parseResumeJson(text), { file: (name) => (tabUrls[name] ? { url: tabUrls[name] } : null) });
   }
 
   const posts = await blogFromGists(gists, resumeFile);
@@ -178,6 +183,7 @@ async function loadFromGithub(username) {
       github: userResult.user,
       repos,
       posts,
+      tabUrls,
       source: {
         type: "gh",
         id: username,
@@ -203,9 +209,10 @@ async function loadFromDrive(id) {
   let resumeText = null;
   let resumeMeta = meta;
   let posts = [];
+  let files = [];
 
   if (meta.mimeType === DRIVE_FOLDER_MIME) {
-    const files = await listDriveFolder(id);
+    files = await listDriveFolder(id);
     resumeMeta = files.find((f) => f.name === resumeFile) || files.find((f) => /\.json$/i.test(f.name));
     if (!resumeMeta) return { status: "notfound", reason: "drive-resume" };
     resumeText = await downloadDriveFile(resumeMeta.id);
@@ -224,7 +231,13 @@ async function loadFromDrive(id) {
   }
 
   if (resumeText === null) return { status: "error", message: "The Drive file exists but couldn't be downloaded. Make sure it's shared as \"Anyone with the link\"." };
-  const resume = parseResumeJson(resumeText);
+  const saved = parseResumeJson(resumeText);
+  // Drive has no public link to a file's text, so tabs are loaded with the rest
+  const tabs = new Map(await Promise.all(tabFilesOf(saved).map(async (name) => {
+    const f = files.find((x) => x.name === name);
+    return [name, f ? await downloadDriveFile(f.id) : null];
+  })));
+  const resume = unpack(saved, { file: (name) => (tabs.get(name) ? { content: tabs.get(name) } : null) });
 
   return {
     status: "ok",
@@ -303,7 +316,18 @@ async function withLinkedSource(data) {
 export async function publicResume(type, id) {
   const r = await loadSource(type, id);
   if (r.status !== "ok" && r.status !== "notfound") throw new Error(r.message || "It couldn't be read right now.");
-  return r.status === "ok" && r.data.resume ? { resume: r.data.resume, updatedAt: r.data.source.updatedAt } : null;
+  if (r.status !== "ok" || !r.data.resume) return null;
+  // The editor needs a tab's text itself, not the link visitors load it from
+  const { resume } = r.data;
+  await Promise.all((configOf(resume)?.tabs || []).map(async (tab) => {
+    const name = String(tab?.url || "").split("/").pop();
+    if (!TAB_FILE.test(name) || tab.url !== r.data.tabUrls?.[name]) return;
+    const text = await fetchText(tab.url);
+    if (text === null) throw new Error(`"${tab.label}" couldn't be read right now.`);
+    tab.content = text;
+    delete tab.url;
+  }));
+  return { resume, updatedAt: r.data.source.updatedAt };
 }
 
 // ============================================================================

@@ -2,14 +2,13 @@
 // ACCOUNT LINK — one account across a GitHub and a Google sign-in, with no
 // database. Connecting the second provider (while signed in to the first)
 // proves both belong to the same person; the link is then written privately
-// to both: a secret gist and Drive's hidden app folder, as
-// mz-portfolio-account.json. Signing in with either one later reads it.
+// to both: a secret gist and Drive's hidden app folder (ACCOUNT_FILE in
+// files.js). Signing in with either one later reads it.
 // This device keeps a copy (localStorage) so pages know right away.
 // A matching email alone never links anything: anyone could register that
 // email with the other provider.
 // ============================================================================
 
-export const ACCOUNT_FILE = "mz-portfolio-account.json";
 const CACHE_KEY = "mz-account";
 const STORE_CHOICES = ["github", "google"];
 

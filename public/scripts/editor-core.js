@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { safeUrl } from "./utils.js";
+import { CONFIG_KEY } from "./resume-file.js";
 
 export const isEmpty = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length) ||
   (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
@@ -29,8 +30,6 @@ export function setPath(obj, path, value) {
     if (isEmpty(p[k]) && !Array.isArray(p)) delete p[k];
   }
 }
-
-const CONFIG_KEY = "mz-portfolio-config";
 
 /**
  * The site config, cleaned for saving. Unlike the resume, an empty list here

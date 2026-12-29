@@ -72,7 +72,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
   // View → Hidden ▾: everything hidden on the site (tabs, sections, contact details, repos), each brought back with a click
   const hiddenMenu = (list) => rbMenu("eyeOff", `Hidden (${list.length})`,
     list.flatMap((x, i) => [...(i && x.kind !== list[i - 1].kind ? ["sep"] : []), { label: x.label, icon: x.icon || "eye", onclick: x.onclick }]),
-    { title: "Show something hidden again", head: "Hidden from visitors: click one to show it again" });
+    { title: "Show something hidden again", head: "Hidden on this site: click one to show it again. Resume details stay in your public resume.json until you delete them." });
   const hiddenGroup = rbGroup("Hidden");
   hiddenGroup.hidden = true;
   let hiddenKey = "";

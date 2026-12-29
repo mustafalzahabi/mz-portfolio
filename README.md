@@ -61,7 +61,7 @@ There's no separate editor: you edit your portfolio right on the page. Sign in w
 Everything is edited where it's shown; there are no editing panels. Text is typed in place, other details sit in a small strip inside each item, and images change from the image itself:
 
 - **Profile:** name, title, contact details, location, profile links, photo (your GitHub photo, an upload, a link, or none) and header options. **Banner:** gradient or image. The photo and banner choices change only the portfolio, never your resume's photo or your GitHub avatar.
-- **Sections:** each title row has *Add*, move up/down and *Hide*. Empty sections can be added, and hidden ones shown again, at the bottom of the page.
+- **Sections:** each title row has *Add*, move up/down and *Hide* (on this site only: it stays in your public `resume.json` until you delete it). Empty sections can be added, and hidden ones shown again, at the bottom of the page.
 - **Items:** every job, school, skill group, award, certificate, language and so on is edited in place, with move, duplicate and delete.
 - **Pages:** the + at the end of the tabs adds a page (text, code, HTML demo, embedded site or link), edited on the page itself.
 - **Projects** are edited on their own page: name, description, links, keywords, highlights and a cover image (upload or link). A repo that comes from GitHub can be added to your resume (then it's editable) or hidden.
@@ -70,15 +70,15 @@ Everything is edited where it's shown; there are no editing panels. Text is type
 - **Site settings** (sliders icon in the top bar): opens over the page, grouped with a side menu: colors (dark-mode previews and a contrast report), section order, animations and every other setting from `/docs`, plus the raw JSON.
 - **Undo / redo** (Ctrl+Z, Ctrl+Shift+Z), **Ctrl+S** to publish, **?** for shortcuts. The bottom bar shows what changed; click it for the details. Its ⋯ menu has *Save draft to GitHub*, *Discard changes* and *Copy / Download JSON*.
 
-**Drafts.** Edits are a draft until you click **Publish**. The draft is kept in this browser automatically. **Save draft** also stores it on GitHub in a *secret* gist (`mz-portfolio-draft.json`) so you can continue on another device: the next time you open edit mode, you're offered the newest draft. Secret gists are unlisted (only reachable by their link) and never shown on your portfolio; the draft gist is deleted when you publish.
+**Drafts.** Edits are a draft until you click **Publish**. The draft is kept in this browser automatically. **Save draft** also stores it on GitHub in a *secret* gist (`portfolio-private-draft.json`) so you can continue on another device: the next time you open edit mode, you're offered the newest draft. Secret gists are unlisted (only reachable by their link) and never shown on your portfolio; the draft is deleted when you publish.
 
 **Without an account,** `/edit` opens a preview with every section ready to fill in, editable the same way; copy or download the JSON when you're done, or sign in to publish it. Other people's portfolios never show edit controls.
 
 **Signing in.** Click *Sign in*, then choose GitHub or Google. You can be signed in with both, and link them into one account (below).
 - **GitHub** asks for the **gist** scope only. Your portfolio is a `resume.json` gist at `/your-username`. (A personal access token can still be pasted under *Use a personal access token instead*.)
 - **Google** asks for access to the files this app creates in your Drive (`drive.file`) and its hidden app folder (`drive.appdata`), nothing else. Your portfolio is an *mz-portfolio* folder (shared as "anyone with the link can view") holding `resume.json`, posts and images, at `/<folder-id>`. The draft you save to your account goes to the hidden app folder, never the shared one. Google's sign-in lasts about an hour; after that you're asked to sign in again to save.
-- **One account from both.** In *Account settings* (avatar menu), connect the other provider, or accept the offer shown when you're signed in with both. Signing in to both is the proof; a matching email alone never links accounts. The link is saved privately in both: a secret gist and Drive's hidden app folder (`mz-portfolio-account.json`), so either sign-in, on any device, opens the same account. There's no server database.
-  - Your portfolio then combines both: each resume section comes from whichever was saved last (or the one you pick per section in *Account settings → Sources*), posts come from both (the same post in both shows its newer copy), and publishing writes to both by default. Both addresses (`/username` and `/<folder-id>`) show the same portfolio: the published config lists the two addresses (never your email) so visitors' browsers load and combine them.
+- **One account from both.** In *Account settings* (avatar menu), connect the other provider, or accept the offer shown when you're signed in with both. Signing in to both is the proof; a matching email alone never links accounts. The link is saved privately in both: a secret gist and Drive's hidden app folder (`portfolio-private-account.json`), so either sign-in, on any device, opens the same account. There's no server database.
+  - Your portfolio then combines both: the copy saved last counts, section by section the first time you link them (or the one you pick per section in *Account settings → Sources*), posts come from both (the same post in both shows its newer copy), and publishing writes to both by default. Both addresses (`/username` and `/<folder-id>`) show the same portfolio: the published config lists the two addresses (never your email) so visitors' browsers load and combine them.
   - Google's sign-in lasts an hour. Publishing to Drive renews it first in a small window that closes itself; if Google needs you, it says so and you reconnect in one click. A place you aren't signed in to on a device is skipped and catches up on the next publish.
   - *Account settings* also has where new posts and images go, README push permission, drafts, downloading your resume, and *Forget this device*.
 - The token is kept in this browser's `localStorage` until you click *Sign out*, or until it expires or is rejected, so reopening the editor keeps you signed in. Sign out on shared computers.
@@ -90,7 +90,7 @@ Everything is edited where it's shown; there are no editing panels. Text is type
 3. In Cloudflare Pages, open *Settings → Variables and secrets* and add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (encrypted) for Production. Then redeploy.
 
 Add one redirect URI per domain you use (production, staging; an OAuth App allows up to 10) and set the variables in both the Production and Preview environments. Until the variables exist, the button explains that sign-in isn't set up and the token option still works. `node tools/dev-server.mjs` doesn't run Functions; use `npx wrangler pages dev public` to test sign-in locally.
-- Publishing updates your `resume.json` gist, or creates one if you don't have it yet. Empty fields and blank items are dropped before saving. If the gist changed on GitHub since you opened it, you choose: overwrite it, load the GitHub version, or cancel.
+- Publishing updates your `resume.json` gist, or creates one if you don't have it yet. Only what you changed is written: fields the app doesn't use, and empty ones that were already in your file, stay as they were. If the gist changed on GitHub since you opened it, you choose: overwrite it, load the GitHub version, or cancel.
 - After publishing, the cached copy is cleared, so visitors see the change right away.
 
 There is no sample data anywhere: a new portfolio shows each field's placeholder ("Full name", "Job title", …).
@@ -117,11 +117,13 @@ Profile is always the first tab. Blog appears when you have posts. You can add u
 | `code` | Shows a code file with highlighting | Displayed as text, never run |
 | `html` | Runs a small HTML/CSS/JS demo | Runs in `markup/sandbox.html` inside a sandboxed frame with an opaque origin, so it can't read the portfolio's page, storage or cookies |
 
-Files can come from `content` (inline text) or a `url` on `raw.githubusercontent.com` or `gist.githubusercontent.com`.
+Text written in the editor is saved in a file beside `resume.json` (`portfolio-tab-<name>.txt`), which the tab names in `file`. If you write the JSON yourself, files can come from `content` (inline text) or a `url` on `raw.githubusercontent.com` or `gist.githubusercontent.com`.
 
 ## Configuration
 
 Everything is configured inside your own `resume.json`. There is no separate config file.
+
+**`resume.json` is the [JSON Resume](https://jsonresume.org/schema) standard, not our own format:** other sites read the same file. Our settings stay in the one block below, and publishing leaves the rest of the file as it was. How the data is organized, every file the app keeps, and the rules for changing any of it are in [docs/DATA.md](docs/DATA.md). **Read it before changing how anything is saved.**
 
 ```json
 {
@@ -232,6 +234,9 @@ public/                       Static public origin (Cloudflare Pages output)
 │   ├── index.js              Entry: PortfolioCore class → window.App
 │   ├── app.js  router.js  config.js  data.js  api.js  merge.js
 │   ├── components.js  theme.js  icons.js  languages.js  markdown.js  utils.js  log.js
+│   ├── resume-file.js        resume.json as saved ⇄ as the app uses it (docs/DATA.md)
+│   ├── files.js              Names of every file kept in GitHub or Drive
+│   ├── storage.js            Saving to GitHub and Drive
 │   ├── template.js           Resume field specs + placeholder template
 │   ├── editor-core.js        Editor logic without the DOM (undo, diff, validation)
 │   ├── github.js             Gist API for the editor
@@ -245,7 +250,8 @@ public/                       Static public origin (Cloudflare Pages output)
 │       blog · home · status · animations · resume-overlay (.css)
 └── assets/
     ├── images/               logo.svg (logo + favicon) …
-tests/                        node --test (fixtures/resume.json is test-only data)
+docs/DATA.md                  Where the data lives, and the rules for changing it
+tests/                        node --test (fixtures/ is test-only data)
 tools/dev-server.mjs          Local server with the same SPA fallback as Cloudflare
 tools/check.mjs               Static checks: imports, CSP-safe HTML, no stray colors, @imports
 .github/workflows/test.yml    Runs the tests on every push and PR
