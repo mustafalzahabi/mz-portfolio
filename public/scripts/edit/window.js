@@ -18,7 +18,7 @@
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { createRibbon, rbButton, rbCheck, remember, phone } from "./ribbon.js";
+import { createRibbon, rbCheck, remember, phone } from "./ribbon.js";
 import { dropdown } from "../account.js";
 import { showShortcuts, shortcutFor, singleKeysOn, inText } from "./shortcuts.js";
 
@@ -116,7 +116,6 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
       className: ".ed-post-status-menu.ed-modes-menu",
       items: options.map((m) => ({ label: h("span.ed-size-item", { dataset: { v: m.key } }, h("strong", m.label), m.title ? h("small", m.title) : null), icon: m.icon, onclick: () => pick(m.key) })),
     });
-    const big = options.map((m) => rbButton(m.icon, m.label, () => pick(m.key), { big: true, keep: false, title: m.title || m.label }));
     function pick(k) {
       if (off.has(k) || k === value) return;
       onChange(k);
@@ -127,8 +126,6 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
         seg[i].setAttribute("aria-checked", String(on));
         seg[i].tabIndex = on ? 0 : -1;
         seg[i].disabled = off.has(m.key);
-        big[i].setAttribute("aria-pressed", String(on));
-        big[i].disabled = off.has(m.key);
         menu.querySelector(`.ed-size-item[data-v="${m.key}"]`)?.closest(".account-item")?.classList.toggle("is-current", on);
         const item = menu.querySelector(`.ed-size-item[data-v="${m.key}"]`)?.closest(".account-item");
         if (item) item.disabled = off.has(m.key);
@@ -143,8 +140,6 @@ export function createDocWindow({ app, icon = "doc", label = app, tag = "dialog"
       set(k) { value = k; show(); },
       /** Modes that can't be used right now (a web address has no text to switch). */
       disable(keys = []) { off.clear(); keys.forEach((k) => off.add(k)); show(); },
-      /** The same choice as big ribbon buttons, for View → Mode. */
-      buttons: () => big,
       get value() { return value; },
     };
     return modeSet;

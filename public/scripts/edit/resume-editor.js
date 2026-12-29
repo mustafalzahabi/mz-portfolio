@@ -960,7 +960,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   const themesBtn = h("button.ed-doc-btn.is-big.ed-theme-pick", { type: "button", title: "Choose a theme", "aria-haspopup": "dialog", onclick: openThemes },
     themePic, h("span.ed-theme-pick-label", themeNow, h("span.ed-theme-caret", { "aria-hidden": "true" }, "▾")));
   const themeGroup = group("Theme", themesBtn, resetBtn);
-  // the mode (Edit · Preview) is the window's switch, in the title bar and in View → Mode
+  // the mode (Edit · Preview) is the window's switch, in the title bar
   let modeSet = null;
   const showModeBtn = () => modeSet?.set(mode);
   function setZoom(z, keepFit = false) {
@@ -1261,7 +1261,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
       group("Sections", sectionMenu),
     ]],
     ["view", "View", [
-      modeSet ? group("Mode", ...modeSet.buttons()) : null,
       showGroup(),
       zoomGroup,
     ]],

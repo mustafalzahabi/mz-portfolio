@@ -345,7 +345,6 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       ]],
       ["print", "Print", printView.groups],
       ["view", "View", [
-        rbGroup("Mode", ...modes.buttons()),
         rbGroup("Show", ...win.show),
         rbGroup("Zoom", actualBig, rbButton("minus", "Zoom out", () => zoom.step(-1), { keep: false }), rbButton("plus", "Zoom in", () => zoom.step(1), { keep: false })),
       ]],

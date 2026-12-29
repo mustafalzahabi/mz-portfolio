@@ -399,8 +399,7 @@ function decorate() {
   ui?.page(pageName(page));
   decorateHeader();
   decorateTabsNav();
-  // hidden sections come back from Insert → Section ▾ (adding an entry to one shows it too)
-  ui?.hiddenSections(cfg().sections.hide.map((key) => ({ key, label: SPEC[key]?.label || (key === "about" ? "About" : cap(key)) })));
+  syncHidden();
   if (page === "profile") decorateProfile();
   else if (page.startsWith("project:")) decorateProject(decodeURIComponent(page.slice(8)));
   else if (page === "blog") decorateBlog();
@@ -516,10 +515,10 @@ async function addTab() {
 /**
  * The tabs in the header, while editing: like a browser's. × on a tab you added deletes it (an
  * empty one at once, one with content after asking); the Blog tab has an eye instead, which hides
- * it (View → Tabs shows it again); Home stays. The + at the end adds a tab and opens it.
+ * it (View → Hidden shows it again); Home stays. The + at the end adds a tab and opens it.
  */
 function decorateTabsNav() {
-  syncTabsGroup();
+  syncHidden();
   const inner = document.querySelector("#app .tabs .tabs-inner");
   if (!inner || inner.querySelector(".ed-tab-new")) return;
   for (const t of cfg().tabs.filter((x) => x.type === "link")) {
@@ -543,10 +542,16 @@ function decorateTabsNav() {
   inner.appendChild(h("button.ed-tab-new", { type: "button", title: "New tab", "aria-label": "New tab", onclick: () => addTab() }, svgIcon(ICONS.plus)));
 }
 
-/** View → Tabs: a switch for each tab that can be hidden (Blog, once there are posts). */
-function syncTabsGroup() {
-  const posts = api.state.vm?.posts?.length > 0;
-  ui?.tabs(posts ? [{ label: "Blog", on: !!cfg().blog?.enabled, onchange: (on) => showBlog(on) }] : []);
+/** View → Hidden ▾: everything hidden from visitors, in one place, each shown again with a click. */
+function syncHidden() {
+  const c = cfg();
+  const shown = (msg) => { changed(); toast(msg); };
+  ui?.hidden([
+    ...(api.state.vm?.posts?.length > 0 && !c.blog?.enabled ? [{ kind: "tab", label: "Blog tab", icon: "blog", onclick: () => showBlog(true) }] : []),
+    ...c.sections.hide.map((key) => ({ kind: "section", label: `${SPEC[key]?.label || (key === "about" ? "About" : cap(key))} section`, icon: "layers", onclick: () => toggleSection(key, false) })),
+    ...(ed.resume ? filledKeys().filter((k) => !placeOf(k)).map((k) => ({ kind: "detail", label: itemName(k), icon: "user", onclick: () => { setPlace(k, k === "email" || !BASIC_KEYS.includes(k) ? "links" : "lines"); shown(`${itemName(k)} is shown again.`); } })) : []),
+    ...c.projects.exclude.map((name) => ({ kind: "repo", label: `${name} (repo)`, icon: "folder", onclick: () => { setCfg(["projects", "exclude"], cfg().projects.exclude.filter((x) => x !== name)); shown(`"${name}" is shown again.`); } })),
+  ]);
 }
 
 /** × on a custom tab: an empty one goes at once, one with content after asking. Undo brings it back. */
@@ -568,12 +573,12 @@ async function deleteTab(i) {
   else rerenderNow();
 }
 
-/** The Blog tab: hidden with its eye, back from View → Tabs (or Site settings → Blog). */
+/** The Blog tab: hidden with its eye, back from View → Hidden (or Site settings → Blog). */
 function hideBlog() { showBlog(false); }
 function showBlog(on) {
   setCfg(["blog", "enabled"], on);
   changed();
-  toast(on ? "The Blog tab is back." : `Blog tab hidden. View → Tabs shows it again, or ${tip("undo", "Undo")}.`);
+  toast(on ? "The Blog tab is back." : `Blog tab hidden. View → Hidden shows it again, or ${tip("undo", "Undo")}.`);
   const page = api.state.page || "";
   if (!on && (page === "blog" || page.startsWith("post:"))) navigate(`${api.state.base}/edit`);
   else if (on) navigate(`${api.state.base}/blog/edit`);
@@ -683,11 +688,11 @@ function decorateTab(slug) {
     te?.hide(on);
     showStart();
     if (on) {
-      ui?.tools({ view: modeSet ? [rbGroup("Mode", ...modeSet.buttons())] : [] });
+      ui?.tools({});
       ui?.outline(null);
       if (!isWeb) requestAnimationFrame(() => url.focus());
     } else {
-      ui?.tools({ view: modeSet ? [rbGroup("Mode", ...modeSet.buttons())] : [], home: homeTools, insert: insertTools });
+      ui?.tools({ home: homeTools, insert: insertTools });
       drawOutline();
     }
     ui?.where(`${raw().label || "Tab"} · ${on ? "Website" : { write: "Write", markdown: "Markdown", html: "HTML" }[te?.view || "write"]}`);
@@ -1544,7 +1549,7 @@ function toggleSection(key, hide) {
   else set.delete(key);
   setCfg(["sections", "hide"], [...set]);
   changed();
-  toast(hide ? `${SPEC[key]?.label || cap(key)} hidden. Insert → Section shows it again.` : "Section shown.");
+  toast(hide ? `${SPEC[key]?.label || cap(key)} hidden. View → Hidden shows it again.` : "Section shown.");
 }
 
 function decorateProject(slug) {
@@ -1561,7 +1566,7 @@ function decorateProject(slug) {
       setCfg(["projects", "exclude"], [...new Set([...cfg().projects.exclude, p.name])]);
       changed();
       navigate(`${api.state.base}#projects`);
-      toast(`"${p.name}" is hidden. Show it again in Site settings → Projects.`);
+      toast(`"${p.name}" is hidden. View → Hidden shows it again.`);
     }, "ghost");
   } else {
     ed.projectIndex = index; // a rename changes the URL: followRenamedProject keeps us on it
@@ -1876,7 +1881,7 @@ function mountUi(kind) {
     go: (href) => navigate(href),
     do: {
       undo, redo, publish, done: exitEdit, ai: AI_ENABLED ? openAiEdit : null, settings: openSettings, resume: goToResumeEditor,
-      addSection: addSectionFromRibbon, showSection: (k) => toggleSection(k, false), addProject, addTab, newPost,
+      addSection: addSectionFromRibbon, addProject, addTab, newPost,
       saveDraft: saveDraftToAccount, download: () => downloadFile("resume.json", json(), "application/json"),
       discard: discardChanges, changes: showChanges, shortcuts: () => openShortcuts(),
     },
