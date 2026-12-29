@@ -11,7 +11,7 @@ import { debug } from "./log.js";
 import { BASE_PATH, parsePath, rescueRedirect, interceptLinks, navigate, isEditUrl } from "./router.js";
 import { repairSession } from "./github.js";
 import { initTheme, setOwnerDefault } from "./theme.js";
-import { normalizeConfig, applyStyleConfig, resetStyleConfig } from "./config.js";
+import { normalizeConfig, applyStyleConfig, resetStyleConfig, AI_ENABLED } from "./config.js";
 import { collectPortfolioData, localDevPosts } from "./data.js";
 import { postPath, seriesSlug } from "./posts.js";
 import { checkOnVisit } from "./subscriptions.js";
@@ -288,7 +288,7 @@ async function showPortfolio(data, key, base, loadId = state.loadId) {
   state.page = null;
   state.introPlayed = false;
   // Visitors' AI chat (runs on their device; nothing loads until they open it)
-  setChatSource(config.chat.enabled && data.resume && !EMBEDDED ? () => state.data?.resume || data.resume : null);
+  setChatSource(AI_ENABLED && config.chat.enabled && data.resume && !EMBEDDED ? () => state.data?.resume || data.resume : null);
   return true;
 }
 

@@ -20,7 +20,7 @@ import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResum
 import { session, storage, myPortfolioPath, DRAFT_FILE as SHARED_DRAFT_FILE } from "../storage.js";
 import { getGoogleToken, renewGoogleToken } from "../google.js";
 import { dropdown } from "../account.js";
-import { normalizeConfig } from "../config.js";
+import { normalizeConfig, AI_ENABLED } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
 import { buildSlider, lookupEmbed } from "../components.js";
@@ -1875,7 +1875,7 @@ function mountUi(kind) {
     site: () => ({ base: api.state.base, page: api.state.page || "", vm: api.state.vm, cfg: cfg() }),
     go: (href) => navigate(href),
     do: {
-      undo, redo, publish, done: exitEdit, ai: openAiEdit, settings: openSettings, resume: goToResumeEditor,
+      undo, redo, publish, done: exitEdit, ai: AI_ENABLED ? openAiEdit : null, settings: openSettings, resume: goToResumeEditor,
       addSection: addSectionFromRibbon, showSection: (k) => toggleSection(k, false), addProject, addTab, newPost,
       saveDraft: saveDraftToAccount, download: () => downloadFile("resume.json", json(), "application/json"),
       discard: discardChanges, changes: showChanges, shortcuts: () => openShortcuts(),

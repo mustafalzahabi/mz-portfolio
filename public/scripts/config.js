@@ -231,6 +231,9 @@ function clone(v) {
 
 export const DEFAULT_CONFIG = buildDefaults(CONFIG_SCHEMA);
 
+/** Temporarily off: no AI chat for visitors, no "Edit with AI" in the editor. Set to true to bring them back. */
+export const AI_ENABLED = false;
+
 // ============================================================================
 // LEGACY SHAPES → CURRENT SHAPE
 // ============================================================================

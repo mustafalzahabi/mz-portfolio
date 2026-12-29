@@ -9,7 +9,7 @@
 import { h, svgIcon, toast, copyText, downloadFile, slugify, parseFrontmatter, readingTime, choiceDialog, ask } from "../utils.js";
 import { ICONS, logoImg } from "../icons.js";
 import { BASE_PATH } from "../router.js";
-import { CONFIG_SCHEMA, DEFAULT_CONFIG, COLOR_TOKENS, normalizeConfig, migrateLegacy, isValidColor } from "../config.js";
+import { CONFIG_SCHEMA, DEFAULT_CONFIG, COLOR_TOKENS, normalizeConfig, migrateLegacy, isValidColor, AI_ENABLED } from "../config.js";
 import { validateResume } from "../merge.js";
 import { parseResumeJson, getResumeFilename } from "../data.js";
 import { fetchGistList, fetchText } from "../api.js";
@@ -526,7 +526,7 @@ const SETTING_UI = {
   "resume.theme": { hidden: true },
   "resume.download": { hidden: true }, // resume.json is offered only in the editor now
   "resume.print": { label: "Print button", hint: "Print or save as PDF.", when: (c) => c.header.resume },
-  "chat.enabled": { label: "AI chat", hint: "Answers visitors' questions from your portfolio. Runs on their device: no account or key." },
+  "chat.enabled": { hidden: !AI_ENABLED, label: "AI chat", hint: "Answers visitors' questions from your portfolio. Runs on their device: no account or key." },
   "animation.intro": { label: "Sections appear", control: "select", redraw: true, options: { none: "At once", fade: "Fade in", slide: "Slide up", stagger: "One by one", typewriter: "Typewriter", blueprint: "Blueprint", code: "Typed as code", dissolve: "Dissolve" } },
   "animation.duration": { label: "Length", format: (v) => `${v}s`, when: (c) => c.animation.intro !== "none" },
   "animation.speed": { label: "Speed", format: (v) => `${v}×`, when: (c) => ["code", "dissolve"].includes(c.animation.intro) },

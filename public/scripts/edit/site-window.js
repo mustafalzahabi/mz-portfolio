@@ -84,7 +84,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
         ctx.home,
         rbGroup("Edit", big("doc", "Resume", act.resume, { title: "Open the resume editor" }),
           big("sliders", "Site settings", act.settings, { title: "Colors, fonts, layout, SEO" }),
-          big("sparkles", "Edit with AI", act.ai, { title: "Say what to change" })),
+          act.ai ? big("sparkles", "Edit with AI", act.ai, { title: "Say what to change" }) : null),
       ]],
       ["insert", "Insert", [
         ctx.insert,
