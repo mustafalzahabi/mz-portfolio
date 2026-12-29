@@ -5,7 +5,7 @@
 // revalidate. GitHub API calls are not cached here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v114";
+const CACHE_NAME = "mz-portfolio-v115";
 const SHELL = "/index.html";
 // Everything the app loads, so a first visit works offline. tools/check.mjs
 // keeps this list in sync with the files on disk.
@@ -66,6 +66,7 @@ const urlsToCache = [
   "/scripts/edit/shortcuts.js",
   "/scripts/edit/paginate.js",
   "/scripts/edit/print-layout.js",
+  "/scripts/edit/page-tools.js",
   "/scripts/edit/sheet.js",
   "/scripts/edit/popover.js",
   "/scripts/edit/resume-editor.js",

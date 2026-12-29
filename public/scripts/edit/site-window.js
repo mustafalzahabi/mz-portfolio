@@ -10,11 +10,15 @@
 // tools follow the page you're on, File for drafts. A page with text of its own
 // (a custom tab) adds its text tools to Home, Insert and View, its modes to the
 // title bar and its headings to the Sections pane while you're on it.
+//
+// Everything that changes the page is in the ribbon: Home works on the section
+// or entry you clicked (page-tools.js), Design has the photo, the banner and the
+// site's look, and a project or a tab gets a tab of its own beside them.
 // ============================================================================
 
 import { h, svgIcon } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { rbButton, rbGroup, phone } from "./ribbon.js";
+import { rbButton, rbGroup, rbMenu, phone } from "./ribbon.js";
 import { dropdown } from "../account.js";
 import { createDocWindow } from "./window.js";
 import { labelKeys } from "./shortcuts.js";
@@ -27,11 +31,13 @@ const SECTION_ICONS = { about: "user", work: "folder", experience: "folder", pro
  * @param {() => object} o.site     { base, page, vm, cfg }
  * @param {(href: string) => void} o.go
  * @param {object} o.do             the actions: undo, redo, publish, done, ai, settings, resume,
- *                                  addSection(key), addProject, addTab, newPost, saveDraft, download, discard, changes, shortcuts
+ *                                  addSection(key), addProject, addTab, newPost, saveDraft, download, discard, changes, shortcuts;
+ *                                  settings(card) opens Site settings, at one of its cards
  * @param {Array<{key: string, label: string}>} o.sections  what Insert → Section ▾ offers
+ * @param {object} o.tools          the picked section's and entry's groups for Home (page-tools.js)
  * @returns the window and its live parts
  */
-export function mountSiteWindow({ own, site, go, do: act, sections: addable = [] }) {
+export function mountSiteWindow({ own, site, go, do: act, sections: addable = [], tools }) {
   const win = createDocWindow({
     app: "Portfolio", icon: "globe", label: "Edit mode", tag: "div", cls: ".ed-site-doc",
     nav: { id: "ed-site-nav-panel", key: "mz-site-nav", label: "Sections", topLabel: "Sections", onToggle: () => requestAnimationFrame(layout) },
@@ -63,17 +69,20 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
     items: addable.map((x) => ({ label: x.label, icon: SECTION_ICONS[x.key] || "plus", onclick: () => act.addSection(x.key) })),
   }));
   // View → Hidden ▾: everything hidden on the site (tabs, sections, contact details, repos), each brought back with a click
-  const hiddenMenu = (list) => dropdown({
-    button: h("button.ed-doc-btn.is-big", { type: "button" }, svgIcon(ICONS.eyeOff), h("span", `Hidden (${list.length}) ▾`)),
-    label: "Show something hidden again",
-    className: ".ed-doc-section-menu",
-    head: h("div.ed-sec-menu-head", "Hidden from visitors: click one to show it again"),
-    items: list.flatMap((x, i) => [...(i && x.kind !== list[i - 1].kind ? ["sep"] : []), { label: x.label, icon: x.icon || "eye", onclick: x.onclick }]),
-  });
+  const hiddenMenu = (list) => rbMenu("eyeOff", `Hidden (${list.length})`,
+    list.flatMap((x, i) => [...(i && x.kind !== list[i - 1].kind ? ["sep"] : []), { label: x.label, icon: x.icon || "eye", onclick: x.onclick }]),
+    { title: "Show something hidden again", head: "Hidden from visitors: click one to show it again" });
   const hiddenGroup = rbGroup("Hidden");
   hiddenGroup.hidden = true;
   let hiddenKey = "";
   const pageGroups = h("div.ed-site-page-tools");
+  // redrawn with the page: the header's images (Design) and the contact details still to add (Insert)
+  const headerGroup = rbGroup("Header");
+  const detailsGroup = rbGroup("Contact details");
+  headerGroup.hidden = detailsGroup.hidden = true;
+  // Design: each look has its button; it opens Site settings beside the page, at that setting
+  const setting = (icon, label, card, title) => small(icon, label, () => act.settings(card), { title });
+  const settingItem = (icon, label, card) => ({ icon, label, onclick: () => act.settings(card) });
   // a page's own text tools (a custom tab's), in the tabs where the post editor has them
   const ctx = { home: h("div.ed-site-page-tools"), insert: h("div.ed-site-page-tools"), view: h("div.ed-site-page-tools") };
   const rb = win.ribbon({
@@ -84,23 +93,40 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
         rbGroup("Clipboard", rbButton("paste", "Paste", clip.paste, { big: true }), rbButton("cut", "Cut", clip.cut), rbButton("copy", "Copy", clip.copy)),
         rbGroup("Undo", undoBtn, redoBtn),
         ctx.home,
+        ...tools.groups,
         rbGroup("Edit", big("doc", "Resume", act.resume, { title: "Open the resume editor" }),
-          big("sliders", "Site settings", act.settings, { title: "Colors, fonts, layout, SEO" }),
           act.ai ? big("sparkles", "Edit with AI", act.ai, { title: "Say what to change" }) : null),
       ]],
       ["insert", "Insert", [
         ctx.insert,
         sectionsGroup,
+        detailsGroup,
         rbGroup("Pages", big("layers", "Project", act.addProject, { title: "Add a project, with a page of its own" }),
           small("file", "Tab", act.addTab, { title: "Add a tab: a page of its own" }),
           own ? small("blog", "Post", act.newPost, { title: "Write a blog post" }) : null),
+      ]],
+      ["design", "Design", [
+        headerGroup,
+        rbGroup("Style", setting("palette", "Colors", "colors", "Your palette"), setting("bold", "Fonts", "typography", "Typefaces and text size"),
+          rbMenu("sparkles", "Effects", [
+            settingItem("moon", "Light and dark", "theme"), settingItem("layers", "Corners and depth", "shape"), settingItem("zap", "Animations", "animation"),
+          ], { title: "Light and dark, corners, animations", big: false })),
+        rbGroup("Layout", rbMenu("sidebar", "Layout", [
+          settingItem("user", "Header", "header"), settingItem("list", "Order of sections", "sections"), settingItem("menu", "Section menu", "navbar"), settingItem("minus", "Footer", "footer"),
+        ], { title: "Header, sections, section menu, footer", big: false }),
+        rbMenu("doc", "Content", [
+          settingItem("pencil", "Wording and dates", "text"), settingItem("folder", "Projects from GitHub", "projects"), settingItem("zap", "Skills", "skills"),
+          settingItem("tag", "Tags", "tags"), settingItem("blog", "Blog", "blog"), settingItem("file", "Resume for visitors", "resume"),
+        ], { title: "How projects, skills, posts and the resume are shown", big: false })),
+        rbGroup("Settings", big("sliders", "All settings", () => act.settings(), { title: "Site settings, with a search" })),
       ]],
       ["page", "Page", [pageGroups]],
       ["file", "File", [
         rbGroup("Changes", big("eye", "See changes", act.changes, { title: "What changed since you last published" }),
           small("undo", "Discard changes", act.discard, { cls: ".is-danger" })),
         rbGroup("Draft", own ? small("upload", "Save draft to account", act.saveDraft, { title: "Continue on another device" }) : null,
-          small("download", "Download resume.json", act.download)),
+          small("download", "Download resume.json", act.download), setting("code", "Edit as JSON", "json", "Everything as raw JSON, for bulk edits")),
+        rbGroup("Sharing", setting("share", "Search and sharing", "seo", "How your portfolio appears in search results and link previews")),
       ]],
       ["view", "View", [
         ctx.view,
@@ -156,7 +182,10 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
   let pendingKey = "";
   function goToSection(key) {
     const { base, page } = site();
-    if (page === "profile") return sectionEl(key) && scrollToSection(sectionEl(key));
+    if (page === "profile") {
+      tools.pick(key); // Home's section tools work on it
+      return sectionEl(key) && scrollToSection(sectionEl(key));
+    }
     pendingKey = key;
     go(`${base}/edit`);
   }
@@ -244,7 +273,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
     redoBtn,
     statusEl,
     saveBtn,
-    /** A page was drawn: its name, the Page tab's tools, the sections and the counts. */
+    /** A page was drawn: its name, the sections and the counts; its own tools come next, then settle(). */
     page(label, tabLabel = "Page") {
       const { vm, cfg, page } = site();
       where.textContent = label;
@@ -274,9 +303,33 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
       if ([...items.children].some((b) => b.textContent === label)) return;
       items.appendChild(big(icon, label, onclick, { cls: icon === "trash" ? ".is-danger" : "" }));
     },
-    /** Nothing of its own on this page: a note in a captioned group, as the resume's "Everything is filled in". */
-    empty(text) {
-      if (!pageGroups.childElementCount) pageGroups.appendChild(rbGroup(where.textContent.split(" · ")[0] || "This page", h("span.ed-rb-empty", text)));
+    /** The page is drawn: a page without tools of its own has no tab for them. */
+    settle() {
+      pageTab.hidden = !pageGroups.childElementCount;
+      if (pageTab.hidden && rb.tab === "page") rb.selectTab("home", true);
+    },
+    /** Opens a ribbon tab ("design", "page"…). */
+    selectTab: (k) => rb.selectTab(k),
+    /** Design → Photo ▾ and Banner ▾: entries as (button) => items; null while the header isn't there. */
+    images({ photo, banner }) {
+      const menus = [
+        photo && rbMenu("camera", "Photo", photo, { title: "Your photo: change, crop or remove it" }),
+        banner && rbMenu("image", "Banner", banner, { title: "The image behind your name" }),
+      ].filter(Boolean);
+      headerGroup.hidden = !menus.length;
+      headerGroup.querySelector(".ed-rb-items").replaceChildren(...menus);
+    },
+    /** Opens Design → Photo ▾ (or Banner ▾), from a click on the image itself. */
+    openImage(i = 0) {
+      rb.selectTab("design");
+      requestAnimationFrame(() => headerGroup.querySelectorAll(".ed-doc-btn")[i]?.click());
+    },
+    /** Insert → Contact ▾: what the header can still get ({label, icon, onclick(button)}). */
+    details(list = []) {
+      detailsGroup.hidden = !list.length;
+      detailsGroup.querySelector(".ed-rb-items").replaceChildren(rbMenu("contact", "Contact",
+        (button) => list.map((x) => ({ label: x.label, icon: x.icon, onclick: () => x.onclick(button) })),
+        { title: "Add a link or a contact detail under your name", head: "Shown under your name" }));
     },
     /** A page's own tools: groups for Home, Insert and View (shown until the next page). */
     tools({ home = [], insert = [], view = [] } = {}) {
@@ -284,8 +337,9 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
       ctx.insert.replaceChildren(...insert.filter(Boolean));
       ctx.view.replaceChildren(...view.filter(Boolean));
     },
-    /** A page's own groups in the Page tab, in front of its actions. */
+    /** A page's own groups in the Page tab, in front of its actions; drawn again, a group (data-tools) takes its old place. */
     pageTools(...groups) {
+      for (const g of groups.filter(Boolean)) if (g.dataset.tools) pageGroups.querySelector(`[data-tools="${g.dataset.tools}"]`)?.remove();
       pageGroups.prepend(...groups.filter(Boolean));
     },
     /** View → Hidden ▾ lists these ({kind, label, icon, onclick}, grouped by kind); none hides the group. */
@@ -309,6 +363,7 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
     },
     say,
     remove() {
+      tools.remove();
       removeEventListener("scroll", onScroll);
       ro.disconnect();
       removeEventListener("resize", layout);

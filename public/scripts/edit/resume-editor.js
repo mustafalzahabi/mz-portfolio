@@ -1126,8 +1126,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     entryLabel.textContent = b ? (isLink ? "Link" : sectionOf(b)?.label || "Entry") : "Entry";
     newBtn.lastChild.textContent = `New ${noun}`;
     newBtn.disabled = !b;
-    insertNew.lastChild.textContent = `New ${noun}`;
-    insertNew.disabled = !b;
     bulletBtn.disabled = !b?.querySelector("ul.ed-doc-bullets");
     upBtn.disabled = !b || i <= 0 || i >= real;
     downBtn.disabled = !b || i >= real - 1;
@@ -1197,7 +1195,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     if (!entryEl) items.push(btn("link", "Profile link", newProfile, { title: "Add a link such as LinkedIn or GitHub" }));
     partsItems.replaceChildren(...(items.length ? items : [h("span.ed-rb-empty", "Everything is filled in")]));
   }
-  const insertNew = h("button.ed-doc-btn.is-big", { type: "button", disabled: true, onclick: () => { const b = blockOf(); if (b) { sync(); newEntry(b); } } }, svgIcon(ICONS.plus), h("span", "New entry"));
   const sectionMenu = dropdown({
     button: h("button.ed-doc-btn.is-big", { type: "button" }, svgIcon(ICONS.layers), h("span", "Section ▾")),
     label: "Add a section or an entry to one",
@@ -1256,7 +1253,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
       themeGroup,
     ]],
     ["insert", "Insert", [
-      group("Entry", insertNew),
       partsGroup,
       group("Sections", sectionMenu),
     ]],

@@ -1002,9 +1002,9 @@ const SETTING_CARDS = {
   theme: ["Light and dark", "Which mode visitors see first, and the switch."],
   typography: ["Fonts", "Typefaces and text size."],
   shape: ["Corners and depth", "Roundness and shadows."],
-  header: ["Header", "The Resume button and what the ⋯ menu offers. Contact details are arranged on the page: tap ⋯ under your name."],
-  profile: ["Profile photo", "Its shape and size. Change the photo itself on the page."],
-  banner: ["Banner", "Behind your name. Change the image on the page."],
+  header: ["Header", "The Resume button and what the ⋯ menu offers. Contact details are arranged on the page: drag them, or click one."],
+  profile: ["Profile photo", "Its shape and size. Change the photo itself in Design → Photo."],
+  banner: ["Banner", "Behind your name. Change the image in Design → Banner."],
   sections: ["Sections", "Their order, and which are shown."],
   navbar: ["Section menu", "The quick menu to jump between sections."],
   footer: ["Footer", "The line at the bottom of every page."],
@@ -1027,6 +1027,12 @@ const SETTING_GROUPS = [
   ["sharing", "Sharing", ["seo"]],
   ["advanced", "Advanced", ["json"]],
 ];
+
+/** Opens the settings panel at one card (null: its first page). */
+function focusSetting(card) {
+  ed.query.settings = "";
+  ed.query.settingsGroup = SETTING_GROUPS.find(([, , names]) => names.includes(card))?.[0] || "";
+}
 
 function settingsPanel() {
   // Migrate legacy config shapes once, so edits land where the app reads them
@@ -1646,7 +1652,7 @@ export function bindControls(controls) {
 
 export {
   ed, store, ago, begin, changed, undo, redo, save, saveDraft, readDraft, computeDirty, updateStatus,
-  renderPanel, resumePanel, settingsPanel, jsonPanel, blogPanel, revealGroup, openPost, loadPost, loadPosts, savePostDraft, POST_DRAFT_KEY,
+  renderPanel, resumePanel, settingsPanel, focusSetting, jsonPanel, blogPanel, revealGroup, openPost, loadPost, loadPosts, savePostDraft, POST_DRAFT_KEY,
   photoPicker, bannerPicker, githubForPreview, openSignIn, showChanges, choiceDialog,
   fetchOwnResume, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
 };

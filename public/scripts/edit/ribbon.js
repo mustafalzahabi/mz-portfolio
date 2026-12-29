@@ -32,6 +32,18 @@ export function rbButton(icon, label, onclick, { big = false, cls = "", title = 
   return el;
 }
 
+/**
+ * A ribbon button that opens a menu ("Photo ▾"). items may be a function of the
+ * button, for entries that open a box beside it. head: a line above the entries.
+ */
+export function rbMenu(icon, label, items, { title = label, head = "", big = true, cls = "" } = {}) {
+  const button = rbButton(icon, `${label} ▾`, null, { big, keep: false, cls });
+  const list = typeof items === "function" ? items(button) : items;
+  const el = dropdown({ button, label: title, className: ".ed-doc-section-menu", head: head ? h("div.ed-sec-menu-head", head) : null, items: list });
+  button.title = title;
+  return el;
+}
+
 /** A captioned group of ribbon items. caption may be an element. */
 export function rbGroup(caption, ...kids) {
   return h("div.ed-rb-group", { role: "group", "aria-label": typeof caption === "string" ? caption : "Group" },
@@ -60,13 +72,14 @@ export function createRibbon({ tabs, host, storageKey = "", id = "ed-rb", onSele
   panels.forEach((x) => x.addEventListener("mousedown", (e) => e.target.closest("button") && e.preventDefault()));
   const collapseBtn = rbButton("chevronUp", "Collapse ribbon", () => toggle(), { keep: false, cls: ".is-icon" });
 
-  function selectTab(k) {
+  /** quiet: only switches; a collapsed ribbon stays collapsed. */
+  function selectTab(k, quiet = false) {
     onSelect(k);
     tab = k;
     if (storageKey) remember(`${storageKey}-tab`, k);
     tabBtns.forEach((b, i) => b.setAttribute("aria-selected", String(tabs[i][0] === k)));
     panels.forEach((p, i) => (p.hidden = tabs[i][0] !== k));
-    if (collapsed()) toggle(true);
+    if (collapsed() && !quiet) toggle(true);
   }
   function toggle(show) {
     const hide = show === undefined ? !collapsed() : !show;
@@ -78,8 +91,9 @@ export function createRibbon({ tabs, host, storageKey = "", id = "ed-rb", onSele
   const tablist = h("div.ed-rb-tabs", { role: "tablist", "aria-label": "Ribbon" }, ...tabBtns);
   tablist.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    const i = tabs.findIndex(([k]) => k === tab);
-    const j = (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    let j = tabs.findIndex(([k]) => k === tab);
+    do j = (j + step + tabs.length) % tabs.length; while (tabBtns[j].hidden); // a page without tools of its own has no tab
     selectTab(tabs[j][0]);
     tabBtns[j].focus();
   });

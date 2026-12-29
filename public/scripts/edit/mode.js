@@ -9,11 +9,11 @@
 // ============================================================================
 
 import { h, svgIcon, toast, copyText, downloadFile } from "../utils.js";
-import { ICONS, networkIcon } from "../icons.js";
+import { ICONS } from "../icons.js";
 import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
 import { markdownToHtml } from "../markdown.js";
-import { rbButton, rbGroup, remember } from "./ribbon.js";
+import { rbButton, rbGroup, rbMenu, remember } from "./ribbon.js";
 import { createTextEditor } from "./text-editor.js";
 import { showShortcuts as showKeys, shortcutFor, singleKeysOn, inText, tip } from "./shortcuts.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
@@ -28,6 +28,7 @@ import { closeSheet, sheetOpen } from "./sheet.js";
 import { editPopover, closePopover } from "./popover.js";
 import { openResumeEditor, closeResumeEditor, resumeEditorOpen } from "./resume-editor.js";
 import { mountSiteWindow } from "./site-window.js";
+import { createPageTools } from "./page-tools.js";
 
 /** {base}/resume/edit: the resume editor, over the resume page, in edit mode. */
 const onResumeRoute = () => {
@@ -70,10 +71,10 @@ import { editPostOnPage } from "./post-page.js";
 import { openOverlay } from "./settings-ui.js";
 import { openAiPanel, closePanel as closeAiEdit } from "../ai/chat.js";
 import { applyChange } from "../ai/prompts.js";
-import { photoEditor, imageMenu, stripInput, fieldStrip, itemTools, editIcon, inlineDates, chipList } from "./direct.js";
+import { photoEditor, imageItems, stripInput, fieldStrip, editIcon, inlineDates, chipList } from "./direct.js";
 import {
   ed, hooks, ago, begin, changed, undo, redo, save, readDraft, bindControls,
-  renderPanel, openPost, loadPosts, openSignIn, showChanges,
+  renderPanel, focusSetting, openPost, loadPosts, openSignIn, showChanges,
   choiceDialog, fetchOwnResume, beforeUnload, setCfg,
   cfgFields, cfgRoot, uploadImage,
 } from "./core.js";
@@ -84,6 +85,7 @@ const EMBEDDED = typeof window !== "undefined" && window.self !== window.top;
 let api = null; // { state, rerender(resume), setPublished(resume) } from app.js
 let editing = false;
 let entering = false; // enterEdit is awaiting GitHub / the draft dialog
+let tools = null; // Home's section and entry tools (page-tools.js)
 let ui = null; // the portfolio window: title bar, ribbon, pages, status bar (site-window.js)
 let rerenderTimer = null;
 
@@ -277,6 +279,7 @@ function leaveUi() {
   document.querySelector(".ed-fab")?.remove();
   ui?.remove();
   ui = null;
+  tools = null;
   ed.root = null;
   ed.sheetRender = null;
   document.querySelector(".ed-settings-dialog")?.close();
@@ -396,7 +399,7 @@ function decorate() {
     document.addEventListener("click", blockInert, true);
   }
 
-  ui?.page(pageName(page));
+  ui?.page(pageName(page), page.startsWith("project:") ? "Project" : page.startsWith("tab:") ? "Tab" : "Page");
   decorateHeader();
   decorateTabsNav();
   syncHidden();
@@ -405,9 +408,8 @@ function decorate() {
   else if (page === "blog") decorateBlog();
   else if (page.startsWith("post:")) decoratePost(decodeURIComponent(page.slice(5)));
   else if (page.startsWith("tab:")) decorateTab(decodeURIComponent(page.slice(4)));
-  ui?.empty(page === "profile"
-    ? "Type on the page to change it. Each section's ⋯ moves or hides it."
-    : page.startsWith("post:") ? "It opens in its own window." : "Type on the page to change it.");
+  ui?.settle();
+  tools?.page(page.split(":")[0]);
 }
 
 /** The page's name in the status bar. */
@@ -422,7 +424,7 @@ function pageName(page) {
   return "";
 }
 
-/** Insert → Section ▾: adds a section (or an entry to it) on the home page, as the menu on the page does. */
+/** Insert → Section ▾: adds a section (or an entry to it) on the home page. */
 function addSectionFromRibbon(key) {
   // About is one text: if it's there already, go to it rather than replace it
   const about = () => (ed.resume.basics?.summary ? focusLater('#view section[data-section="about"] [data-path]') : addAbout());
@@ -459,8 +461,19 @@ function openAiEdit() {
   });
 }
 
-function openSettings() {
-  if (settingsDialog) return;
+/** card: the setting to open at (Design → Colors…); none opens the list of all of them. */
+function openSettings(card = "") {
+  focusSetting(card);
+  const show = () => {
+    const el = card && settingsDialog?.querySelector(`#set-${card}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    (el.querySelector("input, select, button, textarea") || el).focus({ preventScroll: true });
+  };
+  if (settingsDialog) {
+    renderPanel();
+    return show();
+  }
   const slot = h("div", { id: "ed-panel" });
   const dialog = openOverlay({
     title: "Site settings",
@@ -479,7 +492,8 @@ function openSettings() {
   ed.tab = "settings";
   ed.root = dialog;
   renderPanel();
-  dialog.querySelector(".ed-search")?.focus();
+  if (card) show();
+  else dialog.querySelector(".ed-search")?.focus();
 }
 
 // ---------- custom pages (tabs): edited on the page itself ----------
@@ -633,11 +647,12 @@ function decorateTab(slug) {
 
   // ---- Website: an address bar over the site itself, in the same box as the text
   const url = h("input.ed-tab-url", { type: "url", inputmode: "url", placeholder: "Paste a web address: https://…", "aria-label": "Web address", value: isWeb ? t.url || "" : "" });
-  const how = (type) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String((isWeb ? t.type : "embed") === type), title: type === "embed" ? "The site shows inside this tab" : "The tab opens the site in a new browser tab", onclick: () => {
+  // Tab → Website: how visitors see it, once there's an address
+  const how = (type) => rbButton(type === "embed" ? "monitor" : "external", type === "embed" ? "Show it here" : "Link to it", () => {
     if (!/^https:\/\//i.test(url.value.trim())) return url.focus();
     raw().url = url.value.trim();
     setType(type);
-  } }, svgIcon(ICONS[type === "embed" ? "monitor" : "external"]), type === "embed" ? "Show it here" : "Link to it");
+  }, { keep: false, pressed: (isWeb ? t.type : "embed") === type, title: type === "embed" ? "The site shows inside this tab" : "The tab opens the site in a new browser tab" });
   const commitUrl = () => {
     const v = url.value.trim();
     if (!v) return;
@@ -663,8 +678,9 @@ function decorateTab(slug) {
   url.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), commitUrl()));
   const webBar = h("div.ed-tab-webbar", { hidden: true },
     h("label.ed-tab-urlbox", svgIcon(ICONS.globe), url),
-    h("div.ed-seg", { role: "group", "aria-label": "How visitors see it" }, how("embed"), how("link")),
-    t.type === "embed" ? h("label.ed-tab-height", h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })) : null);
+  );
+  const webTools = rbGroup("Website", how("embed"), how("link"),
+    t.type === "embed" ? h("label.ed-rb-field", { title: "How tall the site is in the tab, in pixels" }, h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })) : null);
   // no address yet: what this mode does, in the box where the site will show
   const webEmpty = h("div.ed-tab-web-empty", { hidden: true },
     svgIcon(ICONS.globe),
@@ -676,14 +692,14 @@ function decorateTab(slug) {
   const TEXT = ["write", "markdown", "html"];
   const tabMode = () => (TEXT.includes(remember("mz-tab-view")) ? remember("mz-tab-view") : "write");
   const setTabMode = (m) => remember("mz-tab-view", m);
-  ui?.pageTools(...tabTools[2]);
+  ui?.pageTools(webTools, ...tabTools[2]);
   const editBox = h("div.ed-tab-edit.card.ed-keep", webBar, webEmpty);
   let te = null;
   let webOn = false;
   let modeSet = null;
   function showWeb(on) {
     webOn = on;
-    webBar.hidden = !on;
+    webBar.hidden = webTools.hidden = !on;
     webEmpty.hidden = !on || isWeb;
     te?.hide(on);
     showStart();
@@ -973,29 +989,44 @@ function followRenamedTab() {
 /** Header: name and title typed in place, photo and banner on themselves, contact details in a strip. */
 function decorateHeader() {
   const info = document.querySelector(".profile-info");
-  if (!info) return;
+  if (!info) {
+    ui?.images({}); // no photo or banner on this page
+    return;
+  }
   inlinePaths(info);
 
   const photoCfg = String(cfg().profile.photo || "");
-  photoEditor(info.querySelector(".profile-photo"), {
+  const photo = photoEditor(info.querySelector(".profile-photo"), {
     mode: photoCfg === "none" ? "none" : /^(gh|github)$/.test(photoCfg) ? "gh" : photoCfg ? "custom" : "auto",
     onSet: (v) => {
       setCfg(["profile", "photo"], v || undefined);
       changed({ key: "cfg.profile.photo" });
     },
+    open: () => ui?.openImage(0),
   });
 
   const banner = document.querySelector(".profile-banner");
-  if (banner && !banner.querySelector(".ed-image-menu")) {
-    const current = String(cfg().banner.image || "");
-    banner.appendChild(h("div.ed-banner-tools", imageMenu(banner, {
-      kind: "banner", label: "Change banner image", current, removeLabel: "Use the color gradient",
+  if (photo) {
+    // the menus of both are in the ribbon (Design); a click on either opens its menu there
+    const bannerItems = banner && imageItems(banner, {
+      kind: "banner", current: String(cfg().banner.image || ""), removeLabel: "Use the color gradient", linkTitle: "Banner from a link",
       onSet: (v) => {
         setCfg(["banner", "image"], v || undefined);
         changed({ key: "cfg.banner.image" });
       },
-    })));
+      extra: ["sep", { label: "Height and style…", icon: "sliders", onclick: () => openSettings("banner") }],
+    });
+    ui?.images({ photo: (b) => [...photo(b), "sep", { label: "Shape and size…", icon: "sliders", onclick: () => openSettings("profile") }], banner: bannerItems });
+    if (banner) {
+      banner.classList.add("ed-banner-target");
+      banner.title = "Change the banner (Design → Banner), or drop an image here";
+      banner.addEventListener("click", (e) => e.target.closest(".profile-banner") === banner && !e.target.closest("button, a, .ed-photo") && ui?.openImage(1));
+    }
   }
+  ui?.details([
+    { label: "A link…", icon: "link", onclick: (b) => addLinkBox(b) },
+    ...BASIC_KEYS.filter((k) => !itemValue(k)).map((k) => ({ label: BASIC_NAMES[k], icon: { email: "mail", phone: "phone", url: "globe", location: "pin" }[k], onclick: (b) => itemBox(b, k) })),
+  ]);
 
   // Contact details are edited where they show: tap one (also inside the ⋯
   // menu) and a small box opens. Drag them to reorder or to move between the
@@ -1011,28 +1042,7 @@ function decorateHeader() {
       return;
     }
     const resumeBtn = e.target.closest(".profile-actions > .btn-primary");
-    const eyeBtn = e.target.closest("[data-eye]");
-    if (eyeBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const key = eyeBtn.dataset.eye;
-      openHidden = details.querySelector(".ed-hidden-toggle")?.getAttribute("aria-expanded") === "true";
-      setPlace(key, placeOf(key) ? "" : "menu");
-      reopenMore = true;
-      changed();
-      return;
-    }
-    const toggle = e.target.closest(".ed-hidden-toggle");
-    if (toggle) {
-      // the Hidden list opens in place; the menu stays open
-      e.preventDefault();
-      e.stopPropagation();
-      const on = toggle.getAttribute("aria-expanded") !== "true";
-      toggle.setAttribute("aria-expanded", String(on));
-      toggle.parentElement.querySelectorAll(".is-hidden-item").forEach((x) => (x.hidden = !on));
-      return;
-    }
-    const el = e.target.closest("[data-contact], [data-hidden-key], [data-add]");
+    const el = e.target.closest("[data-contact]");
     if (!el && !resumeBtn) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1040,10 +1050,7 @@ function decorateHeader() {
     const inMenu = el.closest(".account-menu");
     const anchor = inMenu ? details.querySelector(".profile-more > button") : el;
     if (inMenu) inMenu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    if (el.dataset.contact) itemBox(anchor, el.dataset.contact);
-    else if (el.dataset.hiddenKey) itemBox(anchor, el.dataset.hiddenKey);
-    else if (el.dataset.add === "link") addLinkBox(anchor);
-    else itemBox(anchor, el.dataset.add);
+    itemBox(anchor, el.dataset.contact);
   }, true);
   enableContactDrag(details);
   for (const el of details.querySelectorAll("[data-contact]")) {
@@ -1053,7 +1060,7 @@ function decorateHeader() {
   const resumeBtn = details.querySelector(".profile-actions > .btn-primary");
   if (resumeBtn) {
     resumeBtn.classList.add("ed-contact-target");
-    resumeBtn.title = "Edit your resume";
+    resumeBtn.title = "Your resume: opens its editor";
   }
 }
 
@@ -1083,7 +1090,6 @@ function itemValue(key) {
   return profiles().find((p) => lower(p.network) === key)?.url || "";
 }
 const itemName = (key) => BASIC_NAMES[key] || ACTION_KEYS[key] || profiles().find((p) => lower(p.network) === key)?.network || key;
-const itemIcon = (key) => ({ email: ICONS.mail, phone: ICONS.phone, url: ICONS.globe, location: ICONS.pin, share: ICONS.share, vcard: ICONS.contact })[key] || networkIcon(itemName(key));
 const filledKeys = () => [...BASIC_KEYS.filter((k) => itemValue(k)), ...profiles().filter((p) => p.url && p.network).map((p) => lower(p.network)), ...Object.keys(ACTION_KEYS)];
 const boxField = (path, k, list, onCommit) => {
   const el = stripInput(path, list.find(([key]) => key === k), { onCommit: () => { onCommit?.(); changed({ key: path.join(".") }); } });
@@ -1094,8 +1100,9 @@ const boxField = (path, k, list, onCommit) => {
 const placeIfNew = (key) => { if (itemValue(key) && !placeOf(key)) setPlace(key, key === "email" || !BASIC_KEYS.includes(key) ? "links" : "lines"); };
 
 /**
- * In edit mode the ⋯ menu also lists what's hidden and ways to add more,
- * below what visitors see. Built when missing (nothing in it for visitors).
+ * The ⋯ menu lists what visitors see in it, nothing else; it's made when
+ * missing, so a detail can be dragged into it. Adding is in Insert → Contact,
+ * hidden details in View → Hidden.
  */
 function ensureMoreMenu(details) {
   let more = details.querySelector(".profile-more");
@@ -1108,37 +1115,8 @@ function ensureMoreMenu(details) {
     links.appendChild(more);
   }
   const menu = more.querySelector(".account-menu");
-  const item = (data, icon, label, cls = "") => h(`button.account-item${cls}`, { type: "button", role: "menuitem", dataset: data }, svgIcon(icon), h("span.account-label", label));
-  // every entry gets an eye: hide it, or (in Hidden) bring it back into the menu
-  const eye = (key, hidden) => h("button.ed-eye", { type: "button", dataset: { eye: key }, "aria-label": `${hidden ? "Show" : "Hide"} ${itemName(key)}`, title: hidden ? "Show in the menu" : "Hide" }, svgIcon(hidden ? ICONS.eye : ICONS.eyeOff));
-  for (const el of menu.querySelectorAll(":scope > .account-item[data-contact]")) {
-    const row = h("div.ed-menu-row");
-    el.replaceWith(row);
-    row.append(el, eye(el.dataset.contact, false));
-  }
-  const hidden = filledKeys().filter((k) => !placeOf(k)).map((k) => {
-    const row = h("div.ed-menu-row.is-hidden-item", item({ contact: k }, itemIcon(k), itemName(k)), eye(k, true));
-    row.hidden = !openHidden;
-    return row;
-  });
-  const adds = [
-    item({ add: "link" }, ICONS.link || ICONS.plus, "Add a link…"),
-    ...BASIC_KEYS.filter((k) => !itemValue(k)).map((k) => item({ add: k }, ICONS.plus, `Add ${BASIC_NAMES[k].toLowerCase()}`)),
-  ];
-  const sep = () => h("div.account-sep", { role: "separator" });
-  if (menu.querySelector(".account-item")) menu.append(sep());
-  // folded until opened: hidden things stay out of the way
-  if (hidden.length) menu.append(h("button.account-item.ed-hidden-toggle", { type: "button", role: "menuitem", "aria-expanded": String(openHidden) }, svgIcon(ICONS.eyeOff), h("span.account-label", `Hidden (${hidden.length})`), svgIcon(ICONS.chevronDown)), ...hidden, sep());
-  menu.append(...adds);
-  // after an eye was used the page redraws: open the menu again where it was
-  if (reopenMore) {
-    reopenMore = false;
-    openHidden = false;
-    requestAnimationFrame(() => more.querySelector(":scope > button")?.click());
-  }
+  if (!menu.querySelector(".account-item")) menu.append(h("p.ed-menu-note", "Empty, so visitors don't see it. Drag a detail here to put it in this menu."));
 }
-let reopenMore = false;
-let openHidden = false;
 
 /** One detail: its value; Hide (or where to show it, when hidden); Delete. */
 function itemBox(anchor, key) {
@@ -1197,7 +1175,7 @@ function itemBox(anchor, key) {
   return editPopover(anchor, {
     title: itemName(key),
     fields,
-    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it to move it.` : filled ? "Hidden. Drag it out of Hidden in the ⋯ menu to show it." : "",
+    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it to move it.` : filled ? "Hidden. View → Hidden shows it again." : "",
     actions: [
       place ? { label: "Hide", icon: "eyeOff", onclick: () => { setPlace(key, ""); changed(); } } : null,
       filled && remove ? { label: "Delete", icon: "trash", danger: true, onclick: () => { remove(); setPlace(key, ""); changed(); } } : null,
@@ -1242,7 +1220,7 @@ function addLinkBox(anchor) {
 let dragEndedAt = 0;
 function enableContactDrag(details) {
   let st = null;
-  const zoneOf = (el) => (el.closest(".is-hidden-item") ? "" : el.closest(".account-menu") ? "menu" : el.closest(".profile-facts") ? "lines" : "links");
+  const zoneOf = (el) => (el.closest(".account-menu") ? "menu" : el.closest(".profile-facts") ? "lines" : "links");
   const clear = () => details.querySelectorAll(".ed-drop-before, .ed-drop-after, .ed-drop-into").forEach((x) => x.classList.remove("ed-drop-before", "ed-drop-after", "ed-drop-into"));
   const target = (x, y) => {
     const el = document.elementFromPoint(x, y);
@@ -1254,7 +1232,6 @@ function enableContactDrag(details) {
       const after = zone === "menu" ? y > r.top + r.height / 2 : x > r.left + r.width / 2;
       return { zone, key: item.dataset.contact, after, el: item };
     }
-    if (el.closest(".ed-hidden-toggle")) return { zone: "", el: el.closest(".ed-hidden-toggle") };
     const more = el.closest(".profile-more");
     if (more) return { zone: "menu", el: more };
     const facts = el.closest(".profile-facts");
@@ -1346,17 +1323,8 @@ function decorateProfile() {
   for (const section of document.querySelectorAll("#view section.section[data-section]")) {
     const key = section.dataset.section;
     section.classList.add("ed-section");
-    // The section's ⋯ sits on its title's line
-    const title = section.querySelector(".section-title");
-    if (title && !title.parentElement.classList.contains("ed-section-head")) {
-      const row = h("div.ed-section-head");
-      title.before(row);
-      row.append(title, sectionBar(key));
-    }
-    const addBtn = addItemButton(key);
-    if (addBtn) section.append(addBtn);
     if (key === "contact" && !section.querySelector(".contact-message")) {
-      section.querySelector(".ed-section-head")?.after(h("p.contact-message", { dataset: { path: "@text.contact_message" } }));
+      section.querySelector(".section-title")?.after(h("p.contact-message", { dataset: { path: "@text.contact_message" } }));
     }
     inlinePaths(section);
     const selector = ITEM_SELECTOR[key];
@@ -1378,7 +1346,6 @@ function decorateProfile() {
         card.dataset.source = "repo"; // the "Languages on GitHub" group: settings in Customize
       } else {
         inlineItem(card, key, index);
-        card.appendChild(itemTools(() => ed.resume[key], index, noun(key)));
         const shownKeys = shownFields(card);
         const strip = fieldStrip([key, index], SPEC[key].fields, shownKeys, { skip: ["highlights"] });
         if (strip) card.appendChild(strip);
@@ -1420,44 +1387,6 @@ const PATH_HINTS = { "basics.name": "Your name", "basics.label": "What you do", 
 
 const FIELD_HINTS = { position: "Job title", name: "Name", company: "Company", organization: "Organization", summary: "A short summary", institution: "School", title: "Title", awarder: "Awarded by", issuer: "Issuer", publisher: "Publisher", language: "Language", fluency: "Fluency" };
 
-/** Highlights: a remove button on each, and "Add highlight" after the list. */
-function highlightControls(card, key, index, base) {
-  if (!SPEC[key]?.fields.some(([k]) => k === "highlights") || card.querySelector(".ed-add-line")) return;
-  const path = [key, index, "highlights"];
-  const list = () => (Array.isArray(getPath(ed.resume, path)) ? getPath(ed.resume, path) : []);
-  const els = [...card.querySelectorAll('[data-field^="highlights."]:not([data-source])')];
-  for (const el of els) {
-    const i = Number(el.dataset.field.split(".")[1]);
-    el.closest("li")?.appendChild(h("button.ed-line-x", {
-      type: "button", "aria-label": "Remove this highlight", title: "Remove",
-      onclick: (e) => {
-        e.stopPropagation();
-        const next = list().slice();
-        next.splice(i, 1);
-        setPath(ed.resume, path, next.length ? next : undefined);
-        changed();
-      },
-    }, svgIcon(ICONS.close)));
-  }
-  const add = h("button.ed-add-line", {
-    type: "button", onclick: () => {
-      setPath(ed.resume, path, [...list(), ""]);
-      changed();
-      focusLater(`${base} [data-field="highlights.${list().length - 1}"]`);
-    },
-  }, svgIcon(ICONS.plus), "Add highlight");
-  const ul = els[0]?.closest("ul");
-  if (ul) ul.after(add);
-  else {
-    // None yet: the project page has a (hidden) block for them; cards get the button at the end
-    const block = card.querySelector(".project-highlights");
-    if (block) {
-      block.hidden = false;
-      block.appendChild(add);
-    } else card.appendChild(add);
-  }
-}
-
 /** Fields already editable where they're shown (so the strip leaves them out). */
 function shownFields(root) {
   const keys = new Set();
@@ -1470,7 +1399,6 @@ function shownFields(root) {
 /** The fields of one resume item (data-field="position", "highlights.2", …). */
 function inlineItem(card, key, index, base = `#view section[data-section="${key}"] [data-ed-index="${index}"]`) {
   card.dataset.edIndex = String(index);
-  highlightControls(card, key, index, base);
   for (const el of card.querySelectorAll("[data-dates]:not([data-source])")) inlineDates(el, [key, index], el.dataset.dates.split(","));
   for (const el of card.querySelectorAll("[data-list]:not([data-source])")) {
     const chips = chipList([key, index, el.dataset.list], { label: "", placeholder: "Add…" });
@@ -1507,42 +1435,6 @@ function inlineItem(card, key, index, base = `#view section[data-section="${key}
   }
 }
 
-/** Title-row controls of a section: add or edit, move, hide. */
-function sectionBar(key) {
-  const order = cfg().sections.order;
-  const i = order.indexOf(key);
-  const move = (d) => {
-    const next = order.slice();
-    const j = i + d;
-    if (i < 0 || j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j], next[i]];
-    setCfg(["sections", "order"], next);
-    changed();
-  };
-  const add = key === "projects" ? addProject : SPEC[key] ? () => addItem(key) : null;
-  const label = SPEC[key]?.label || cap(key);
-  // One quiet ⋯ beside the title; adding gets its own button at the section's end
-  return h("div.ed-section-bar", dropdown({
-    button: h("button.ed-tool", { type: "button", title: `${label} section` }, svgIcon(ICONS.more)),
-    label: `${label} section options`,
-    className: ".ed-item-menu",
-    items: [
-      add && { label: `Add ${key === "projects" ? "a project" : noun(key)}`, icon: "plus", onclick: add },
-      i > 0 && { label: "Move section up", icon: "chevronUp", onclick: () => move(-1) },
-      i >= 0 && i < order.length - 1 && { label: "Move section down", icon: "chevronDown", onclick: () => move(1) },
-      "sep",
-      { label: "Hide section", icon: "eye", onclick: () => toggleSection(key, true) },
-    ],
-  }));
-}
-
-/** "+ Add language" at the end of a section: where you look for it. */
-function addItemButton(key) {
-  const add = key === "projects" ? addProject : SPEC[key] ? () => addItem(key) : null;
-  if (!add) return null;
-  return h("button.btn.btn-ghost.ed-add-item", { type: "button", onclick: add }, svgIcon(ICONS.plus), `Add ${key === "projects" ? "a project" : noun(key)}`);
-}
-
 function toggleSection(key, hide) {
   const set = new Set(cfg().sections.hide);
   if (hide) set.add(key);
@@ -1562,12 +1454,12 @@ function decorateProject(slug) {
     // Only on GitHub: shown locked, with the two ways to take it over
     page.querySelector(".project-hero-title")?.setAttribute("data-source", "repo");
     addPageAction("Add to my resume", "plus", () => adoptRepoProject(p));
-    addPageAction("Hide this repo", "eye", () => {
+    addPageAction("Hide this repo", "eyeOff", () => {
       setCfg(["projects", "exclude"], [...new Set([...cfg().projects.exclude, p.name])]);
       changed();
-      navigate(`${api.state.base}#projects`);
+      navigate(`${api.state.base}/edit#projects`);
       toast(`"${p.name}" is hidden. View → Hidden shows it again.`);
-    }, "ghost");
+    });
   } else {
     ed.projectIndex = index; // a rename changes the URL: followRenamedProject keeps us on it
     inlineItem(page, "projects", index, "#view .project-page");
@@ -1577,15 +1469,13 @@ function decorateProject(slug) {
       ed.resume.projects.splice(index, 1);
       ed.projectIndex = null;
       changed();
-      navigate(`${api.state.base}#projects`);
+      navigate(`${api.state.base}/edit#projects`);
       toast(`Project deleted. ${tip("undo", "Undo")} brings it back.`);
     }, "ghost");
   }
   const draw = () => {
     if (!editing) return;
-    editableImages(page, index, p);
-    repoToggles(page, p);
-    readmeIcons(page, p);
+    ui?.pageTools(imageTools(page, index, p), repoTools(p));
   };
   draw();
   // The README loads after the page: redraw what depends on it once it's there
@@ -1606,54 +1496,40 @@ function toggleRepoThing(p, kind, value = "") {
 
 const repoIsHidden = (p, kind, value = "") => cfg().projects.hideFromRepos.includes(repoHideKey(p.repo.name, kind, value));
 
-/** Greyed README content gets one edit icon each (the owner's repos only). */
-function readmeIcons(page, p) {
-  if (!p.repo || !canEditReadme(p)) return;
-  const open = () => openReadmeEditor(p, { onSaved: () => api.rerender(ed.resume) });
-  for (const el of page.querySelectorAll('[data-source="readme"]:not(.slider)')) {
-    if (el.querySelector(":scope > .ed-tools")) continue;
-    el.classList.add("ed-card");
-    el.appendChild(h("div.ed-tools", editIcon(`Edit the README of ${p.repo.owner}/${p.repo.name}`, open)));
-  }
-}
-
 /**
- * What the project shows from its GitHub repo, each with an on/off switch:
- * the description, the README text, the language and every keyword.
+ * Project → From GitHub: what the project shows from its repo (the description,
+ * the README text, the language, every keyword), each turned on or off from one
+ * menu; and the README itself, when it's yours to edit.
  */
-function repoToggles(page, p) {
-  page.querySelector(":scope > .ed-repo-strip")?.remove();
-  if (!p.repo) return;
+function repoTools(p) {
+  if (!p.repo) return null;
   const things = [
     p.sources?.description === "repo" || repoIsHidden(p, "description") ? ["description", "", "Repo description"] : null,
     p.readme || repoIsHidden(p, "readme") ? ["readme", "", "README text"] : null,
     p.repoLanguage ? ["language", "", `Language: ${p.repoLanguage}`] : null,
     ...(p.repoKeywords || []).filter((k) => k !== p.repoLanguage).map((k) => ["keyword", k, k]),
   ].filter(Boolean);
-  if (!things.length) return;
-  const strip = h("div.ed-strip.ed-repo-strip",
-    h("span.ed-strip-label", svgIcon(ICONS.github), `From ${p.repo.owner}/${p.repo.name} — click to show or hide on this portfolio`),
-    h("div.ed-chips", things.map(([kind, value, label]) => {
-      const off = repoIsHidden(p, kind, value);
-      return h("button.ed-toggle-chip", {
-        type: "button", "aria-pressed": String(!off), title: off ? "Hidden. Click to show it." : "Shown. Click to hide it.",
-        onclick: () => toggleRepoThing(p, kind, value),
-      }, svgIcon(ICONS.eye), h("span", label));
-    })),
-  );
-  const after = page.querySelector(":scope > .ed-strip") || page.querySelector(".project-hero");
-  after?.after(strip);
+  const on = things.filter(([kind, value]) => !repoIsHidden(p, kind, value)).length;
+  const group = rbGroup("From GitHub",
+    things.length ? rbMenu("github", `From GitHub (${on} of ${things.length})`, things.map(([kind, value, label]) => ({
+      label, icon: repoIsHidden(p, kind, value) ? "eyeOff" : "eye", extra: repoIsHidden(p, kind, value) ? "off" : "on", onclick: () => toggleRepoThing(p, kind, value),
+    })), { title: `What this page shows from ${p.repo.owner}/${p.repo.name}`, head: "Click to show or hide it on your portfolio" }) : null,
+    canEditReadme(p) ? rbButton("pencil", "Edit README", () => openReadmeEditor(p, { onSaved: () => api.rerender(ed.resume) }), { keep: false, title: `Edit the README of ${p.repo.owner}/${p.repo.name}` }) : null);
+  group.dataset.tools = "repo";
+  return group.querySelector(".ed-doc-btn") ? group : null;
 }
 
 /**
- * The project's images, in order (the first is the cover): remove, make
- * first, or add by upload, link or drop. Images taken from the README can be
- * hidden or shown again.
+ * Project → Images: the page's own slider, where a click picks an image (the
+ * first is the cover); the ribbon adds images and moves, replaces or removes the
+ * picked one. Images taken from the README can be hidden or shown again.
  */
-function editableImages(page, index, p) {
+let pickedImage = 0;
+function imageTools(page, index, p) {
   const slot = page.querySelector(".project-gallery-slot");
   const sliderSlot = page.querySelector(".project-slider-slot");
-  if (!slot || !sliderSlot) return;
+  if (!slot || !sliderSlot) return null;
+  slot.replaceChildren();
   const item = () => ed.resume.projects?.[index] || {};
   const own = () => [...new Set([item().image, ...(Array.isArray(item().images) ? item().images : [])].filter(Boolean))];
   const store = (list) => {
@@ -1663,63 +1539,67 @@ function editableImages(page, index, p) {
   };
   const mine = index >= 0 ? own() : [];
   const readme = !mine.length && p.repo ? (p.readmeImages || []) : [];
-  // The same slider as the page, each image with a ⋯ menu
   const images = mine.length ? mine : readme;
   const slider = images.length ? buildSlider(images, p.name, { source: mine.length ? null : "readme" }) : null;
   sliderSlot.replaceChildren(...(slider ? [slider] : []));
-  slider?.querySelectorAll(".slide").forEach((fig, i) => {
-    const src = images[i];
-    fig.classList.add("ed-slide");
-    let menu;
-    if (mine.length) {
-      const move = (d) => {
-        const l = own();
-        const j = i + d;
-        if (j < 0 || j >= l.length) return;
-        [l[i], l[j]] = [l[j], l[i]];
-        store(l);
-      };
-      menu = imageMenu(slot, {
-        kind: `project-${index}-${i + 1}`, label: `Image ${i + 1} options`, icon: "more", current: src, dropOn: fig,
-        uploadLabel: "Replace with an upload…", linkLabel: "Replace with a link…", removeLabel: "Remove",
-        onSet: (v) => {
-          const l = own();
-          if (v) l[i] = v;
-          else l.splice(i, 1);
-          store(l);
-        },
-        extra: [
-          i > 0 ? { label: "Make it the cover", icon: "star", onclick: () => {
-            const l = own();
-            l.unshift(...l.splice(i, 1));
-            store(l);
-          } } : null,
-          i > 0 ? { label: "Move earlier", icon: "arrowLeft", onclick: () => move(-1) } : null,
-          i < mine.length - 1 ? { label: "Move later", icon: "arrowRight", onclick: () => move(1) } : null,
-        ].filter(Boolean),
-      });
-      if (i === 0) fig.appendChild(h("span.ed-slide-badge", "Cover"));
-    } else {
-      const off = repoIsHidden(p, "image", src);
-      fig.classList.toggle("is-off", off);
-      if (off) fig.appendChild(h("span.ed-slide-badge", "Hidden"));
-      menu = dropdown({
-        button: h("button.ed-tool.ed-image-btn", { type: "button", title: `Image ${i + 1} options`, "aria-label": `Image ${i + 1} options` }, svgIcon(ICONS.more)),
-        label: `Image ${i + 1} options`,
-        className: ".ed-image-menu",
-        items: [{ label: off ? "Show this README image" : "Hide this README image", icon: "eye", onclick: () => toggleRepoThing(p, "image", src) }],
-      });
-    }
-    fig.appendChild(h("div.ed-slide-menu", menu));
+  const slides = [...(slider?.querySelectorAll(".slide") || [])];
+  const group = rbGroup("Images");
+  group.dataset.tools = "images";
+  const isOff = (src) => !mine.length && repoIsHidden(p, "image", src);
+
+  const replace = (i) => imageItems(slides[i], {
+    kind: `project-${index}-${i + 1}`, current: "", dropOn: null, linkTitle: "Replace with a link",
+    uploadLabel: "Replace with an upload…", linkLabel: "Replace with a link…",
+    onSet: (v) => { const l = own(); l[i] = v; store(l); },
   });
-  if (index < 0) return slot.replaceChildren();
-  const add = h("div.ed-image-add");
-  add.appendChild(imageMenu(add, {
-    kind: `project-${index}-${mine.length + 1}`, label: "Add an image", current: "",
-    buttonText: readme.length ? "Add your own image (replaces the README's)" : "Add image",
-    onSet: (v) => v && store([...own(), v]),
-  }));
-  slot.replaceChildren(add);
+  const moveTo = (i, j) => {
+    const l = own();
+    l.splice(j, 0, ...l.splice(i, 1));
+    pickedImage = j;
+    store(l);
+  };
+  const draw = () => {
+    pickedImage = Math.max(0, Math.min(pickedImage, images.length - 1));
+    const i = pickedImage;
+    slides.forEach((s, k) => s.classList.toggle("is-picked", k === i && images.length > 1));
+    const b = (icon, label, onclick, o = {}) => rbButton(icon, label, onclick, { keep: false, ...o });
+    const add = index < 0 ? null : rbMenu("image", "Add image", imageItems(page, {
+      kind: `project-${index}-${mine.length + 1}`, current: "", dropOn: null, linkTitle: "Add an image from a link",
+      onSet: (v) => { if (!v) return; pickedImage = own().length; store([...own(), v]); },
+    }), { title: readme.length ? "Add your own image (it replaces the README's)" : "Add an image" });
+    const which = `image ${i + 1} of ${images.length}`;
+    group.querySelector(".ed-rb-items").replaceChildren(...[
+      add,
+      ...(mine.length ? [
+        rbMenu("camera", images.length > 1 ? `Image ${i + 1}` : "Image", (btn) => replace(i)(btn), { title: `Replace ${which}` }),
+        i > 0 ? b("star", "Make it the cover", () => moveTo(i, 0), { title: `Make ${which} the cover` }) : null,
+        images.length > 1 ? Object.assign(b("arrowLeft", "Move earlier", () => moveTo(i, i - 1), { cls: ".is-mini", title: `Move ${which} earlier` }), { disabled: i === 0 }) : null,
+        images.length > 1 ? Object.assign(b("arrowRight", "Move later", () => moveTo(i, i + 1), { cls: ".is-mini", title: `Move ${which} later` }), { disabled: i === images.length - 1 }) : null,
+        b("trash", "Remove image", () => { const l = own(); l.splice(i, 1); store(l); }, { cls: ".is-mini.is-danger", title: `Remove ${which}` }),
+      ] : images.length ? [
+        b(isOff(images[i]) ? "eye" : "eyeOff", `${isOff(images[i]) ? "Show" : "Hide"} image ${i + 1}`, () => toggleRepoThing(p, "image", images[i]), { title: `${isOff(images[i]) ? "Show" : "Hide"} ${which} from the README` }),
+      ] : []),
+    ].filter(Boolean));
+  };
+  slides.forEach((fig, i) => {
+    fig.classList.add("ed-slide");
+    if (mine.length) imageItems(fig, { kind: `project-${index}-${i + 1}`, current: "", onSet: (v) => { const l = own(); l[i] = v; store(l); } }); // a file dropped on it replaces it
+    if (mine.length && i === 0) fig.appendChild(h("span.ed-slide-badge", "Cover"));
+    if (isOff(images[i])) {
+      fig.classList.add("is-off");
+      fig.appendChild(h("span.ed-slide-badge", "Hidden"));
+    }
+    // while editing, a click picks the image instead of opening it full size
+    fig.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickedImage = i;
+      draw();
+      ui?.selectTab("page");
+    }, true);
+  });
+  draw();
+  return group.querySelector(".ed-doc-btn") ? group : null;
 }
 
 /** Copies a GitHub-only project into the resume, so all of it can be edited. */
@@ -1735,7 +1615,6 @@ function decorateBlog() {
   if (editKind() !== "own") return;
   // A new post is written right here, in place of the list
   const writeNew = () => mountPostEditor(document.querySelector("#view .blog-results")?.parentElement, null);
-  addPageAction("New post", "plus", writeNew);
   if (ed.newPost) {
     ed.newPost = false;
     writeNew();
@@ -1806,9 +1685,9 @@ function resumeIndex(key, item) {
 
 
 
-/** One of the page's own actions: a button in the ribbon's Page tab. */
-function addPageAction(label, icon, onclick, kind = "primary") {
-  ui?.action(label, icon, onclick, kind);
+/** One of the page's own actions: a button in the ribbon's Project tab. */
+function addPageAction(label, icon, onclick) {
+  ui?.action(label, icon, onclick);
 }
 
 function addAbout() {
@@ -1875,7 +1754,19 @@ function editPost(post) {
 function mountUi(kind) {
   leaveUi();
   document.body.classList.add("is-editing");
+  tools = createPageTools({
+    spec: (key) => SPEC[key] || null,
+    items: (key) => (Array.isArray(ed.resume[key]) ? ed.resume[key] : []),
+    projectIndex: () => (ed.projectIndex != null && ed.resume.projects?.[ed.projectIndex] ? ed.projectIndex : null),
+    label: (key) => SPEC[key]?.label || cap(key),
+    add: (key) => (key === "projects" ? addProject() : addItem(key)),
+    order: () => cfg().sections.order,
+    setOrder: (order) => { setCfg(["sections", "order"], order); changed(); },
+    hide: (key) => toggleSection(key, true),
+    changed, focus: focusLater, say: (text) => toast(text),
+  });
   ui = mountSiteWindow({
+    tools,
     own: kind === "own",
     site: () => ({ base: api.state.base, page: api.state.page || "", vm: api.state.vm, cfg: cfg() }),
     go: (href) => navigate(href),

@@ -115,74 +115,11 @@
   position: relative;
 }
 
-/* title + its ⋯ on one line */
-.ed-section-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.25rem;
-}
-
-.ed-section-head > .section-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.ed-section-bar {
-  flex: none;
-  margin-top: 0.1rem;
-}
-
-/* "+ Add language" at the end of a section, "+ Add highlight" after a list: quiet text buttons */
-.is-editing .ed-add-item,
-.ed-add-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 32px;
-  margin-top: 0.6rem;
-  margin-inline-start: -0.5rem;
-  padding: 0 0.65rem 0 0.5rem;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.12s, color 0.12s;
-}
-
-.is-editing .ed-add-item:hover,
-.ed-add-line:hover {
-  background: var(--well);
-  color: var(--color-c);
-}
-
-.is-editing .ed-add-item:focus-visible,
-.ed-add-line:focus-visible {
-  outline: 2px solid var(--color-a);
-  outline-offset: 0;
-}
-
-.ed-add-item .icon svg,
-.ed-add-line .icon svg {
-  width: 16px;
-  height: 16px;
-}
-
-
 .ed-small {
   min-height: 36px;
   padding: 0 0.8rem;
   border-radius: 999px;
   font-size: 0.88rem;
-}
-
-.ed-section-bar .ed-icon-btn {
-  width: 36px;
-  height: 36px;
 }
 
 .ed-more-sections {
@@ -692,20 +629,6 @@
   height: 16px;
 }
 
-/* in section heads the ⋯ is quieter: no ring until hovered */
-.ed-section-bar .ed-tool {
-  border-color: transparent;
-  box-shadow: none;
-  background: transparent;
-  color: var(--ink-muted);
-}
-
-.ed-section-bar .ed-tool:hover,
-.ed-section-bar .ed-tool[aria-expanded="true"] {
-  background: var(--well);
-  color: var(--color-c);
-}
-
 @media (hover: hover) {
   .is-editing .ed-card > .ed-tools {
     opacity: 0;
@@ -717,14 +640,6 @@
   .is-editing .ed-card > .ed-tools:has([aria-expanded="true"]) {
     opacity: 1;
   }
-}
-
-/* room for the ⋯ so it never covers typed text */
-.is-editing .ed-card > .entry-head,
-.is-editing .ed-card > .skill-head,
-.is-editing .ed-card > .entry-title,
-.is-editing .ed-card > blockquote {
-  padding-inline-end: 2.4rem;
 }
 
 .is-editing .project-card.ed-card > .ed-tools,
@@ -974,24 +889,9 @@
 
 /* ---------- images: banner, project cover ---------- */
 
-.ed-banner-tools,
-.ed-media-tools {
-  position: absolute;
-  top: 0.75rem;
-  left: 0.75rem;
-  z-index: 7;
-}
-
 .ed-media {
   position: relative;
 }
-
-.ed-banner-tools .ed-tool,
-.ed-media-tools .ed-tool {
-  background: color-mix(in oklab, var(--color-b) 88%, transparent);
-  box-shadow: var(--shadow);
-}
-
 
 .is-editing .is-drop {
   outline: 3px dashed var(--color-a);
@@ -1040,33 +940,6 @@
   outline-offset: 3px;
 }
 
-.ed-photo-menu {
-  position: absolute;
-  right: 2%;
-  bottom: 2%;
-  z-index: 5;
-}
-
-.ed-photo-btn {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 3px solid var(--color-b);
-  border-radius: 50%;
-  background: var(--color-c);
-  color: var(--color-b);
-  box-shadow: var(--shadow);
-  cursor: pointer;
-}
-
-.ed-photo-btn:focus-visible {
-  outline: 2px solid var(--color-a);
-  outline-offset: 2px;
-}
-
-
 .ed-photo.is-busy::before {
   content: "";
   position: absolute;
@@ -1086,7 +959,6 @@
 
 /* crop: the image sits in the circle; drag to move, slider / wheel / pinch to zoom */
 .ed-photo.is-cropping > .profile-photo,
-.ed-photo.is-cropping > .ed-photo-menu,
 .ed-photo.is-cropping::after {
   visibility: hidden;
 }
@@ -1358,105 +1230,10 @@
   }
 }
 
-/* README-sourced content always shows its edit icon */
-.is-editing [data-source] > .ed-tools {
-  opacity: 1;
-}
-
-/* ---------- what a repo adds, switched on or off ---------- */
-
-.ed-repo-strip .ed-strip-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.ed-toggle-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 28px;
-  padding: 0 0.7rem;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--well);
-  color: var(--color-c);
-  font: inherit;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-
-.ed-toggle-chip[aria-pressed="false"] {
-  background: transparent;
-  border-color: var(--line-soft);
-  color: var(--ink-muted);
-  text-decoration: line-through;
-}
-
-.ed-toggle-chip .icon svg {
-  width: 15px;
-  height: 15px;
-}
-
-/* ---------- highlights: remove one, add one ---------- */
-
-.is-editing li:has(> .ed-line-x) {
-  position: relative;
-}
-
-.ed-line-x {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  margin-inline-start: 0.35rem;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink-muted);
-  vertical-align: middle;
-  cursor: pointer;
-}
-
-.ed-line-x:hover {
-  background: color-mix(in oklab, var(--color-f) 14%, transparent);
-  color: var(--color-f);
-}
-
-.ed-line-x .icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-@media (hover: hover) {
-  .ed-line-x {
-    opacity: 0;
-  }
-
-  li:hover > .ed-line-x,
-  li:focus-within > .ed-line-x,
-  .ed-line-x:focus-visible {
-    opacity: 1;
-  }
-}
-
-/* ---------- project images while editing: the page's slider, a ⋯ menu on each ---------- */
+/* ---------- project images while editing: the page's slider; the picked one is outlined, its tools are in the ribbon ---------- */
 
 .ed-slide {
   position: relative;
-}
-
-.ed-slide-menu {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-}
-
-.ed-slide-menu .ed-image-btn {
-  box-shadow: var(--shadow);
 }
 
 .ed-slide-badge {
@@ -1480,17 +1257,6 @@
 .ed-slide.is-drop .slide-open {
   outline: 3px dashed var(--color-a);
   outline-offset: -3px;
-}
-
-.ed-image-add {
-  display: flex;
-  justify-content: center;
-  margin-top: -0.5rem;
-}
-
-.ed-image-add-btn {
-  border: 1px dashed var(--line-strong);
-  border-radius: 999px;
 }
 
 /* ---------- site settings: side list of groups, cards of settings ---------- */
@@ -2171,8 +1937,6 @@
   text-transform: uppercase;
   color: var(--ink-muted);
 }
-.account-item.is-hidden-item { color: var(--ink-muted); }
-.account-item.is-hidden-item .account-label { text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--ink-muted) 50%, transparent); }
 .account-item[data-add] { color: var(--ink-a); }
 .account-item[data-add] .icon { color: inherit; }
 
@@ -2280,8 +2044,6 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-map-rows { display: grid; gap: 0.4rem; }
 .ed-map-row { display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: center; gap: 0.75rem; font-size: 0.9rem; color: var(--ink-muted); }
 .ed-map-row .input { min-height: 38px; }
-.ed-hidden-toggle .icon:last-child { margin-inline-start: auto; transition: rotate 0.15s; }
-.ed-hidden-toggle[aria-expanded="true"] .icon:last-child { rotate: 180deg; }
 .is-editing .ed-panel-tools { position: static; }
 
 /* ---------- resume editor: a word processor ---------- */
@@ -2838,9 +2600,6 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-post-page .ed-chips { gap: 0.35rem; border: 0; padding: 0; background: none; }
 .ed-post-page .ed-chip-input { border: 0; background: transparent; padding: 0.15rem 0.25rem; min-width: 6rem; flex: 0 1 8rem; font: inherit; font-size: 0.9rem; color: inherit; box-shadow: none; }
 .ed-post-page .ed-chip-input:focus { outline: none; background: color-mix(in oklab, var(--doc-ink) 5%, transparent); border-radius: 3px; }
-.ed-post-page .ed-post-cover.is-empty { min-height: 0; margin: 0; padding: 0; border: 0; background: none; display: block; }
-.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn { padding: 0 2px; min-height: 0; border: 0; background: none; font-size: 0.95rem; color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
-.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn:hover { color: var(--doc-ink); background: color-mix(in oklab, var(--doc-ink) 5%, transparent); }
 .ed-post-surface { min-height: 16rem; outline: none; color: var(--doc-ink); caret-color: var(--doc-accent); margin-top: 0.5rem; }
 .ed-post-surface a { color: var(--doc-accent); }
 .ed-post-surface.is-empty::before { content: attr(data-ph); color: color-mix(in oklab, var(--doc-ink) 32%, transparent); pointer-events: none; position: absolute; }
@@ -3211,10 +2970,6 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-urlbox .icon svg { width: 16px; height: 16px; }
 .ed-tab-url { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--color-c); font: inherit; font-size: 0.95rem; outline: none; }
 .ed-tab-url::placeholder { color: var(--ink-muted); opacity: 1; }
-.ed-tab-webbar .ed-seg { padding: 2px; border-radius: 999px; }
-.ed-tab-webbar .ed-seg-btn { min-height: 32px; }
-.ed-tab-height { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--ink-muted); font-size: 0.85rem; }
-.ed-tab-height .input { width: 6rem; min-height: 32px; }
 .ed-tab-web-empty {
   display: grid; justify-items: center; gap: 0.5rem; padding: clamp(2rem, 8vw, 4.5rem) 1rem; text-align: center; color: var(--ink-muted);
 }
@@ -3426,7 +3181,7 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 
 /* ============================================================================
    The header tabs while editing, like a browser's: × on a tab you added
-   deletes it, an eye on Blog hides it (View → Tabs shows it again); both show
+   deletes it, an eye on Blog hides it (View → Hidden shows it again); both show
    on the open tab and on hover. The + at the end adds a tab.
    ============================================================================ */
 .is-editing .tabs .tab.has-x { padding-inline-end: 2.1rem; }
@@ -3496,3 +3251,22 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-pl-margins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 0.75rem; }
 .ed-pl-margins .input { width: 100%; }
 @media (prefers-reduced-motion: reduce) { .ed-pl-bar { transition: none; } }
+
+/* ============================================================================
+   The ribbon works on what you clicked (edit/page-tools.js): a soft outline
+   shows the entry, section or project image it is.
+   ============================================================================ */
+.ed-doc .ed-doc-btn[hidden] { display: none; }
+.is-editing #view .is-picked { outline: 1.5px solid color-mix(in oklab, var(--color-a) 55%, transparent); outline-offset: 6px; border-radius: 8px; }
+.is-editing #view .ed-slide.is-picked { outline-width: 2.5px; outline-offset: -3px; }
+.is-editing #view .ed-slide .slide-open { cursor: pointer; }
+.ed-banner-target { cursor: pointer; }
+.ed-menu-note { max-width: 15rem; margin: 0; padding: 0.5rem 0.75rem; color: var(--ink-muted); font-size: 0.85rem; line-height: 1.4; }
+.ed-doc-section-menu .account-item[data-extra="off"] { color: var(--ink-muted); text-decoration: line-through; }
+.ed-rb-field { display: inline-flex; align-items: center; gap: 6px; padding-inline: 8px 4px; color: var(--ink-muted); font-size: 13px; white-space: nowrap; }
+.ed-rb-field .input { width: 5rem; min-height: 28px; height: 28px; padding: 0 8px; font-size: 13px; }
+@media (min-width: 900px) {
+  /* move, duplicate, delete: icons only (the name is in the tooltip) */
+  .ed-doc .ed-rb-panel .ed-doc-btn.is-mini { inline-size: 32px; padding: 0; }
+  .ed-doc .ed-rb-panel .ed-doc-btn.is-mini > span:not(.icon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

@@ -29,7 +29,8 @@ export function editPopover(anchor, { title, fields, actions = [], note = "", wi
     h("div.ed-pop-actions",
       actions.filter(Boolean).map((a) => h(`button.btn.btn-ghost.ed-pop-action${a.danger ? ".is-danger" : ""}`, { type: "button", onclick: () => { close(); a.onclick(); } }, a.icon ? svgIcon(ICONS[a.icon]) : null, a.label)),
       done));
-  document.body.appendChild(box);
+  // inside the window it was opened from: a modal window makes everything outside it unclickable
+  (anchor.closest?.("dialog[open]") || document.body).appendChild(box);
   showOnTop(box);
   const phone = matchMedia("(max-width: 599px)").matches;
   if (!phone) fitInViewport(box, anchor);

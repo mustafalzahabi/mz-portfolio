@@ -2,14 +2,14 @@
 // DIRECT EDITING — everything is edited where it's shown, never in a panel.
 // Text is typed in place (inline.js). What isn't plain text on the page sits
 // in a small strip right inside its card: dates, links, locations, lists as
-// chips. Images (photo, banner, project cover) open a short menu on the image
-// itself; the photo gets drag & drop, paste and an in-place crop.
+// chips. Images (photo, banner, project images) take a dropped file where they
+// are, and their menus are in the ribbon; the photo is cropped in place.
 // ============================================================================
 
 import { h, svgIcon, toast } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { getPath, setPath, validateField } from "../editor-core.js";
-import { dropdown } from "../account.js";
+import { editPopover } from "./popover.js";
 import { ed, changed, uploadImage, githubForPreview } from "./core.js";
 import { editInPlace } from "./inline.js";
 import { attachDatePicker } from "./datepicker.js";
@@ -164,39 +164,6 @@ function iconBtn(icon, label, onclick, extra = "") {
   } }, svgIcon(ICONS[icon]));
 }
 
-/** One small ⋯ per item (move, duplicate, delete), so cards keep their room on every screen. */
-export function itemTools(list, index, noun) {
-  const arr = () => list() || [];
-  const count = arr().length;
-  const move = (d) => {
-    const a = arr();
-    const j = index + d;
-    if (j < 0 || j >= a.length) return;
-    [a[index], a[j]] = [a[j], a[index]];
-    changed();
-  };
-  const Noun = noun[0].toUpperCase() + noun.slice(1);
-  return h("div.ed-tools", dropdown({
-    button: h("button.ed-tool", { type: "button", title: `${Noun} options` }, svgIcon(ICONS.more)),
-    label: `${Noun} options`,
-    className: ".ed-item-menu",
-    items: [
-      index > 0 && { label: "Move up", icon: "chevronUp", onclick: () => move(-1) },
-      index < count - 1 && { label: "Move down", icon: "chevronDown", onclick: () => move(1) },
-      { label: "Duplicate", icon: "copy", onclick: () => {
-        arr().splice(index + 1, 0, structuredClone(arr()[index]));
-        changed();
-      } },
-      "sep",
-      { label: `Delete ${noun}`, icon: "trash", danger: true, onclick: () => {
-        arr().splice(index, 1);
-        changed();
-        toast(`${Noun} deleted. Undo with Ctrl+Z or the bottom bar.`);
-      } },
-    ],
-  }));
-}
-
 /** An icon-only edit button (the same everywhere). */
 export function editIcon(label, onclick, extra = "") {
   return iconBtn("pencil", label, onclick, `.ed-edit-icon${extra}`);
@@ -218,30 +185,27 @@ function pickFile() {
   });
 }
 
-/** An inline "paste a link" row under an image; resolves with the URL or "". */
-function linkRow(host, placeholder) {
-  return new Promise((resolve) => {
-    host.querySelector(".ed-link-row")?.remove();
-    const input = h("input.ed-strip-input", { type: "url", placeholder, "aria-label": "Image link", size: 28 });
-    const done = (v) => {
-      row.remove();
-      resolve(v);
-    };
-    const apply = () => {
-      const v = input.value.trim();
-      const err = validateField("url", v);
-      if (err) return toast(err, "error");
-      done(v);
-    };
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") apply();
-      if (e.key === "Escape") done("");
-    });
-    const row = h("div.ed-link-row", input,
-      h("button.btn.btn-primary.ed-small", { type: "button", onclick: apply }, "Use link"),
-      h("button.btn.btn-ghost.ed-small", { type: "button", onclick: () => done("") }, "Cancel"));
-    host.appendChild(row);
-    input.focus();
+/** A box beside `anchor` to paste an image's address in. */
+function linkBox(anchor, title, placeholder, onSet) {
+  const input = h("input.ed-strip-input", { type: "url", placeholder, "aria-label": "Image link", spellcheck: "false", size: 1 });
+  const use = () => {
+    const v = input.value.trim();
+    if (!v) return false;
+    const err = validateField("url", v);
+    input.setAttribute("aria-invalid", err ? "true" : "false");
+    if (err) return toast(err, "error"), false;
+    onSet(v);
+    return true;
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (use()) box.close();
+  });
+  const box = editPopover(anchor, {
+    title,
+    fields: h("label.ed-strip-field.ed-pop-field", h("span.ed-strip-label", "Image address"), input),
+    actions: [{ label: "Use this image", icon: "check", onclick: use }],
   });
 }
 
@@ -263,38 +227,28 @@ async function storeImage(kind, file, busyEl) {
 }
 
 /**
- * A camera button on an image (banner, project cover) with a short menu:
- * upload, paste a link, remove. Images can also be dropped on `target`.
+ * What can be done with an image (banner, cover, project image), as the entries
+ * of a ribbon menu: upload, paste a link, remove. An image can also be dropped
+ * on `dropOn` on the page. Returns (button) => items, for rbMenu.
  */
-export function imageMenu(target, {
-  kind, label, current, onSet, removeLabel = "Remove image", extra = [],
-  icon = "camera", buttonText = "", uploadLabel = "Upload an image…", linkLabel = "Paste an image link…", dropOn = target,
+export function imageItems(target, {
+  kind, current, onSet, removeLabel = "Remove image", extra = [], linkTitle = "Image from a link",
+  uploadLabel = "Upload an image…", linkLabel = "Paste an image link…", dropOn = target,
 }) {
   const set = async (file) => {
     const url = await storeImage(kind, file, target);
     if (url) onSet(url);
   };
-  const menu = dropdown({
-    button: buttonText
-      ? h("button.btn.btn-ghost.ed-image-add-btn", { type: "button" }, svgIcon(ICONS.plus), h("span", buttonText))
-      : h("button.ed-tool.ed-image-btn", { type: "button", title: label, "aria-label": label }, svgIcon(ICONS[icon])),
-    label,
-    className: ".ed-image-menu",
-    items: [
-      { label: uploadLabel, icon: "upload", onclick: async () => {
-        const f = await pickFile();
-        if (f) set(f);
-      } },
-      { label: linkLabel, icon: "link", onclick: async () => {
-        const v = await linkRow(target, "https://…/image.jpg");
-        if (v) onSet(v);
-      } },
-      ...extra,
-      current ? { label: removeLabel, icon: "trash", onclick: () => onSet("") } : null,
-    ].filter(Boolean),
-  });
   if (dropOn) dropTarget(dropOn, set);
-  return menu;
+  return (button) => [
+    { label: uploadLabel, icon: "upload", onclick: async () => {
+      const f = await pickFile();
+      if (f) set(f);
+    } },
+    { label: linkLabel, icon: "link", onclick: () => linkBox(button, linkTitle, "https://…/image.jpg", onSet) },
+    current ? { label: removeLabel, icon: "trash", onclick: () => onSet("") } : null,
+    ...extra,
+  ].filter(Boolean);
 }
 
 function dropTarget(el, onFile) {
@@ -314,8 +268,8 @@ function dropTarget(el, onFile) {
 }
 
 // ---------------------------------------------------------------------------
-// Profile photo: click, drop or paste an image, then position and zoom it
-// right in the circle before saving
+// Profile photo: chosen in the ribbon (Design → Photo), dropped or pasted on
+// the photo, then positioned and zoomed right in the circle before saving
 // ---------------------------------------------------------------------------
 
 /**
@@ -323,10 +277,12 @@ function dropTarget(el, onFile) {
  * @param {object} o
  * @param {string} o.mode       "auto" | "gh" | "custom" | "none"
  * @param {(value: string) => void} o.onSet   "" automatic, "gh", "none" or an image URL
+ * @param {() => void} o.open   the photo was clicked: opens its menu in the ribbon
+ * @returns {((button: Element) => object[])|null}  the menu's entries, for rbMenu
  */
-export function photoEditor(photo, { mode, onSet }) {
-  if (!photo || photo.closest(".ed-photo")) return;
-  const wrap = h("div.ed-photo", { tabindex: "0", role: "group", "aria-label": "Profile photo. Drop or paste an image here, or open the menu to change it." });
+export function photoEditor(photo, { mode, onSet, open }) {
+  if (!photo || photo.closest(".ed-photo")) return null;
+  const wrap = h("div.ed-photo", { tabindex: "0", role: "button", "aria-label": "Profile photo. Press Enter for its menu, or drop or paste an image here.", title: "Change the photo (Design → Photo), or drop an image here" });
   photo.replaceWith(wrap);
   wrap.appendChild(photo);
   const gh = githubForPreview();
@@ -335,25 +291,19 @@ export function photoEditor(photo, { mode, onSet }) {
     const f = await pickFile();
     if (f) crop(f);
   };
-  const items = [
+  const items = (button) => [
     { label: "Upload a photo…", icon: "upload", onclick: choose },
     gh && mode !== "gh" ? { label: `Use GitHub photo (@${gh.login})`, icon: "github", onclick: () => onSet("gh") } : null,
-    { label: "Paste an image link…", icon: "link", onclick: async () => {
-      const v = await linkRow(wrap, "https://…/photo.jpg");
-      if (v) onSet(v);
-    } },
+    { label: "Paste an image link…", icon: "link", onclick: () => linkBox(button, "Photo from a link", "https://…/photo.jpg", onSet) },
     mode !== "auto" ? { label: "Automatic (resume or GitHub photo)", icon: "user", onclick: () => onSet("") } : null,
     mode !== "none" ? { label: "Remove photo (show initials)", icon: "trash", onclick: () => onSet("none") } : null,
   ].filter(Boolean);
-  const menu = dropdown({
-    button: h("button.ed-photo-btn", { type: "button", title: "Change photo" }, svgIcon(ICONS.camera)),
-    label: "Change photo",
-    className: ".ed-photo-menu",
-    items,
+  photo.addEventListener("click", open);
+  wrap.addEventListener("keydown", (e) => {
+    if (e.target !== wrap || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    open();
   });
-  wrap.appendChild(menu);
-  // The whole photo opens the menu too
-  photo.addEventListener("click", () => menu.querySelector(".ed-photo-btn").click());
   dropTarget(wrap, crop);
   wrap.addEventListener("paste", (e) => {
     const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
@@ -362,6 +312,8 @@ export function photoEditor(photo, { mode, onSet }) {
       crop(f);
     }
   });
+
+  return items;
 
   /** Position + zoom inside the circle, then save a square crop. */
   async function crop(file) {

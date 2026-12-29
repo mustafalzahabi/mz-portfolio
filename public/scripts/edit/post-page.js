@@ -14,9 +14,9 @@ import { markdownToText } from "../markdown.js";
 import { frontmatter } from "../posts.js";
 import { storage } from "../storage.js";
 import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY } from "./core.js";
-import { chips, imageMenu } from "./direct.js";
+import { chips, imageItems } from "./direct.js";
 import { attachDatePicker } from "./datepicker.js";
-import { rbButton, rbGroup, createZoom, remember, phone } from "./ribbon.js";
+import { rbButton, rbGroup, rbMenu, createZoom, remember, phone } from "./ribbon.js";
 import { createDocWindow } from "./window.js";
 import { createTextEditor } from "./text-editor.js";
 import { editPopover } from "./popover.js";
@@ -103,16 +103,19 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const tags = chips(() => p.tags, (v) => { p.tags = v; touch(); }, { label: "", placeholder: "Add a tag" });
 
   const cover = h("figure.ed-post-cover");
-  // no cover yet: one faint line in the flow, like the resume's empty parts
+  // its menu is in the ribbon (Insert → Cover ▾); the image itself takes a dropped file
+  const coverGroup = rbGroup("Cover");
   const drawCover = () => {
-    const menu = imageMenu(cover, {
-      kind: kind(), label: p.image ? "Change cover image" : "Add a cover image", current: p.image,
-      buttonText: p.image ? "" : "Add a cover image",
+    const items = imageItems(cover, {
+      kind: kind(), current: p.image, removeLabel: "Remove the cover", linkTitle: "Cover from a link", dropOn: cover.dataset.drop ? null : cover,
+      uploadLabel: p.image ? "Replace with an upload…" : "Upload an image…", linkLabel: p.image ? "Replace with a link…" : "Paste an image link…",
       onSet: (v) => { p.image = v; touch(); drawCover(); },
     });
-    cover.replaceChildren(...(p.image ? [h("img.post-cover", { src: p.image, alt: "", decoding: "async" }), h("div.ed-media-tools", menu)] : [menu]));
+    cover.dataset.drop = "1"; // takes a dropped file, once
+    coverGroup.querySelector(".ed-rb-items").replaceChildren(rbMenu("camera", "Cover", items, { title: p.image ? "Change or remove the cover image" : "Add a cover image" }));
+    cover.replaceChildren(...(p.image ? [h("img.post-cover", { src: p.image, alt: "", decoding: "async" })] : []));
     cover.classList.toggle("has-image", Boolean(p.image));
-    cover.classList.toggle("is-empty", !p.image);
+    cover.hidden = !p.image;
   };
   drawCover();
 
@@ -335,7 +338,8 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
         rbGroup("Paragraph", b("heading", "Heading", "heading", { big: true }), b("heading", "Subheading", "subheading"), b("list", "Bullets", "list"), b("listOrdered", "Numbered", "ordered"), b("quote", "Quote", "quote")),
       ]],
       ["insert", "Insert", [
-        rbGroup("Media", te.imageBtn, te.linkBtn, rbButton("camera", "Cover", () => cover.querySelector("button")?.click(), { keep: false, title: "Add or change the cover image" })),
+        rbGroup("Media", te.imageBtn, te.linkBtn),
+        coverGroup,
         rbGroup("Blocks", b("codeBlock", "Code block", "codeBlock", { big: true }), b("divider", "Divider", "divider")),
       ]],
       ["post", "Post", [

@@ -105,13 +105,14 @@ const GUIDE = [
         p("Open your own portfolio while signed in and click the pencil button (bottom right). Edit mode is a page of its own: links inside your portfolio stay in it, and Back or ", h("strong", "Done"), " leaves it. Other people's portfolios never show edit controls."),
         ul(
           [h("strong", "Type on the page."), " Your name, title, section headings, job titles, companies, summaries and highlights are edited right where they are. Enter starts the next highlight, Backspace in an empty one removes it, Escape undoes what you just typed."],
-          [h("strong", "Everything else in place too."), " Dates, links, locations and lists sit in a small strip inside each item; the photo, banner and project images change from the image itself. There are no editing panels."],
+          [h("strong", "Everything else in place too."), " Dates, links, locations and lists sit in a small strip inside each item. The photo and banner have their menus in Design; click either to open its menu, or drop an image on it."],
+          [h("strong", "The ribbon."), " Click a section or an entry: a soft outline shows it, and Home adds a new entry or a highlight, moves, duplicates or deletes the entry, and moves or hides the section. Insert adds sections, contact details, projects, tabs and posts. Design has the photo, the banner and the look of the site. A project or a tab gets a ribbon tab of its own while you're on it."],
           [h("strong", "Projects and posts"), " have their own pages, and that's where they're edited. On the profile and the blog list they only show an Edit button that takes you there."],
-          [h("strong", "From GitHub."), " Text that comes from a repo (its description or README) is shown greyed out while editing. Edit the README from the project page: saving it asks for permission to change your public repositories, once or always."],
-          [h("strong", "Sections."), " Each section title has Add, move up/down and Hide. Insert → Section ▾ adds a section (or an entry to one). View → Hidden ▾ lists everything hidden from visitors (the Blog tab, sections, contact details, GitHub repos) and shows any of it again with a click."],
+          [h("strong", "From GitHub."), " Text that comes from a repo (its description or README) is shown greyed out while editing. Project → From GitHub chooses what shows, and Project → Edit README edits it: saving it asks for permission to change your public repositories, once or always."],
+          [h("strong", "Sections."), " Click a section, then move or hide it from Home. Insert → Section ▾ adds a section (or an entry to one). View → Hidden ▾ lists everything hidden from visitors (the Blog tab, sections, contact details, GitHub repos) and shows any of it again with a click."],
           [h("strong", "Tabs."), " The + at the end of the tabs (or Insert → Tab) adds a tab and opens it with its name ready to type. Its name can be typed in the tab or in the heading on its page; each follows the other as you type. The × on a tab you added deletes it (an empty tab at once, otherwise after asking; Ctrl+Z brings it back). The Blog tab has an eye instead, which hides it; View → Hidden shows it again. A tab is edited right where it shows, in one of four modes from the title bar: Write (formatted text, as visitors see it), Markdown, HTML (HTML, CSS and JavaScript run as a page) or Website (another site shown in the tab when it allows it, its official player for video, music, design and document sites, a card that opens it otherwise, or a tab that links straight to it). An empty tab offers starting points that fit its mode."],
           [h("strong", "Printing."), " The resume editor's Print tab and a post's Print tab show the page exactly as it prints, in sheets. Page setup picks the paper (Letter, A4, Legal, A5), orientation and margins (or your own, per side). Fit sets the size of everything, Shrink one page makes it just small enough for one page less, and Fit on 1 or 2 pages finds the largest size that does. Click any block on the page to start it on a new page, keep it with the next block, or hide it on paper; the bar between two sheets says what starts the next page, and Pull back puts it on the page before (by making everything a little smaller) or Remove break takes your page break out. Header & footer adds page numbers and your name (or the post's title) on each page. The resume's layout is saved with your portfolio, so visitors' prints and PDFs use it too; a post's is kept on this device."],
-          [h("strong", "Site settings"), " (the sliders icon in the top bar) opens over the page, grouped into Style, Layout, Content, Resume, Sharing and Advanced: colors, layout, animations, SEO, every setting in the ", link("#reference", "reference"), " below, and the raw JSON."],
+          [h("strong", "Site settings"), " (Design → All settings, or any button in Design for one of them) opens over the page, grouped into Style, Layout, Content, Resume, Sharing and Advanced: colors, layout, animations, SEO, every setting in the ", link("#reference", "reference"), " below, and the raw JSON."],
           [h("strong", "Keys."), " Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+S saves the draft, Ctrl+Enter publishes, Ctrl+/ (or ?) lists every shortcut: see ", link("#shortcuts", "Keyboard shortcuts"), "."],
         ),
       ] },
@@ -119,13 +120,13 @@ const GUIDE = [
       { id: "drafts", title: "Drafts and publishing", body: () => [
         p("Changes are a draft until you publish. The draft is kept in this browser automatically."),
         ul(
-          [h("strong", "Save draft to your account"), " (the ⋯ menu) stores it in a secret gist named ", code("mz-portfolio-draft.json"), " on GitHub, or in the app's hidden Drive folder on Google, so you can continue on another device. It's deleted when you publish."],
+          [h("strong", "Save draft to your account"), " (File) stores it in a secret gist named ", code("mz-portfolio-draft.json"), " on GitHub, or in the app's hidden Drive folder on Google, so you can continue on another device. It's deleted when you publish."],
           [h("strong", "Publish"), " updates your portfolio's gist or Drive file, or creates it the first time. Empty fields are dropped. If it changed elsewhere since you opened it, you choose which version wins."],
         ),
       ] },
       { id: "projects", title: "Projects and GitHub", body: () => [
         p("Projects you add are matched with your GitHub repos by name or link, picking up their README, languages and images. Repos you didn't add can be shown too (see ", code("projects.github"), ")."),
-        p("Each project has its own page, and that's where you edit it, including a cover image. A repo that only comes from GitHub has ", h("strong", "Add to my resume"), " (then it's fully editable) and ", h("strong", "Hide this repo"), "."),
+        p("Each project has its own page, and that's where you edit it, including its images (Project → Images; the first is the cover). A repo that only comes from GitHub has ", h("strong", "Add to my resume"), " (then it's fully editable) and ", h("strong", "Hide this repo"), "."),
       ] },
       { id: "blog", title: "Blog", body: () => [
         p("Click ", h("strong", "New post"), " on the blog page while editing. Posts are written in Markdown, and each one is saved as its own gist (or Markdown file in your Drive folder), published separately from the rest of the portfolio."),
@@ -165,7 +166,7 @@ Write the post in **Markdown** here.`, "post.md"),
           ["Portfolio settings", code("meta[\"mz-portfolio-config\"]")],
           ["Resume theme", code("meta.theme")],
         ]),
-        p("You can copy or download the whole file from the ⋯ menu while editing."),
+        p("You can copy or download the whole file from the File tab while editing."),
       ] },
       { id: "import", title: "Import a JSON Resume", body: () => [
         p("Already have a resume.json from another tool? Open ", link(`${BASE_PATH}preview`, "Try it"), ", drop the file in, and choose Edit it. Unknown fields are kept as they are."),
