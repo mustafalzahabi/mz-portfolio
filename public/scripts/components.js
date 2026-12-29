@@ -248,6 +248,7 @@ export function buildTabs(vm, cfg, ctx, active = "profile") {
   const tabs = [{ key: "profile", href: ctx.base, label: cfg.text.tabs.profile || "Profile" }];
   if (cfg.blog.enabled && vm.posts.length) tabs.push({ key: "blog", href: `${ctx.base}/blog`, label: cfg.text.tabs.blog || "Blog" });
   for (const tab of cfg.tabs) {
+    if (!ctx.editing && !tab.url && !tab.content?.trim()) continue; // nothing written yet: only its owner sees it, while editing
     tabs.push(
       tab.type === "link"
         ? { key: tab.slug, href: tab.url, label: tab.label, external: true }

@@ -52,7 +52,7 @@
   /* Contextual Pennant (Optional) */
   --prime: #3b3a5a;   /* brand: hero, logo accents, large type */
 
-  /* Colors Sail â€” static fallback (light only) for browsers without
+  /* Colors Sail — static fallback (light only) for browsers without
      relative color syntax; overridden in the @supports block below. */
   --color-b: var(--base);
   --color-c: var(--core);
@@ -89,7 +89,7 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
-/* Functional Engine (Control) â€” TwOP --dm-* formulas, inlined */
+/* Functional Engine (Control) — TwOP --dm-* formulas, inlined */
 @supports (color: oklch(from red l c h)) {
   :root {
     /* canvas */
@@ -111,7 +111,7 @@
   }
 }
 
-/* Derived shades â€” only mixes of the generated outputs */
+/* Derived shades — only mixes of the generated outputs */
 :root {
   --ink-muted: color-mix(in oklab, var(--color-c) 72%, var(--color-d));
   --ink-soft: color-mix(in oklab, var(--color-c) 55%, var(--color-b));

@@ -209,7 +209,7 @@ function groups(redraw) {
       body: h("div.ed-set-body",
         settingRow("On this device", button("Clear", async () => {
           if (!await ask("Clear the unpublished changes kept on this device?", "", "Clear")) return;
-          for (const k of ["mz-editor-draft", "mz-editor-post-draft"]) {
+          for (const k of ["mz-editor-draft", "mz-editor-draft-local", "mz-editor-post-draft"]) {
             try {
               localStorage.removeItem(k);
             } catch {

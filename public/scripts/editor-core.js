@@ -30,12 +30,47 @@ export function setPath(obj, path, value) {
   }
 }
 
+const CONFIG_KEY = "mz-portfolio-config";
+
+/**
+ * The site config, cleaned for saving. Unlike the resume, an empty list here
+ * is a choice ("no contact buttons"), and dropping it would bring the default
+ * back; so is a new tab nobody has written in yet (content ""). Empty text is
+ * dropped: it means "use the default". Returns undefined when nothing is left.
+ */
+function pruneConfig(value, key = "") {
+  if (Array.isArray(value)) return value.map((v) => pruneConfig(v)).filter((v) => v !== undefined);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      const p = pruneConfig(v, k);
+      if (p !== undefined) out[k] = p;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
+  if (typeof value === "string" && !value.trim()) return key === "content" ? "" : undefined;
+  return value ?? undefined;
+}
+
+/** Sets one site setting. undefined removes it (back to the default); [] is kept. */
+export function setConfigValue(root, path, value) {
+  if (!Array.isArray(value) || value.length) return setPath(root, path, value);
+  let o = root;
+  for (const k of path.slice(0, -1)) o = o[k] && typeof o[k] === "object" ? o[k] : (o[k] = {});
+  o[path[path.length - 1]] = [];
+}
+
 /** Drops empty objects/strings/arrays everywhere (e.g. blank scaffold items) before saving. */
 export function prune(value) {
   if (Array.isArray(value)) return value.map(prune).filter((v) => !isEmpty(v));
   if (value && typeof value === "object") {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
+      if (k === CONFIG_KEY) {
+        const c = pruneConfig(Array.isArray(v) ? v[0] : v);
+        if (c !== undefined) out[k] = Array.isArray(v) ? [c] : c;
+        continue;
+      }
       const p = prune(v);
       if (!isEmpty(p)) out[k] = p;
     }

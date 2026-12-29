@@ -18,7 +18,7 @@ import { createTextEditor } from "./text-editor.js";
 import { showShortcuts as showKeys, shortcutFor, singleKeysOn, inText, tip } from "./shortcuts.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, templateResume, blankScaffold } from "../template.js";
 import { session, storage, myPortfolioPath, DRAFT_FILE as SHARED_DRAFT_FILE } from "../storage.js";
-import { getGoogleToken, renewGoogleToken } from "../google.js";
+import { getGoogleToken, renewGoogleToken, googleSessionExpired, googleHome } from "../google.js";
 import { dropdown } from "../account.js";
 import { normalizeConfig, AI_ENABLED } from "../config.js";
 import { repoHideKey } from "../merge.js";
@@ -73,7 +73,7 @@ import { openAiPanel, closePanel as closeAiEdit } from "../ai/chat.js";
 import { applyChange } from "../ai/prompts.js";
 import { photoEditor, imageItems, imageMenu, stripInput, fieldStrip, editIcon, inlineDates, chipList } from "./direct.js";
 import {
-  ed, hooks, ago, begin, changed, undo, redo, save, readDraft, bindControls,
+  ed, hooks, ago, begin, changed, undo, redo, save, saveDraft, readDraft, bindControls,
   renderPanel, focusSetting, openPost, loadPosts, openSignIn, showChanges,
   choiceDialog, fetchOwnResume, beforeUnload, setCfg,
   cfgFields, cfgRoot, uploadImage,
@@ -127,6 +127,8 @@ function editKind() {
   if (!vm || EMBEDDED) return null;
   if (vm.source.type === "preview") return "preview";
   if (storage()?.owns(vm.source)) return "own";
+  // The hour-long Google sign-in ran out while editing: stay, publishing renews it
+  if (editing && ed.user && googleSessionExpired() && vm.source.type === "gd" && vm.source.id === googleHome()) return "own";
   return null;
 }
 
@@ -210,13 +212,15 @@ async function enterEditNow(kind) {
       return;
     }
     if (stale()) return;
-    const local = readDraft();
+    const local = readDraft({ local: !own });
     begin(
       own ? own.resume : { ...blankScaffold(), basics: { name: ed.user?.name || "" } },
       own ? own.source : { type: "local" },
-      { base: own ? prune(own.resume) : null, savedAt: own?.source.updatedAt || null },
+      // the kept draft isn't written over until its owner has chosen
+      { base: own ? prune(own.resume) : null, savedAt: own?.source.updatedAt || null, draft: false },
     );
     await offerDraft(local, own);
+    saveDraft();
   }
   if (stale()) return;
   editing = true;
@@ -228,11 +232,13 @@ async function enterEditNow(kind) {
 /** Offers to continue a newer draft from this browser or from GitHub (another device). */
 async function offerDraft(local, own) {
   const candidates = [];
-  const sameResume = (d) => (own ? d?.source?.id === own.source.id : d?.source?.type === "local");
-  if (local?.dirty && sameResume(local)) candidates.push({ where: "this browser", at: local.editedAt, resume: local.resume });
+  // own.source.parts: a linked account's copies (the draft may be from before linking)
+  const mine = own ? [own.source, ...Object.values(own.source.parts || {})].filter(Boolean) : [];
+  const sameResume = (d) => (own ? mine.some((s) => s.type === d?.source?.type && s.id === d.source.id) : d?.source?.type === "local");
+  if (local?.dirty && sameResume(local)) candidates.push({ where: "this browser", at: local.editedAt, resume: local.resume, from: local.source?.updatedAt });
   try {
     const remote = await loadRemoteDraft();
-    if (remote && (!own || remote.gistId === own.source.id)) candidates.push({ where: "GitHub (saved draft)", at: remote.savedAt, resume: remote.resume });
+    if (remote && (!own || (remote.gistId || null) === (own.source.id || null))) candidates.push({ where: "your account (saved draft)", at: remote.savedAt, resume: remote.resume, from: remote.updatedAt });
   } catch {
     /* offline or no access — the local draft is enough */
   }
@@ -240,9 +246,12 @@ async function offerDraft(local, own) {
   const newest = candidates.sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   if (JSON.stringify(prune(newest.resume)) === JSON.stringify(ed.base)) return;
   const choice = await choiceDialog("Continue your draft?",
-    h("p", `You have unpublished changes from ${newest.where}, edited ${ago(newest.at)}.`),
+    h("p", `You have unpublished changes from ${newest.where}, edited ${ago(newest.at)}.`,
+      own && newest.from && newest.from !== own.source.updatedAt
+        ? ` The portfolio was published again ${ago(own.source.updatedAt)}, after this draft was started: publishing the draft replaces those changes.` : ""),
     [["published", "Start from published"], ["draft", "Continue draft", "primary"]]);
-  if (choice === "draft") {
+  // closed without choosing: keep the draft, never drop work by accident
+  if (choice !== "published") {
     ed.resume = newest.resume;
     changed();
   }
@@ -1844,11 +1853,12 @@ async function discardChanges() {
 
 async function saveDraftToAccount() {
   if (!ed.user) return openSignIn();
-  const content = `${JSON.stringify({ savedAt: new Date().toISOString(), gistId: ed.source?.id || null, resume: ed.resume }, null, 2)}
+  const content = `${JSON.stringify({ savedAt: new Date().toISOString(), gistId: ed.source?.id || null, updatedAt: ed.source?.updatedAt || null, resume: ed.resume }, null, 2)}
 `;
   try {
-    await storage().saveDraft(content);
-    toast(`Draft saved to ${storage().label}. Open edit mode on any device to continue.`);
+    const backend = await liveStorage();
+    await backend.saveDraft(content);
+    toast(`Draft saved to ${backend.label}. Open edit mode on any device to continue.`);
   } catch (e) {
     toast(e.message, "error");
   }
@@ -1939,7 +1949,7 @@ export async function routeEdit(go, target) {
     return;
   }
   try {
-    const draft = readDraft();
+    const draft = readDraft({ local: true });
     const resume = draft?.source?.type === "local" ? draft.resume : templateResume();
     sessionStorage.setItem("mz-preview-json", JSON.stringify(resume));
   } catch {

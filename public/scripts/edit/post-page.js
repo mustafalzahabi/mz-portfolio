@@ -13,7 +13,7 @@ import { validateField } from "../editor-core.js";
 import { markdownToText } from "../markdown.js";
 import { frontmatter } from "../posts.js";
 import { storage } from "../storage.js";
-import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY } from "./core.js";
+import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY, liveStorage } from "./core.js";
 import { chips, imageItems, imageMenu } from "./direct.js";
 import { attachDatePicker } from "./datepicker.js";
 import { rbButton, rbGroup, createZoom, remember, phone } from "./ribbon.js";
@@ -204,7 +204,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const remove = async () => {
     if (!await ask(`Delete "${p.title}"?`, `This deletes the ${storage()?.postNoun || "post"} and can't be undone.`, "Delete")) return;
     try {
-      await storage().deletePost(p);
+      await (await liveStorage()).deletePost(p);
       ed.posts = ed.posts?.filter((x) => x !== p);
       storage().forgetCache();
       toast("Post deleted.");
@@ -229,7 +229,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
     showState("Saving…", "busy");
     try {
       const filename = isNew ? `${p.slug}.md` : p.filename;
-      Object.assign(p, await storage().writePost(isNew ? null : p, { title: p.title, filename, content: frontmatter(p), isPublic: p.isPublic !== false }));
+      Object.assign(p, await (await liveStorage()).writePost(isNew ? null : p, { title: p.title, filename, content: frontmatter(p), isPublic: p.isPublic !== false }));
       if (isNew) ed.posts?.unshift(p);
       p.dirty = false;
       store.remove(POST_DRAFT_KEY);

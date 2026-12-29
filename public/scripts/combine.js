@@ -31,16 +31,19 @@ export function isBlank(v) {
 
 const newestFirst = (parts) => parts.filter((p) => p && p.resume).slice().sort((a, b) => time(b.updatedAt) - time(a.updatedAt));
 
+/** For site settings an empty list is a choice ("no contact buttons"), so only a missing key counts as nothing. */
+const isUnset = (v) => v === undefined || v === null || v === "";
+
 /** Picks a value for one key: the chosen store's, else the newest store that has one. */
-function pick(parts, get, choice) {
+function pick(parts, get, choice, blank = isBlank) {
   if (choice && choice !== "auto") {
     const chosen = parts.find((p) => p.store === choice);
     const v = chosen && get(chosen.resume);
-    if (!isBlank(v)) return { value: v, from: chosen.store };
+    if (!blank(v)) return { value: v, from: chosen.store };
   }
   for (const p of parts) {
     const v = get(p.resume);
-    if (!isBlank(v)) return { value: v, from: p.store };
+    if (!blank(v)) return { value: v, from: p.store };
   }
   return { value: undefined, from: null };
 }
@@ -89,7 +92,7 @@ export function combineResumes(parts, sources = {}) {
       if (cfgKeys.length) {
         const config = {};
         for (const k of cfgKeys) {
-          const r = pick(list, (x) => configOf(x)?.[k], choice.config);
+          const r = pick(list, (x) => configOf(x)?.[k], choice.config, isUnset);
           if (r.from) {
             config[k] = structuredClone(r.value);
             origins[`config.${k}`] = r.from;

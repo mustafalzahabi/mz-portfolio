@@ -1,11 +1,11 @@
 // ============================================================================
-// SERVICE WORKER Ã¢â‚¬â€ app shell offline + cached raw content
+// SERVICE WORKER — app shell offline + cached raw content
 // Navigations: network first, falling back to the cached shell (every path is
 // the SPA). Same-origin assets and raw GitHub/gist content: stale-while-
 // revalidate. GitHub API calls are not cached here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v116";
+const CACHE_NAME = "mz-portfolio-v117";
 const SHELL = "/index.html";
 // Everything the app loads, so a first visit works offline. tools/check.mjs
 // keeps this list in sync with the files on disk.
@@ -159,12 +159,17 @@ self.addEventListener("fetch", (event) => {
   if (url.origin === self.location.origin && url.pathname.startsWith("/api/")) return; // sign-in redirects
 
   // Pages: the host serves index.html for every route (SPA fallback); offline,
-  // serve the cached shell for any route.
-  if (request.mode === "navigate" && url.origin === self.location.origin) {
+  // serve the cached shell for any route. Files with an extension (feed.xml,
+  // privacy.html, the sandbox an HTML tab runs in) and /lab are not the app.
+  const isApp = request.destination === "document" && !/\.(html|xml|txt|json)$|^\/lab\//i.test(url.pathname);
+  if (request.mode === "navigate" && isApp && url.origin === self.location.origin) {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          if (res.ok) caches.open(CACHE_NAME).then((c) => c.put(SHELL, res.clone()));
+          if (res.ok) {
+            const copy = res.clone();
+            event.waitUntil(caches.open(CACHE_NAME).then((c) => c.put(SHELL, copy)));
+          }
           return res;
         })
         .catch(async () => (await caches.match(SHELL)) || Response.error()),
@@ -198,10 +203,11 @@ function subsStore(mode, fn) {
   });
 }
 
+// Keep in step with feedItems in scripts/subscriptions.js (tests run both on the same feed)
 function feedItems(xml) {
   const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
   const tag = (block, name) => {
-    const m = block.match(new RegExp("<" + name + "[^>]*>([\s\S]*?)</" + name + ">"));
+    const m = block.match(new RegExp("<" + name + "[^>]*>([\\s\\S]*?)</" + name + ">"));
     return m ? unescape(m[1].trim()) : "";
   };
   return [...String(xml).matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, block]) => {
@@ -221,7 +227,7 @@ async function checkSubscriptions() {
       const fresh = items.filter((i) => !blog.seen.includes(i.guid));
       if (!fresh.length) continue;
       const one = fresh.length === 1;
-      await self.registration.showNotification(one ? `New post Â· ${blog.name}` : `${fresh.length} new posts Â· ${blog.name}`, {
+      await self.registration.showNotification(one ? `New post · ${blog.name}` : `${fresh.length} new posts · ${blog.name}`, {
         body: one ? fresh[0].title : fresh.slice(0, 3).map((i) => i.title).join("\n"),
         icon: "/assets/images/logo.svg",
         tag: blog.feed,

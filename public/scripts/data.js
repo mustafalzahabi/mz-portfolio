@@ -160,7 +160,8 @@ async function loadFromGithub(username) {
   const [{ gists, rateLimited }, repos] = await Promise.all([fetchGistList(username), fetchRepos(username)]);
   if (rateLimited && !gists.length) return { status: "ratelimited", resetAt: getRateLimitResetAt() };
 
-  const gist = gists.find((g) => g.files && g.files[resumeFile]);
+  // More than one: the one changed last, which is also the one the editor opens (storage.js)
+  const gist = gists.filter((g) => g.files?.[resumeFile]).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
   let resume = null;
   if (gist) {
     const text = await fetchText(gist.files[resumeFile].raw_url);
@@ -294,9 +295,14 @@ async function withLinkedSource(data) {
   };
 }
 
-/** One store's published resume, read like a visitor does (for a linked account's editor). */
+/**
+ * One store's published resume, read like a visitor does (for a linked
+ * account's editor). null when there is none; throws when it couldn't be read,
+ * so "couldn't read" is never taken for "nothing there".
+ */
 export async function publicResume(type, id) {
   const r = await loadSource(type, id);
+  if (r.status !== "ok" && r.status !== "notfound") throw new Error(r.message || "It couldn't be read right now.");
   return r.status === "ok" && r.data.resume ? { resume: r.data.resume, updatedAt: r.data.source.updatedAt } : null;
 }
 

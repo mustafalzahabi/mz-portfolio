@@ -82,7 +82,9 @@ export async function feedResponse(request, waitUntil) {
   const m = url.pathname.match(FEED_PATH_RE);
   if (!m) return null;
   const index = await cachedIndex(m[1], waitUntil).catch(() => null);
-  if (!index || !Object.keys(index).length) return new Response("No posts found.", { status: 404 });
+  // GitHub didn't answer: "try later", so a feed reader doesn't take the blog for gone
+  if (!index) return new Response("The blog can't be read right now.", { status: 503, headers: { "Retry-After": "900", "Cache-Control": "no-store" } });
+  if (!Object.keys(index).length) return new Response("No posts found.", { status: 404 });
   return new Response(rssFeed(index, { origin: url.origin, user: m[1] }), {
     headers: { "Content-Type": "application/rss+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" },
   });
@@ -99,13 +101,14 @@ export function withFeedLink(request, response) {
 
 const GH_HEADERS = { Accept: "application/vnd.github+json", "User-Agent": "mz-portfolio" };
 
+/** The user's post index; {} when they have none, null when GitHub couldn't be read. */
 async function cachedIndex(user, waitUntil) {
   const cache = caches.default;
   const key = new Request(`https://post-meta.internal/${user.toLowerCase()}`);
   const hit = await cache.match(key);
   if (hit) return hit.json();
   const res = await fetch(`https://api.github.com/users/${user}/gists?per_page=100`, { headers: GH_HEADERS });
-  if (!res.ok) return {};
+  if (!res.ok) return res.status === 404 ? {} : null;
   const gists = await res.json();
   const index = await buildIndex(Array.isArray(gists) ? gists : [], async (url) => {
     const r = await fetch(url, { headers: { "User-Agent": "mz-portfolio" } });
@@ -123,7 +126,7 @@ export async function withPostMeta(request, response, waitUntil) {
   if (!match || !CRAWLER_RE.test(request.headers.get("user-agent") || "")) return response;
   let meta;
   try {
-    meta = (await cachedIndex(match.user, waitUntil))[match.slug];
+    meta = (await cachedIndex(match.user, waitUntil))?.[match.slug];
   } catch {
     return response;
   }

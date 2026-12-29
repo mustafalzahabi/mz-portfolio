@@ -17,11 +17,11 @@ import { markdownToHtml } from "../markdown.js";
 import { checkPalette, darkHex, fixPalette, CHECK_TOKEN } from "../palette.js";
 import { CURATED_THEMES } from "../resume/index.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, PROFILE_FIELDS, blankScaffold } from "../template.js";
-import { getPath, setPath, isEmpty, prune, History, diffSummary, validateField, frontmatter, applyMarkdown } from "../editor-core.js";
+import { getPath, setPath, setConfigValue, isEmpty, prune, History, diffSummary, validateField, frontmatter, applyMarkdown } from "../editor-core.js";
 import { postFields } from "../posts.js";
 import { TOKEN_HELP_URL, signIn } from "../github.js";
 import { storage } from "../storage.js";
-import { googleLoginUrl } from "../google.js";
+import { googleLoginUrl, renewGoogleToken } from "../google.js";
 import { accountMenu, avatarImg, dropdown, loginUrl } from "../account.js";
 import { resolveImage, imageToDataUrl, isGistImage, IMAGE_FILES } from "../images.js";
 import { selectMenu } from "../ui.js";
@@ -31,6 +31,8 @@ import { settingsLayout } from "./settings-ui.js";
 const humanize = (v) => String(v).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 const DRAFT_KEY = "mz-editor-draft";
+const LOCAL_DRAFT_KEY = "mz-editor-draft-local"; // not saved in any account yet (the preview): kept apart, so trying things there never replaces your own draft
+const draftKey = (source) => (!source || source.type === "local" ? LOCAL_DRAFT_KEY : DRAFT_KEY);
 const POST_DRAFT_KEY = "mz-editor-post-draft";
 
 /** Set by edit/mode.js: onChange re-renders the page, onSaved reloads it from GitHub. */
@@ -98,7 +100,7 @@ function ago(value) {
 }
 
 /** Starts editing a resume. base = the saved version (null when it isn't saved anywhere yet). */
-function begin(resume, source, { base = null, savedAt = null } = {}) {
+function begin(resume, source, { base = null, savedAt = null, draft = true } = {}) {
   ed.resume = resume;
   ed.source = source;
   ed.base = base;
@@ -106,7 +108,7 @@ function begin(resume, source, { base = null, savedAt = null } = {}) {
   ed.history = new History(resume);
   ed.post = null;
   ed.dirty = computeDirty();
-  saveDraft();
+  if (draft) saveDraft();
 }
 
 /** A collapsible group whose open/closed state survives re-renders. */
@@ -160,12 +162,15 @@ function redo() {
 
 function saveDraft() {
   if (!ed.resume) return;
-  ed.draftFailed = !store.set(DRAFT_KEY, { resume: ed.resume, source: ed.source, base: ed.base, savedAt: ed.savedAt, editedAt: new Date().toISOString(), dirty: ed.dirty });
+  ed.draftFailed = !store.set(draftKey(ed.source), { resume: ed.resume, source: ed.source, base: ed.base, savedAt: ed.savedAt, editedAt: new Date().toISOString(), dirty: ed.dirty });
   if (ed.draftFailed) updateStatus("Draft too large to keep in this browser");
 }
 
-function readDraft() {
-  const d = store.get(DRAFT_KEY);
+/** The draft kept in this browser: of the published portfolio, or (local) of one not published yet. */
+function readDraft({ local = false } = {}) {
+  let d = store.get(local ? LOCAL_DRAFT_KEY : DRAFT_KEY);
+  const old = local && !d ? store.get(DRAFT_KEY) : null; // an older version kept both in one place
+  if (old?.source?.type === "local") d = old;
   return d && d.resume && typeof d.resume === "object" ? d : null;
 }
 
@@ -472,7 +477,7 @@ function setCfg(path, value) {
   const def = getPath(DEFAULT_CONFIG, path);
   const root = cfgRoot(true);
   const same = JSON.stringify(value) === JSON.stringify(def);
-  setPath(root, path, same ? undefined : value);
+  setConfigValue(root, path, same ? undefined : value);
   if (isEmpty(cfgRoot())) {
     if (Array.isArray(ed.resume.meta["mz-portfolio-config"])) ed.resume.meta["mz-portfolio-config"] = [{}];
     else delete ed.resume.meta["mz-portfolio-config"];
@@ -709,6 +714,18 @@ function choiceCards(name, options, selected, onPick) {
  * text) and returns its raw link. The link includes the commit, so a new
  * upload never shows a cached old image.
  */
+/**
+ * The signed-in owner's storage, for saving. A Google sign-in lasts an hour:
+ * when it ran out while editing, it's renewed first (call this from a click,
+ * so the small renewal window isn't blocked), or the error says what to do.
+ */
+async function liveStorage() {
+  if (!storage()) await renewGoogleToken();
+  const backend = storage();
+  if (!backend) throw new Error("Your Google sign-in has run out. Sign in again to save; your changes are kept in this browser.");
+  return backend;
+}
+
 /** True once the resume exists in the signed-in account (gist or Drive). */
 const published = () => !!ed.source && ed.source.type !== "local";
 
@@ -717,8 +734,9 @@ async function uploadImage(kind, file) {
     openSignIn();
     return "";
   }
+  const backend = await liveStorage();
   if (!published()) {
-    toast(`Saving your portfolio to ${storage().label} first…`);
+    toast(`Saving your portfolio to ${backend.label} first…`);
     await save();
     if (!published()) return "";
   }
@@ -727,7 +745,7 @@ async function uploadImage(kind, file) {
     : String(kind).startsWith("project") ? { maxWidth: 1600, maxHeight: 1000 }
     : { maxWidth: 1800, maxHeight: 900 });
   const name = (IMAGE_FILES[kind] || `portfolio-${String(kind).replace(/[^\w-]/g, "-")}.txt`).replace(/\.txt$/, "");
-  return storage().uploadImage(ed.source, name, dataUrl);
+  return backend.uploadImage(ed.source, name, dataUrl);
 }
 
 /** "Upload image" button + "or paste a link" field, shared by both pickers. */
@@ -743,7 +761,7 @@ function imageSource(kind, current, onSet) {
       const url = await uploadImage(kind, f);
       if (url) {
         onSet(url);
-        toast("Image uploaded to your gist.");
+        toast("Image uploaded.");
       }
     } catch (e) {
       toast(e.message, "error");
@@ -1375,7 +1393,7 @@ function postEditor(panel) {
     try {
       const isNew = !p.gistId;
       const filename = isNew ? `${slugify(slugInput?.value || p.title)}.md` : p.filename;
-      Object.assign(p, await storage().writePost(isNew ? null : p, { title: p.title, filename, content, isPublic: p.isPublic !== false }));
+      Object.assign(p, await (await liveStorage()).writePost(isNew ? null : p, { title: p.title, filename, content, isPublic: p.isPublic !== false }));
       if (isNew) ed.posts?.unshift(p);
       p.dirty = false;
       store.remove(POST_DRAFT_KEY);
@@ -1395,7 +1413,7 @@ function postEditor(panel) {
   const remove = async () => {
     if (!p.gistId || !await ask(`Delete "${p.title}"?`, `This deletes the ${storage().postNoun} and can't be undone.`, "Delete")) return;
     try {
-      await storage().deletePost(p);
+      await (await liveStorage()).deletePost(p);
       ed.posts = ed.posts.filter((x) => x !== p);
       ed.post = null;
       store.remove(POST_DRAFT_KEY);
@@ -1578,7 +1596,7 @@ async function save() {
   ed.saving = true;
   updateStatus();
   try {
-    const backend = storage();
+    const backend = await liveStorage();
     if (published()) {
       const remote = await backend.readResume(ed.source);
       if (remote.updatedAt !== ed.source.updatedAt) {
@@ -1604,6 +1622,7 @@ async function save() {
       ed.source = await backend.writeResume(ed.source, content, ed.source.filename);
     } else {
       ed.source = await backend.writeResume(null, content, getResumeFilename());
+      store.remove(LOCAL_DRAFT_KEY); // it's published: from now on its draft is the portfolio's
     }
     const changes = diffSummary(ed.base || {}, clean);
     ed.base = clean;
@@ -1654,7 +1673,7 @@ export {
   ed, store, ago, begin, changed, undo, redo, save, saveDraft, readDraft, computeDirty, updateStatus,
   renderPanel, resumePanel, settingsPanel, focusSetting, jsonPanel, blogPanel, revealGroup, openPost, loadPost, loadPosts, savePostDraft, POST_DRAFT_KEY,
   photoPicker, bannerPicker, githubForPreview, openSignIn, showChanges, choiceDialog,
-  fetchOwnResume, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
+  fetchOwnResume, liveStorage, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
 };
 
 /** Inputs for some settings of one config group, e.g. cfgFields("footer") or cfgFields("text", ["bio"]). */

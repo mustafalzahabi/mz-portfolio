@@ -226,7 +226,7 @@ export function createTextEditor({ body = "", html = null, allowHtml = false, vi
       const f = file.files?.[0];
       if (!f) return;
       pop.close();
-      const src = await uploadImage(kind(), f);
+      const src = await uploadImage(kind(), f).catch((e) => toast(e.message, "error"));
       if (src) onDone(src, alt.value.trim());
     } }) : null;
     let done = false;

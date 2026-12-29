@@ -90,7 +90,9 @@ const gistBackend = {
 
   async findResume(filename) {
     const gists = await listMyGists();
-    const gist = gists.find((g) => g.files[filename]);
+    // Visitors only see public gists: a secret one with the same file never wins over it
+    const mine = gists.filter((g) => g.files[filename]);
+    const gist = mine.find((g) => g.public) || mine[0];
     if (!gist) return null;
     const full = await getGist(gist.id);
     return {
@@ -431,19 +433,29 @@ const accountStore = {
   async findResume(filename) {
     const account = linkedAccount();
     const parts = await Promise.all(STORES.map(async (store) => {
-      try {
-        if (hasToken(store)) {
+      if (hasToken(store)) {
+        try {
           const found = await BACKENDS[store].findResume(filename);
           return { store, resume: found?.resume || null, updatedAt: found?.source.updatedAt || "", source: found?.source || null };
+        } catch (e) {
+          // Still signed in, so this copy is there but unreadable. Editing without
+          // it would publish a portfolio with its parts missing: stop here.
+          if (hasToken(store)) throw new Error(`Your copy on ${STORE_LABEL[store]} couldn't be read: ${e.message}`);
         }
+      }
+      try {
         const id = store === "github" ? account.github.login : account.google.folderId;
         const pub = id ? await publicResume(store === "github" ? "gh" : "gd", id) : null;
         return { store, resume: pub?.resume || null, updatedAt: pub?.updatedAt || "", source: null };
-      } catch {
-        return { store, resume: null, updatedAt: "", source: null };
+      } catch (e) {
+        return { store, resume: null, updatedAt: "", source: null, error: e };
       }
     }));
-    if (!parts.some((p) => p.resume)) return null;
+    if (!parts.some((p) => p.resume)) {
+      const failed = parts.find((p) => p.error);
+      if (failed) throw new Error(`Your copy on ${STORE_LABEL[failed.store]} couldn't be read: ${failed.error.message}`);
+      return null;
+    }
     const { resume, origins } = combineResumes(parts, account.prefs.sources);
     const stamps = Object.fromEntries(parts.map((p) => [p.store, p.updatedAt]));
     return {
@@ -478,7 +490,13 @@ const accountStore = {
         skipped.push(store);
         continue;
       }
-      const saved = await BACKENDS[store].writeResume(parts[store] || null, withPublicSources(content, account), filename);
+      // Read as a visitor when the editor opened (its sign-in had run out) and signed
+      // in since: find that copy now. Writing without it would start a second one.
+      if (!parts[store]) {
+        parts[store] = (await BACKENDS[store].findResume(filename))?.source || null;
+        if (parts[store] && !source) throw new Error(`You already have a portfolio on ${STORE_LABEL[store]}. Reload the page to edit it.`);
+      }
+      const saved = await BACKENDS[store].writeResume(parts[store], withPublicSources(content, account), filename);
       parts[store] = saved;
       stamps[store] = saved.updatedAt;
       if (store === "google" && saved.folderId && saved.folderId !== account.google.folderId) {
@@ -492,14 +510,22 @@ const accountStore = {
   async uploadImage(source, name, dataUrl) {
     const store = writeTarget(prefs()?.imagesTo);
     if (!store) throw new Error("Sign in again to upload images.");
-    let part = source?.parts?.[store];
+    // An upload changes the gist's own time: keep the stamps in step, or the next
+    // publish would think the portfolio was changed somewhere else
+    const upload = async (to) => {
+      const url = await BACKENDS[to].uploadImage(source.parts[to], name, dataUrl);
+      source.stamps = { ...source.stamps, [to]: source.parts[to].updatedAt };
+      source.updatedAt = stamp(source.stamps);
+      return url;
+    };
+    const part = source?.parts?.[store];
     // That store has no portfolio yet: images go where the portfolio already is
     if (!part) {
       const other = STORES.find((s) => s !== store && hasToken(s) && source?.parts?.[s]);
       if (!other) throw new Error("Publish your portfolio once before adding images.");
-      return BACKENDS[other].uploadImage(source.parts[other], name, dataUrl);
+      return upload(other);
     }
-    return BACKENDS[store].uploadImage(part, name, dataUrl);
+    return upload(store);
   },
 
   async listPosts(resumeFile) {
