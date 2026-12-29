@@ -105,8 +105,8 @@ const GUIDE = [
         p("Open your own portfolio while signed in and click the pencil button (bottom right). Edit mode is a page of its own: links inside your portfolio stay in it, and Back or ", h("strong", "Done"), " leaves it. Other people's portfolios never show edit controls."),
         ul(
           [h("strong", "Type on the page."), " Your name, title, section headings, job titles, companies, summaries and highlights are edited right where they are. Enter starts the next highlight, Backspace in an empty one removes it, Escape undoes what you just typed."],
-          [h("strong", "Everything else in place too."), " Dates, links, locations and lists sit in a small strip inside each item. The photo and banner have their menus in Design; click either to open its menu, or drop an image on it."],
-          [h("strong", "The ribbon."), " Click a section or an entry: a soft outline shows it, and Home adds a new entry or a highlight, moves, duplicates or deletes the entry, and moves or hides the section. Insert adds sections, contact details, projects, tabs and posts. Design has the photo, the banner and the look of the site. A project or a tab gets a ribbon tab of its own while you're on it."],
+          [h("strong", "Everything else in place too."), " Dates, links, locations and lists sit in a small strip inside each item. The photo, banner, post cover and project images have their menu on them, or drop an image there."],
+          [h("strong", "The ribbon."), " Click a section or an entry: a soft outline shows it, and Home moves, duplicates or deletes the entry, and moves or hides the section. The + buttons on the page add things right where they go; Insert lists everything you can add from anywhere. Design has the look of the site. A project or a tab gets a ribbon tab of its own while you're on it."],
           [h("strong", "Projects and posts"), " have their own pages, and that's where they're edited. On the profile and the blog list they only show an Edit button that takes you there."],
           [h("strong", "From GitHub."), " Text that comes from a repo (its description or README) is shown greyed out while editing. Project → From GitHub chooses what shows, and Project → Edit README edits it: saving it asks for permission to change your public repositories, once or always."],
           [h("strong", "Sections."), " Click a section, then move or hide it from Home. Insert → Section ▾ adds a section (or an entry to one). View → Hidden ▾ lists everything hidden from visitors (the Blog tab, sections, contact details, GitHub repos) and shows any of it again with a click."],
@@ -126,7 +126,7 @@ const GUIDE = [
       ] },
       { id: "projects", title: "Projects and GitHub", body: () => [
         p("Projects you add are matched with your GitHub repos by name or link, picking up their README, languages and images. Repos you didn't add can be shown too (see ", code("projects.github"), ")."),
-        p("Each project has its own page, and that's where you edit it, including its images (Project → Images; the first is the cover). A repo that only comes from GitHub has ", h("strong", "Add to my resume"), " (then it's fully editable) and ", h("strong", "Hide this repo"), "."),
+        p("Each project has its own page, and that's where you edit it, including its images (the first is the cover; click one, and Project → Images moves, replaces or removes it). A repo that only comes from GitHub has ", h("strong", "Add to my resume"), " (then it's fully editable) and ", h("strong", "Hide this repo"), "."),
       ] },
       { id: "blog", title: "Blog", body: () => [
         p("Click ", h("strong", "New post"), " on the blog page while editing. Posts are written in Markdown, and each one is saved as its own gist (or Markdown file in your Drive folder), published separately from the rest of the portfolio."),

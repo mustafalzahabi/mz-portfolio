@@ -115,6 +115,47 @@
   position: relative;
 }
 
+/* "+ Add language" at the end of a section, "+ Add highlight" after a list: quiet text buttons */
+.is-editing .ed-add-item,
+.ed-add-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  margin-top: 0.6rem;
+  margin-inline-start: -0.5rem;
+  padding: 0 0.65rem 0 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.is-editing .ed-add-item:hover,
+.ed-add-line:hover {
+  background: var(--well);
+  color: var(--color-c);
+}
+
+.is-editing .ed-add-item:focus-visible,
+.ed-add-line:focus-visible {
+  outline: 2px solid var(--color-a);
+  outline-offset: 0;
+}
+
+.ed-add-item .icon svg,
+.ed-add-line .icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+
 .ed-small {
   min-height: 36px;
   padding: 0 0.8rem;
@@ -889,9 +930,24 @@
 
 /* ---------- images: banner, project cover ---------- */
 
+.ed-banner-tools,
+.ed-media-tools {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 7;
+}
+
 .ed-media {
   position: relative;
 }
+
+.ed-banner-tools .ed-tool,
+.ed-media-tools .ed-tool {
+  background: color-mix(in oklab, var(--color-b) 88%, transparent);
+  box-shadow: var(--shadow);
+}
+
 
 .is-editing .is-drop {
   outline: 3px dashed var(--color-a);
@@ -940,6 +996,33 @@
   outline-offset: 3px;
 }
 
+.ed-photo-menu {
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  z-index: 5;
+}
+
+.ed-photo-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 3px solid var(--color-b);
+  border-radius: 50%;
+  background: var(--color-c);
+  color: var(--color-b);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.ed-photo-btn:focus-visible {
+  outline: 2px solid var(--color-a);
+  outline-offset: 2px;
+}
+
+
 .ed-photo.is-busy::before {
   content: "";
   position: absolute;
@@ -959,6 +1042,7 @@
 
 /* crop: the image sits in the circle; drag to move, slider / wheel / pinch to zoom */
 .ed-photo.is-cropping > .profile-photo,
+.ed-photo.is-cropping > .ed-photo-menu,
 .ed-photo.is-cropping::after {
   visibility: hidden;
 }
@@ -1230,6 +1314,49 @@
   }
 }
 
+/* ---------- highlights: remove one, add one ---------- */
+
+.is-editing li:has(> .ed-line-x) {
+  position: relative;
+}
+
+.ed-line-x {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-inline-start: 0.35rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.ed-line-x:hover {
+  background: color-mix(in oklab, var(--color-f) 14%, transparent);
+  color: var(--color-f);
+}
+
+.ed-line-x .icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) {
+  .ed-line-x {
+    opacity: 0;
+  }
+
+  li:hover > .ed-line-x,
+  li:focus-within > .ed-line-x,
+  .ed-line-x:focus-visible {
+    opacity: 1;
+  }
+}
+
 /* ---------- project images while editing: the page's slider; the picked one is outlined, its tools are in the ribbon ---------- */
 
 .ed-slide {
@@ -1257,6 +1384,17 @@
 .ed-slide.is-drop .slide-open {
   outline: 3px dashed var(--color-a);
   outline-offset: -3px;
+}
+
+.ed-image-add {
+  display: flex;
+  justify-content: center;
+  margin-top: -0.5rem;
+}
+
+.ed-image-add-btn {
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
 }
 
 /* ---------- site settings: side list of groups, cards of settings ---------- */
@@ -2607,8 +2745,6 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-post-md { min-height: 24rem; width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; line-height: 1.6; }
 .ed-post-md[hidden], .ed-post-surface[hidden] { display: none; }
 /* the Post tab's fields sit in the ribbon */
-.ed-rb-field { grid-row: span 1; display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--ink-muted); white-space: nowrap; }
-.ed-rb-input { height: 28px; min-height: 28px; padding: 0 0.5rem; font-size: 0.85rem; width: 14rem; }
 @media (max-width: 899px) {
   .ed-post-page { padding: 20px 16px 32px; }
   .ed-doc.ed-post-doc .ed-doc-canvas { background: none; }
@@ -2958,6 +3094,9 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-edit .ed-post-md::placeholder { color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
 .ed-tab-edit .ed-post-md[hidden] { display: none; }
 .ed-tab-edit .ed-post-html { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.6; white-space: pre; overflow-x: auto; }
+.ed-post-page .ed-post-cover.is-empty { min-height: 0; margin: 0; padding: 0; border: 0; background: none; display: block; }
+.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn { padding: 0 2px; min-height: 0; border: 0; background: none; font-size: 0.95rem; color: color-mix(in oklab, var(--doc-ink) 32%, transparent); }
+.ed-post-page .ed-post-cover.is-empty .ed-image-add-btn:hover { color: var(--doc-ink); background: color-mix(in oklab, var(--doc-ink) 5%, transparent); }
 /* Website, one of the tab's modes: an address bar at the top of the same box, the site under it */
 .ed-tab-webbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .ed-tab-webbar[hidden], .ed-tab-web-empty[hidden] { display: none; }
@@ -2970,6 +3109,10 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-tab-urlbox .icon svg { width: 16px; height: 16px; }
 .ed-tab-url { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--color-c); font: inherit; font-size: 0.95rem; outline: none; }
 .ed-tab-url::placeholder { color: var(--ink-muted); opacity: 1; }
+.ed-tab-webbar .ed-seg { padding: 2px; border-radius: 999px; }
+.ed-tab-webbar .ed-seg-btn { min-height: 32px; }
+.ed-tab-height { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--ink-muted); font-size: 0.85rem; }
+.ed-tab-height .input { width: 6rem; min-height: 32px; }
 .ed-tab-web-empty {
   display: grid; justify-items: center; gap: 0.5rem; padding: clamp(2rem, 8vw, 4.5rem) 1rem; text-align: center; color: var(--ink-muted);
 }
@@ -3260,7 +3403,6 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .is-editing #view .is-picked { outline: 1.5px solid color-mix(in oklab, var(--color-a) 55%, transparent); outline-offset: 6px; border-radius: 8px; }
 .is-editing #view .ed-slide.is-picked { outline-width: 2.5px; outline-offset: -3px; }
 .is-editing #view .ed-slide .slide-open { cursor: pointer; }
-.ed-banner-target { cursor: pointer; }
 .ed-menu-note { max-width: 15rem; margin: 0; padding: 0.5rem 0.75rem; color: var(--ink-muted); font-size: 0.85rem; line-height: 1.4; }
 .ed-doc-section-menu .account-item[data-extra="off"] { color: var(--ink-muted); text-decoration: line-through; }
 .ed-rb-field { display: inline-flex; align-items: center; gap: 6px; padding-inline: 8px 4px; color: var(--ink-muted); font-size: 13px; white-space: nowrap; }
@@ -3270,3 +3412,10 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
   .ed-doc .ed-rb-panel .ed-doc-btn.is-mini { inline-size: 32px; padding: 0; }
   .ed-doc .ed-rb-panel .ed-doc-btn.is-mini > span:not(.icon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* adding a highlight: on the entry you're in or point at; its room is kept, so nothing jumps */
+@media (hover: hover) {
+  .is-editing .ed-card > .ed-add-line, .is-editing .ed-card :not(.project-highlights) > .ed-add-line { opacity: 0; }
+  .is-editing .ed-card:is(:hover, :focus-within, .is-picked) .ed-add-line { opacity: 1; }
+}
+.ed-contact-plus { border: 1px dashed var(--line-strong); background: transparent; box-shadow: none; }
+.is-editing .ed-new-post { margin: 0 0 0.75rem -0.5rem; }

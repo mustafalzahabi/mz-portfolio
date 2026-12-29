@@ -71,7 +71,7 @@ import { editPostOnPage } from "./post-page.js";
 import { openOverlay } from "./settings-ui.js";
 import { openAiPanel, closePanel as closeAiEdit } from "../ai/chat.js";
 import { applyChange } from "../ai/prompts.js";
-import { photoEditor, imageItems, stripInput, fieldStrip, editIcon, inlineDates, chipList } from "./direct.js";
+import { photoEditor, imageItems, imageMenu, stripInput, fieldStrip, editIcon, inlineDates, chipList } from "./direct.js";
 import {
   ed, hooks, ago, begin, changed, undo, redo, save, readDraft, bindControls,
   renderPanel, focusSetting, openPost, loadPosts, openSignIn, showChanges,
@@ -409,7 +409,7 @@ function decorate() {
   else if (page.startsWith("post:")) decoratePost(decodeURIComponent(page.slice(5)));
   else if (page.startsWith("tab:")) decorateTab(decodeURIComponent(page.slice(4)));
   ui?.settle();
-  tools?.page(page.split(":")[0]);
+  tools?.page(page === "profile");
 }
 
 /** The page's name in the status bar. */
@@ -647,12 +647,11 @@ function decorateTab(slug) {
 
   // ---- Website: an address bar over the site itself, in the same box as the text
   const url = h("input.ed-tab-url", { type: "url", inputmode: "url", placeholder: "Paste a web address: https://…", "aria-label": "Web address", value: isWeb ? t.url || "" : "" });
-  // Tab → Website: how visitors see it, once there's an address
-  const how = (type) => rbButton(type === "embed" ? "monitor" : "external", type === "embed" ? "Show it here" : "Link to it", () => {
+  const how = (type) => h("button.ed-seg-btn", { type: "button", "aria-pressed": String((isWeb ? t.type : "embed") === type), title: type === "embed" ? "The site shows inside this tab" : "The tab opens the site in a new browser tab", onclick: () => {
     if (!/^https:\/\//i.test(url.value.trim())) return url.focus();
     raw().url = url.value.trim();
     setType(type);
-  }, { keep: false, pressed: (isWeb ? t.type : "embed") === type, title: type === "embed" ? "The site shows inside this tab" : "The tab opens the site in a new browser tab" });
+  } }, svgIcon(ICONS[type === "embed" ? "monitor" : "external"]), type === "embed" ? "Show it here" : "Link to it");
   const commitUrl = () => {
     const v = url.value.trim();
     if (!v) return;
@@ -678,9 +677,8 @@ function decorateTab(slug) {
   url.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), commitUrl()));
   const webBar = h("div.ed-tab-webbar", { hidden: true },
     h("label.ed-tab-urlbox", svgIcon(ICONS.globe), url),
-  );
-  const webTools = rbGroup("Website", how("embed"), how("link"),
-    t.type === "embed" ? h("label.ed-rb-field", { title: "How tall the site is in the tab, in pixels" }, h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })) : null);
+    h("div.ed-seg", { role: "group", "aria-label": "How visitors see it" }, how("embed"), how("link")),
+    t.type === "embed" ? h("label.ed-tab-height", h("span", "Height"), numberInput(() => raw().height || 640, (v) => { raw().height = v; changed(); })) : null);
   // no address yet: what this mode does, in the box where the site will show
   const webEmpty = h("div.ed-tab-web-empty", { hidden: true },
     svgIcon(ICONS.globe),
@@ -692,14 +690,14 @@ function decorateTab(slug) {
   const TEXT = ["write", "markdown", "html"];
   const tabMode = () => (TEXT.includes(remember("mz-tab-view")) ? remember("mz-tab-view") : "write");
   const setTabMode = (m) => remember("mz-tab-view", m);
-  ui?.pageTools(webTools, ...tabTools[2]);
+  ui?.pageTools(...tabTools[2]);
   const editBox = h("div.ed-tab-edit.card.ed-keep", webBar, webEmpty);
   let te = null;
   let webOn = false;
   let modeSet = null;
   function showWeb(on) {
     webOn = on;
-    webBar.hidden = webTools.hidden = !on;
+    webBar.hidden = !on;
     webEmpty.hidden = !on || isWeb;
     te?.hide(on);
     showStart();
@@ -989,44 +987,34 @@ function followRenamedTab() {
 /** Header: name and title typed in place, photo and banner on themselves, contact details in a strip. */
 function decorateHeader() {
   const info = document.querySelector(".profile-info");
-  if (!info) {
-    ui?.images({}); // no photo or banner on this page
-    return;
-  }
+  if (!info) return;
   inlinePaths(info);
 
   const photoCfg = String(cfg().profile.photo || "");
-  const photo = photoEditor(info.querySelector(".profile-photo"), {
+  photoEditor(info.querySelector(".profile-photo"), {
     mode: photoCfg === "none" ? "none" : /^(gh|github)$/.test(photoCfg) ? "gh" : photoCfg ? "custom" : "auto",
     onSet: (v) => {
       setCfg(["profile", "photo"], v || undefined);
       changed({ key: "cfg.profile.photo" });
     },
-    open: () => ui?.openImage(0),
   });
 
   const banner = document.querySelector(".profile-banner");
-  if (photo) {
-    // the menus of both are in the ribbon (Design); a click on either opens its menu there
-    const bannerItems = banner && imageItems(banner, {
+  if (banner && !banner.querySelector(".ed-image-menu")) {
+    banner.appendChild(h("div.ed-banner-tools", imageMenu(imageItems(banner, {
       kind: "banner", current: String(cfg().banner.image || ""), removeLabel: "Use the color gradient", linkTitle: "Banner from a link",
       onSet: (v) => {
         setCfg(["banner", "image"], v || undefined);
         changed({ key: "cfg.banner.image" });
       },
-      extra: ["sep", { label: "Height and style…", icon: "sliders", onclick: () => openSettings("banner") }],
-    });
-    ui?.images({ photo: (b) => [...photo(b), "sep", { label: "Shape and size…", icon: "sliders", onclick: () => openSettings("profile") }], banner: bannerItems });
-    if (banner) {
-      banner.classList.add("ed-banner-target");
-      banner.title = "Change the banner (Design → Banner), or drop an image here";
-      banner.addEventListener("click", (e) => e.target.closest(".profile-banner") === banner && !e.target.closest("button, a, .ed-photo") && ui?.openImage(1));
-    }
+    }), { label: "Change the banner image" })));
   }
-  ui?.details([
+  // what the header can still get: from the + after its buttons, and from Insert → Contact
+  const adds = [
     { label: "A link…", icon: "link", onclick: (b) => addLinkBox(b) },
     ...BASIC_KEYS.filter((k) => !itemValue(k)).map((k) => ({ label: BASIC_NAMES[k], icon: { email: "mail", phone: "phone", url: "globe", location: "pin" }[k], onclick: (b) => itemBox(b, k) })),
-  ]);
+  ];
+  ui?.details(adds);
 
   // Contact details are edited where they show: tap one (also inside the ⋯
   // menu) and a small box opens. Drag them to reorder or to move between the
@@ -1052,6 +1040,11 @@ function decorateHeader() {
     if (inMenu) inMenu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     itemBox(anchor, el.dataset.contact);
   }, true);
+  const plus = h("button.profile-link.ed-contact-plus", { type: "button", title: "Add a link or a contact detail" }, svgIcon(ICONS.plus));
+  details.querySelector(".profile-more").after(dropdown({
+    button: plus, label: "Add a link or a contact detail", className: ".ed-contact-add",
+    items: adds.map((x) => ({ label: x.label, icon: x.icon, onclick: () => x.onclick(plus) })),
+  }));
   enableContactDrag(details);
   for (const el of details.querySelectorAll("[data-contact]")) {
     el.classList.add("ed-contact-target");
@@ -1101,8 +1094,7 @@ const placeIfNew = (key) => { if (itemValue(key) && !placeOf(key)) setPlace(key,
 
 /**
  * The ⋯ menu lists what visitors see in it, nothing else; it's made when
- * missing, so a detail can be dragged into it. Adding is in Insert → Contact,
- * hidden details in View → Hidden.
+ * missing, so a detail can be dragged into it. Adding is the + beside it; hidden details in View → Hidden.
  */
 function ensureMoreMenu(details) {
   let more = details.querySelector(".profile-more");
@@ -1323,6 +1315,8 @@ function decorateProfile() {
   for (const section of document.querySelectorAll("#view section.section[data-section]")) {
     const key = section.dataset.section;
     section.classList.add("ed-section");
+    const addBtn = addItemButton(key);
+    if (addBtn) section.append(addBtn);
     if (key === "contact" && !section.querySelector(".contact-message")) {
       section.querySelector(".section-title")?.after(h("p.contact-message", { dataset: { path: "@text.contact_message" } }));
     }
@@ -1387,6 +1381,44 @@ const PATH_HINTS = { "basics.name": "Your name", "basics.label": "What you do", 
 
 const FIELD_HINTS = { position: "Job title", name: "Name", company: "Company", organization: "Organization", summary: "A short summary", institution: "School", title: "Title", awarder: "Awarded by", issuer: "Issuer", publisher: "Publisher", language: "Language", fluency: "Fluency" };
 
+/** Highlights: × on each (as you point at it), and "Add highlight" after the list. */
+function highlightControls(card, key, index, base) {
+  if (!SPEC[key]?.fields.some(([k]) => k === "highlights") || card.querySelector(".ed-add-line")) return;
+  const path = [key, index, "highlights"];
+  const list = () => (Array.isArray(getPath(ed.resume, path)) ? getPath(ed.resume, path) : []);
+  const els = [...card.querySelectorAll('[data-field^="highlights."]:not([data-source])')];
+  for (const el of els) {
+    const i = Number(el.dataset.field.split(".")[1]);
+    el.closest("li")?.appendChild(h("button.ed-line-x", {
+      type: "button", "aria-label": "Remove this highlight", title: "Remove",
+      onclick: (e) => {
+        e.stopPropagation();
+        const next = list().slice();
+        next.splice(i, 1);
+        setPath(ed.resume, path, next.length ? next : undefined);
+        changed();
+      },
+    }, svgIcon(ICONS.close)));
+  }
+  const add = h("button.ed-add-line", {
+    type: "button", onclick: () => {
+      setPath(ed.resume, path, [...list(), ""]);
+      changed();
+      focusLater(`${base} [data-field="highlights.${list().length - 1}"]`);
+    },
+  }, svgIcon(ICONS.plus), "Add highlight");
+  const ul = els[0]?.closest("ul");
+  if (ul) ul.after(add);
+  else {
+    // None yet: the project page has a (hidden) block for them; cards get the button at the end
+    const block = card.querySelector(".project-highlights");
+    if (block) {
+      block.hidden = false;
+      block.appendChild(add);
+    } else card.appendChild(add);
+  }
+}
+
 /** Fields already editable where they're shown (so the strip leaves them out). */
 function shownFields(root) {
   const keys = new Set();
@@ -1399,6 +1431,7 @@ function shownFields(root) {
 /** The fields of one resume item (data-field="position", "highlights.2", …). */
 function inlineItem(card, key, index, base = `#view section[data-section="${key}"] [data-ed-index="${index}"]`) {
   card.dataset.edIndex = String(index);
+  highlightControls(card, key, index, base);
   for (const el of card.querySelectorAll("[data-dates]:not([data-source])")) inlineDates(el, [key, index], el.dataset.dates.split(","));
   for (const el of card.querySelectorAll("[data-list]:not([data-source])")) {
     const chips = chipList([key, index, el.dataset.list], { label: "", placeholder: "Add…" });
@@ -1433,6 +1466,13 @@ function inlineItem(card, key, index, base = `#view section[data-section="${key}
       } : null,
     });
   }
+}
+
+/** "+ Add language" at the end of a section: where you look for it, and where it goes. */
+function addItemButton(key) {
+  const add = key === "projects" ? addProject : SPEC[key] ? () => addItem(key) : null;
+  if (!add) return null;
+  return h("button.btn.btn-ghost.ed-add-item", { type: "button", onclick: add }, svgIcon(ICONS.plus), `Add ${key === "projects" ? "a project" : noun(key)}`);
 }
 
 function toggleSection(key, hide) {
@@ -1521,15 +1561,14 @@ function repoTools(p) {
 
 /**
  * Project → Images: the page's own slider, where a click picks an image (the
- * first is the cover); the ribbon adds images and moves, replaces or removes the
- * picked one. Images taken from the README can be hidden or shown again.
+ * first is the cover) and the ribbon moves, replaces or removes it. Adding one is
+ * the button under them. Images taken from the README can be hidden or shown again.
  */
 let pickedImage = 0;
 function imageTools(page, index, p) {
   const slot = page.querySelector(".project-gallery-slot");
   const sliderSlot = page.querySelector(".project-slider-slot");
   if (!slot || !sliderSlot) return null;
-  slot.replaceChildren();
   const item = () => ed.resume.projects?.[index] || {};
   const own = () => [...new Set([item().image, ...(Array.isArray(item().images) ? item().images : [])].filter(Boolean))];
   const store = (list) => {
@@ -1563,13 +1602,8 @@ function imageTools(page, index, p) {
     const i = pickedImage;
     slides.forEach((s, k) => s.classList.toggle("is-picked", k === i && images.length > 1));
     const b = (icon, label, onclick, o = {}) => rbButton(icon, label, onclick, { keep: false, ...o });
-    const add = index < 0 ? null : rbMenu("image", "Add image", imageItems(page, {
-      kind: `project-${index}-${mine.length + 1}`, current: "", dropOn: null, linkTitle: "Add an image from a link",
-      onSet: (v) => { if (!v) return; pickedImage = own().length; store([...own(), v]); },
-    }), { title: readme.length ? "Add your own image (it replaces the README's)" : "Add an image" });
     const which = `image ${i + 1} of ${images.length}`;
     group.querySelector(".ed-rb-items").replaceChildren(...[
-      add,
       ...(mine.length ? [
         rbMenu("camera", images.length > 1 ? `Image ${i + 1}` : "Image", (btn) => replace(i)(btn), { title: `Replace ${which}` }),
         i > 0 ? b("star", "Make it the cover", () => moveTo(i, 0), { title: `Make ${which} the cover` }) : null,
@@ -1599,6 +1633,10 @@ function imageTools(page, index, p) {
     }, true);
   });
   draw();
+  slot.replaceChildren(...(index < 0 ? [] : [h("div.ed-image-add", imageMenu(imageItems(slot, {
+    kind: `project-${index}-${mine.length + 1}`, current: "", linkTitle: "Add an image from a link",
+    onSet: (v) => { if (!v) return; pickedImage = own().length; store([...own(), v]); },
+  }), { label: "Add an image", text: readme.length ? "Add your own image (replaces the README's)" : "Add image" }))]));
   return group.querySelector(".ed-doc-btn") ? group : null;
 }
 
@@ -1615,6 +1653,8 @@ function decorateBlog() {
   if (editKind() !== "own") return;
   // A new post is written right here, in place of the list
   const writeNew = () => mountPostEditor(document.querySelector("#view .blog-results")?.parentElement, null);
+  // the blog's own "+": above the list, where the new post will show
+  document.querySelector("#view .blog-results")?.before(h("button.btn.btn-ghost.ed-add-item.ed-new-post", { type: "button", onclick: writeNew }, svgIcon(ICONS.plus), "New post"));
   if (ed.newPost) {
     ed.newPost = false;
     writeNew();
@@ -1757,13 +1797,11 @@ function mountUi(kind) {
   tools = createPageTools({
     spec: (key) => SPEC[key] || null,
     items: (key) => (Array.isArray(ed.resume[key]) ? ed.resume[key] : []),
-    projectIndex: () => (ed.projectIndex != null && ed.resume.projects?.[ed.projectIndex] ? ed.projectIndex : null),
     label: (key) => SPEC[key]?.label || cap(key),
-    add: (key) => (key === "projects" ? addProject() : addItem(key)),
     order: () => cfg().sections.order,
     setOrder: (order) => { setCfg(["sections", "order"], order); changed(); },
     hide: (key) => toggleSection(key, true),
-    changed, focus: focusLater, say: (text) => toast(text),
+    changed, say: (text) => toast(text),
   });
   ui = mountSiteWindow({
     tools,

@@ -3,12 +3,13 @@
 // Text is typed in place (inline.js). What isn't plain text on the page sits
 // in a small strip right inside its card: dates, links, locations, lists as
 // chips. Images (photo, banner, project images) take a dropped file where they
-// are, and their menus are in the ribbon; the photo is cropped in place.
+// are and have their menu on them; the photo is cropped in place.
 // ============================================================================
 
 import { h, svgIcon, toast } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { getPath, setPath, validateField } from "../editor-core.js";
+import { dropdown } from "../account.js";
 import { editPopover } from "./popover.js";
 import { ed, changed, uploadImage, githubForPreview } from "./core.js";
 import { editInPlace } from "./inline.js";
@@ -227,9 +228,9 @@ async function storeImage(kind, file, busyEl) {
 }
 
 /**
- * What can be done with an image (banner, cover, project image), as the entries
- * of a ribbon menu: upload, paste a link, remove. An image can also be dropped
- * on `dropOn` on the page. Returns (button) => items, for rbMenu.
+ * What can be done with an image (banner, cover, project image), as menu
+ * entries: upload, paste a link, remove. An image can also be dropped on
+ * `dropOn`. Returns (button) => items, for imageMenu or a ribbon menu.
  */
 export function imageItems(target, {
   kind, current, onSet, removeLabel = "Remove image", extra = [], linkTitle = "Image from a link",
@@ -251,6 +252,17 @@ export function imageItems(target, {
   ].filter(Boolean);
 }
 
+/**
+ * The menu on the image itself: a camera button, or, where there's no image yet,
+ * a "+ Add…" button in its place (text).
+ */
+export function imageMenu(items, { label, text = "", cls = "" }) {
+  const button = text
+    ? h("button.btn.btn-ghost.ed-image-add-btn", { type: "button" }, svgIcon(ICONS.plus), h("span", text))
+    : h("button.ed-tool.ed-image-btn", { type: "button", title: label }, svgIcon(ICONS.camera));
+  return dropdown({ button, label, className: `.ed-image-menu${cls}`, items: items(button) });
+}
+
 function dropTarget(el, onFile) {
   el.addEventListener("dragover", (e) => {
     if (![...(e.dataTransfer?.items || [])].some((i) => i.kind === "file")) return;
@@ -268,8 +280,8 @@ function dropTarget(el, onFile) {
 }
 
 // ---------------------------------------------------------------------------
-// Profile photo: chosen in the ribbon (Design → Photo), dropped or pasted on
-// the photo, then positioned and zoomed right in the circle before saving
+// Profile photo: click, drop or paste an image, then position and zoom it
+// right in the circle before saving
 // ---------------------------------------------------------------------------
 
 /**
@@ -277,12 +289,11 @@ function dropTarget(el, onFile) {
  * @param {object} o
  * @param {string} o.mode       "auto" | "gh" | "custom" | "none"
  * @param {(value: string) => void} o.onSet   "" automatic, "gh", "none" or an image URL
- * @param {() => void} o.open   the photo was clicked: opens its menu in the ribbon
- * @returns {((button: Element) => object[])|null}  the menu's entries, for rbMenu
+ * @param {object[]} [o.extra]  more menu entries
  */
-export function photoEditor(photo, { mode, onSet, open }) {
-  if (!photo || photo.closest(".ed-photo")) return null;
-  const wrap = h("div.ed-photo", { tabindex: "0", role: "button", "aria-label": "Profile photo. Press Enter for its menu, or drop or paste an image here.", title: "Change the photo (Design → Photo), or drop an image here" });
+export function photoEditor(photo, { mode, onSet, extra = [] }) {
+  if (!photo || photo.closest(".ed-photo")) return;
+  const wrap = h("div.ed-photo", { tabindex: "0", role: "group", "aria-label": "Profile photo. Drop or paste an image here, or open the menu to change it." });
   photo.replaceWith(wrap);
   wrap.appendChild(photo);
   const gh = githubForPreview();
@@ -291,19 +302,18 @@ export function photoEditor(photo, { mode, onSet, open }) {
     const f = await pickFile();
     if (f) crop(f);
   };
-  const items = (button) => [
+  const button = h("button.ed-photo-btn", { type: "button", title: "Change photo" }, svgIcon(ICONS.camera));
+  const items = [
     { label: "Upload a photo…", icon: "upload", onclick: choose },
     gh && mode !== "gh" ? { label: `Use GitHub photo (@${gh.login})`, icon: "github", onclick: () => onSet("gh") } : null,
     { label: "Paste an image link…", icon: "link", onclick: () => linkBox(button, "Photo from a link", "https://…/photo.jpg", onSet) },
     mode !== "auto" ? { label: "Automatic (resume or GitHub photo)", icon: "user", onclick: () => onSet("") } : null,
     mode !== "none" ? { label: "Remove photo (show initials)", icon: "trash", onclick: () => onSet("none") } : null,
+    ...extra,
   ].filter(Boolean);
-  photo.addEventListener("click", open);
-  wrap.addEventListener("keydown", (e) => {
-    if (e.target !== wrap || (e.key !== "Enter" && e.key !== " ")) return;
-    e.preventDefault();
-    open();
-  });
+  wrap.appendChild(dropdown({ button, label: "Change photo", className: ".ed-photo-menu", items }));
+  // the whole photo opens the menu too
+  photo.addEventListener("click", () => button.click());
   dropTarget(wrap, crop);
   wrap.addEventListener("paste", (e) => {
     const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
@@ -312,8 +322,6 @@ export function photoEditor(photo, { mode, onSet, open }) {
       crop(f);
     }
   });
-
-  return items;
 
   /** Position + zoom inside the circle, then save a square crop. */
   async function crop(file) {

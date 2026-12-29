@@ -11,9 +11,10 @@
 // (a custom tab) adds its text tools to Home, Insert and View, its modes to the
 // title bar and its headings to the Sections pane while you're on it.
 //
-// Everything that changes the page is in the ribbon: Home works on the section
-// or entry you clicked (page-tools.js), Design has the photo, the banner and the
-// site's look, and a project or a tab gets a tab of its own beside them.
+// What goes where: adding something and changing an image are on the page, right
+// where they happen; the ribbon has what you repeat (Home moves the section or
+// entry you clicked: page-tools.js), the site's look (Design), what belongs to one
+// page (Project, Tab), and a list of everything you can add from anywhere (Insert).
 // ============================================================================
 
 import { h, svgIcon } from "../utils.js";
@@ -76,10 +77,9 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
   hiddenGroup.hidden = true;
   let hiddenKey = "";
   const pageGroups = h("div.ed-site-page-tools");
-  // redrawn with the page: the header's images (Design) and the contact details still to add (Insert)
-  const headerGroup = rbGroup("Header");
+  // redrawn with the page: the contact details still to add
   const detailsGroup = rbGroup("Contact details");
-  headerGroup.hidden = detailsGroup.hidden = true;
+  detailsGroup.hidden = true;
   // Design: each look has its button; it opens Site settings beside the page, at that setting
   const setting = (icon, label, card, title) => small(icon, label, () => act.settings(card), { title });
   const settingItem = (icon, label, card) => ({ icon, label, onclick: () => act.settings(card) });
@@ -106,14 +106,14 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
           own ? small("blog", "Post", act.newPost, { title: "Write a blog post" }) : null),
       ]],
       ["design", "Design", [
-        headerGroup,
         rbGroup("Style", setting("palette", "Colors", "colors", "Your palette"), setting("bold", "Fonts", "typography", "Typefaces and text size"),
           rbMenu("sparkles", "Effects", [
             settingItem("moon", "Light and dark", "theme"), settingItem("layers", "Corners and depth", "shape"), settingItem("zap", "Animations", "animation"),
           ], { title: "Light and dark, corners, animations", big: false })),
         rbGroup("Layout", rbMenu("sidebar", "Layout", [
-          settingItem("user", "Header", "header"), settingItem("list", "Order of sections", "sections"), settingItem("menu", "Section menu", "navbar"), settingItem("minus", "Footer", "footer"),
-        ], { title: "Header, sections, section menu, footer", big: false }),
+          settingItem("user", "Header", "header"), settingItem("camera", "Photo shape and size", "profile"), settingItem("image", "Banner height and style", "banner"), "sep",
+          settingItem("list", "Order of sections", "sections"), settingItem("menu", "Section menu", "navbar"), settingItem("minus", "Footer", "footer"),
+        ], { title: "Header, photo, banner, sections, footer", big: false }),
         rbMenu("doc", "Content", [
           settingItem("pencil", "Wording and dates", "text"), settingItem("folder", "Projects from GitHub", "projects"), settingItem("zap", "Skills", "skills"),
           settingItem("tag", "Tags", "tags"), settingItem("blog", "Blog", "blog"), settingItem("file", "Resume for visitors", "resume"),
@@ -310,20 +310,6 @@ export function mountSiteWindow({ own, site, go, do: act, sections: addable = []
     },
     /** Opens a ribbon tab ("design", "page"…). */
     selectTab: (k) => rb.selectTab(k),
-    /** Design → Photo ▾ and Banner ▾: entries as (button) => items; null while the header isn't there. */
-    images({ photo, banner }) {
-      const menus = [
-        photo && rbMenu("camera", "Photo", photo, { title: "Your photo: change, crop or remove it" }),
-        banner && rbMenu("image", "Banner", banner, { title: "The image behind your name" }),
-      ].filter(Boolean);
-      headerGroup.hidden = !menus.length;
-      headerGroup.querySelector(".ed-rb-items").replaceChildren(...menus);
-    },
-    /** Opens Design → Photo ▾ (or Banner ▾), from a click on the image itself. */
-    openImage(i = 0) {
-      rb.selectTab("design");
-      requestAnimationFrame(() => headerGroup.querySelectorAll(".ed-doc-btn")[i]?.click());
-    },
     /** Insert → Contact ▾: what the header can still get ({label, icon, onclick(button)}). */
     details(list = []) {
       detailsGroup.hidden = !list.length;

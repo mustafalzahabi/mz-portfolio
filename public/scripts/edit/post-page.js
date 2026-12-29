@@ -14,9 +14,9 @@ import { markdownToText } from "../markdown.js";
 import { frontmatter } from "../posts.js";
 import { storage } from "../storage.js";
 import { ed, store, loadPost, savePostDraft, POST_DRAFT_KEY } from "./core.js";
-import { chips, imageItems } from "./direct.js";
+import { chips, imageItems, imageMenu } from "./direct.js";
 import { attachDatePicker } from "./datepicker.js";
-import { rbButton, rbGroup, rbMenu, createZoom, remember, phone } from "./ribbon.js";
+import { rbButton, rbGroup, createZoom, remember, phone } from "./ribbon.js";
 import { createDocWindow } from "./window.js";
 import { createTextEditor } from "./text-editor.js";
 import { editPopover } from "./popover.js";
@@ -103,8 +103,7 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
   const tags = chips(() => p.tags, (v) => { p.tags = v; touch(); }, { label: "", placeholder: "Add a tag" });
 
   const cover = h("figure.ed-post-cover");
-  // its menu is in the ribbon (Insert → Cover ▾); the image itself takes a dropped file
-  const coverGroup = rbGroup("Cover");
+  // its menu is on it; no cover yet: one faint line in its place, like the resume's empty parts
   const drawCover = () => {
     const items = imageItems(cover, {
       kind: kind(), current: p.image, removeLabel: "Remove the cover", linkTitle: "Cover from a link", dropOn: cover.dataset.drop ? null : cover,
@@ -112,10 +111,10 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       onSet: (v) => { p.image = v; touch(); drawCover(); },
     });
     cover.dataset.drop = "1"; // takes a dropped file, once
-    coverGroup.querySelector(".ed-rb-items").replaceChildren(rbMenu("camera", "Cover", items, { title: p.image ? "Change or remove the cover image" : "Add a cover image" }));
-    cover.replaceChildren(...(p.image ? [h("img.post-cover", { src: p.image, alt: "", decoding: "async" })] : []));
+    const menu = imageMenu(items, p.image ? { label: "Change the cover image" } : { label: "Add a cover image", text: "Add a cover image" });
+    cover.replaceChildren(...(p.image ? [h("img.post-cover", { src: p.image, alt: "", decoding: "async" }), h("div.ed-media-tools", menu)] : [menu]));
     cover.classList.toggle("has-image", Boolean(p.image));
-    cover.hidden = !p.image;
+    cover.classList.toggle("is-empty", !p.image);
   };
   drawCover();
 
@@ -339,7 +338,6 @@ export async function editPostOnPage(article, post, { onSaved, onDeleted, onClos
       ]],
       ["insert", "Insert", [
         rbGroup("Media", te.imageBtn, te.linkBtn),
-        coverGroup,
         rbGroup("Blocks", b("codeBlock", "Code block", "codeBlock", { big: true }), b("divider", "Divider", "divider")),
       ]],
       ["post", "Post", [
