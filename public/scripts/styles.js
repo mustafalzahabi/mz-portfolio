@@ -25,5 +25,5 @@ function loadStyles(path) {
   return loading.get(path);
 }
 
-export const editorStyles = () => loadStyles("../styles/edit.css?v=77");
+export const editorStyles = () => loadStyles("../styles/edit.css?v=78");
 export const aiStyles = () => loadStyles("../styles/ai.css?v=3");

@@ -5,7 +5,7 @@
 // revalidate. GitHub API calls are not cached here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v124";
+const CACHE_NAME = "mz-portfolio-v125";
 const SHELL = "/index.html";
 // What a visitor needs, so a portfolio opens offline after one visit; the
 // editor, the resume window and the docs are cached when first used.

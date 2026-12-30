@@ -17,7 +17,7 @@ const FEATURES = [
   { icon: "phoneDevice", title: "Mobile first", text: "Made for phones, great on desktop, works offline." },
   { icon: "merge", title: "Projects, merged", text: "Your projects meet your GitHub repos: READMEs, languages and images." },
   { icon: "palette", title: "Your colors", text: "A few colors in, a full theme out, dark mode included." },
-  { icon: "doc", title: "A printable resume", text: "The same content as a clean resume, in eight print-ready themes." },
+  { icon: "doc", title: "A printable resume", text: "The same content as a clean resume, in nine print-ready themes." },
   { icon: "blog", title: "A blog, built in", text: "Write posts in Markdown. Each one is a gist you own." },
   { icon: "zap", title: "Nothing to maintain", text: "No build, no deploy, no hosting. Publish and it's live.", size: "wide" },
 ];
@@ -135,7 +135,7 @@ export function renderLanding() {
         h("section.lp-section", { "aria-labelledby": "features-title" },
           h("div.lp-section-head",
             h("h2.lp-h2", { id: "features-title" }, "Everything a portfolio needs. Nothing to maintain."),
-            h("p.lp-text", "Free and open source. No backend, no lock-in: your content stays on your GitHub."),
+            h("p.lp-text", "Free and open source. No lock-in: your content stays on your own GitHub or Google Drive."),
           ),
           h("div.lp-bento", FEATURES.map((f) =>
             h(`article.lp-tile${f.size === "wide" ? ".is-wide" : ""}`,
