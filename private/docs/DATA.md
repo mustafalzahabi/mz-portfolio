@@ -15,7 +15,7 @@ So, always:
 5. **Hiding never removes anything.** Hide changes this site only; Delete takes the data out. The file is public, so hidden is not private, and the app says so wherever something is hidden.
 6. **Large text of ours goes in files beside it,** not inside. Other tools download the whole file.
 
-`tests/resume-file.test.mjs` checks these against a copy of the official schema (`tests/fixtures/json-resume-schema.json`). If one fails, change the code, not the test.
+`private/tests/resume-file.test.mjs` checks these against a copy of the official schema (`private/tests/fixtures/json-resume-schema.json`). If one fails, change the code, not the test.
 
 ## Every file we keep
 
@@ -83,12 +83,12 @@ resume.json + files  ── unpack() ──▶  what the app edits and shows
 
 ## The server
 
-`functions/` stores nothing. It finishes GitHub's sign-in, looks up sites for embed tabs, and builds link previews and RSS from the same public files (`_post-meta.js`). With `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` set, it reads GitHub as this site's app (5,000 requests an hour instead of 60).
+The backend (`functions/` and `private/services/`) stores nothing. It finishes GitHub's sign-in, looks up sites for embed tabs, and builds link previews and RSS from the same public files (`post-meta.js`). With `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` set, it reads GitHub as this site's app (5,000 requests an hour instead of 60).
 
 ## Before you release
 
 ```bash
-node tools/check.mjs
+node private/tools/check.mjs
 node --test
 ```
 

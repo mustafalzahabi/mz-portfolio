@@ -1,8 +1,8 @@
-// The link between a GitHub and a Google sign-in: node --test tests/
+// The link between a GitHub and a Google sign-in: node --test private/tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { normalizeRecord, normalizePrefs, mergeRecords, makeLinkedRecord, isLinked, recordMatches, publicSourcesOf, DEFAULT_PREFS } from "../public/scripts/account-link.js";
+import { normalizeRecord, normalizePrefs, mergeRecords, makeLinkedRecord, isLinked, recordMatches, publicSourcesOf, DEFAULT_PREFS } from "../../public/scripts/account-link.js";
 
 const linked = makeLinkedRecord({ github: { login: "Octo", id: 1 }, google: { email: "Me@X.io", folderId: "1AbCdEfGhIjKlMnOp" }, now: "2026-05-01T00:00:00Z" });
 

@@ -1,8 +1,8 @@
 // The resume's print layout as config keeps it: paper, margins, scale, numbers and each block's choices.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeConfig, cleanPrintFlags } from "../public/scripts/config.js";
-import { printMedia } from "../public/scripts/edit/print-layout.js";
+import { normalizeConfig, cleanPrintFlags } from "../../public/scripts/config.js";
+import { printMedia } from "../../public/scripts/edit/print-layout.js";
 
 const layoutOf = (layout) => normalizeConfig({ "mz-portfolio-config": { resume: { layout } } });
 

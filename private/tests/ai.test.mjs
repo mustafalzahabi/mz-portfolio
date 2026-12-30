@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   skillNames, resumeFacts, changeGrammar, parseChange, expandChange, splitRequest, checkChange, applyChange, describeChange,
-} from "../public/scripts/ai/prompts.js";
+} from "../../public/scripts/ai/prompts.js";
 
 const resume = () => ({
   basics: { name: "Sam Lee", label: "Developer", summary: "Builds things.", location: { city: "Ampang", countryCode: "MY" } },

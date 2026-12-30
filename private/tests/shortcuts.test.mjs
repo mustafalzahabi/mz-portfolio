@@ -2,7 +2,7 @@
 // editor, none takes a key the browser keeps, and the labels read right on a Mac and elsewhere.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SHORTCUTS, GROUPS, CONTEXTS, keysOf, keyParts, keyText, tip, ariaKeys, matches, shortcutFor } from "../public/scripts/edit/shortcuts.js";
+import { SHORTCUTS, GROUPS, CONTEXTS, keysOf, keyParts, keyText, tip, ariaKeys, matches, shortcutFor } from "../../public/scripts/edit/shortcuts.js";
 
 const key = (k, o = {}) => ({ key: k, code: o.code || "", ctrlKey: !!o.ctrl, metaKey: !!o.meta, altKey: !!o.alt, shiftKey: !!o.shift });
 

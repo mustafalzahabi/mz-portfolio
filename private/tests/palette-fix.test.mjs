@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkPalette, fixPalette } from "../public/scripts/palette.js";
+import { checkPalette, fixPalette } from "../../public/scripts/palette.js";
 
 test("fixPalette: a gold-on-cream palette passes every check without touching the accent", () => {
   const t = { base: "#fdf2c8", surface: "#f5e6b0", core: "#2a2418", depth: "#e6d6a0", accent: "#c9a054", variant: "#b08a40", optimal: "#2e7d32", risky: "#b26a00", fatal: "#c62828", prime: "#8a6416" };
@@ -16,7 +16,7 @@ test("fixPalette: a passing palette needs nothing", () => {
   else for (const [k, v] of Object.entries(fixPalette(t))) assert.notEqual(v, t[k]);
 });
 
-import { normalizeConfig } from "../public/scripts/config.js";
+import { normalizeConfig } from "../../public/scripts/config.js";
 test("config: header.showLocation / showPhone become header.lines", () => {
   const get = (header) => normalizeConfig({ "mz-portfolio-config": { header } }).config.header;
   assert.deepEqual(get({ showPhone: true }).lines, ["location", "url", "phone"]);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tokenizeCode, languageOf } from "../public/scripts/highlight.js";
+import { tokenizeCode, languageOf } from "../../public/scripts/highlight.js";
 
 const kinds = (src, lang) => tokenizeCode(src, lang).filter(([c]) => c).map(([c, t]) => `${c}:${t.trim()}`);
 

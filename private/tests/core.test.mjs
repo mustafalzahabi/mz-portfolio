@@ -1,13 +1,13 @@
-// Unit tests for pure modules: node --test tests/
+// Unit tests for pure modules: node --test private/tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { escapeHtml, safeUrl, formatDate, formatDateRange, slugify, parseFrontmatter, readingTime } from "../public/scripts/utils.js";
-import { markdownToHtml } from "../public/scripts/markdown.js";
-import { normalizeConfig, DEFAULT_CONFIG, SECTION_KEYS, isValidColor } from "../public/scripts/config.js";
-import { detectSource, parsePath, isGithubUsername, looksLikeDriveId } from "../public/scripts/router.js";
-import { mergeProjects, mergeSkills, skillLevelPercent, buildBasics, validateResume, buildViewModel } from "../public/scripts/merge.js";
+import { escapeHtml, safeUrl, formatDate, formatDateRange, slugify, parseFrontmatter, readingTime } from "../../public/scripts/utils.js";
+import { markdownToHtml } from "../../public/scripts/markdown.js";
+import { normalizeConfig, DEFAULT_CONFIG, SECTION_KEYS, isValidColor } from "../../public/scripts/config.js";
+import { detectSource, parsePath, isGithubUsername, looksLikeDriveId } from "../../public/scripts/router.js";
+import { mergeProjects, mergeSkills, skillLevelPercent, buildBasics, validateResume, buildViewModel } from "../../public/scripts/merge.js";
 
 const example = JSON.parse(readFileSync(new URL("./fixtures/resume.json", import.meta.url), "utf8"));
 
@@ -280,7 +280,7 @@ test("markdown: LaTeX math becomes MathML", () => {
 });
 
 test("latex: environments, roots, scripts and safety", async () => {
-  const { latexToMathml, unknownCommands } = await import("../public/scripts/latex.js");
+  const { latexToMathml, unknownCommands } = await import("../../public/scripts/latex.js");
   const t = latexToMathml(String.raw`\begin{aligned} x &= \sqrt[3]{27} \ \sin^2 x &\le 1 \end{aligned}`, { display: true });
   assert.match(t, /<mtable class="aligned"><mtr><mtd>/);
   assert.match(t, /<mroot><mn>27<\/mn><mn>3<\/mn><\/mroot>/);

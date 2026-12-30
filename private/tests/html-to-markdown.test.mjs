@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { htmlToMarkdown, markdownToBlocks, markdownToHtml } from "../public/scripts/markdown.js";
+import { htmlToMarkdown, markdownToBlocks, markdownToHtml } from "../../public/scripts/markdown.js";
 
 test("htmlToMarkdown: inline formatting", () => {
   assert.equal(htmlToMarkdown("<p>Hi <strong>bold</strong> and <em>it</em> and <code>x</code></p>"), "Hi **bold** and *it* and `x`");

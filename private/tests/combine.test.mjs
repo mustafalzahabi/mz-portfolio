@@ -1,9 +1,9 @@
-// One portfolio from a linked GitHub + Google account: node --test tests/
+// One portfolio from a linked GitHub + Google account: node --test private/tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { combineResumes, combinePosts, publicSources, isBlank } from "../public/scripts/combine.js";
-import { normalizeConfig } from "../public/scripts/config.js";
+import { combineResumes, combinePosts, publicSources, isBlank } from "../../public/scripts/combine.js";
+import { normalizeConfig } from "../../public/scripts/config.js";
 
 const gh = (resume, updatedAt = "2026-01-01T00:00:00Z") => ({ store: "github", resume, updatedAt });
 const gd = (resume, updatedAt = "2026-02-01T00:00:00Z") => ({ store: "google", resume, updatedAt });

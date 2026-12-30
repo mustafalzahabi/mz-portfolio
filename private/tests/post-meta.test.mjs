@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPostPath, buildIndex, absoluteImage, CRAWLER_RE } from "../functions/_post-meta.js";
+import { matchPostPath, buildIndex, absoluteImage, CRAWLER_RE } from "../services/post-meta.js";
 
 test("post meta: only /<user>/blog/<slug> paths match", () => {
   assert.deepEqual(matchPostPath("/octo-cat/blog/Hello-World"), { user: "octo-cat", slug: "hello-world" });
@@ -33,7 +33,7 @@ test("post meta: crawler user agents", () => {
 });
 
 test("post meta: RSS feed escapes text and orders newest first", async () => {
-  const { rssFeed } = await import("../functions/_post-meta.js");
+  const { rssFeed } = await import("../services/post-meta.js");
   const xml = rssFeed(
     { old: { title: "Old", description: "", date: "2026-01-01" }, "a-b": { title: "A & <B>", description: "x", date: "2026-02-01" } },
     { origin: "https://e.com", user: "octo" },
@@ -48,7 +48,7 @@ test("post meta: series posts answer at /blog/<series>/<post>", () => {
 });
 
 test("link preview: which portfolio a path belongs to", async () => {
-  const { matchPortfolio } = await import("../functions/_post-meta.js");
+  const { matchPortfolio } = await import("../services/post-meta.js");
   assert.deepEqual(matchPortfolio("/octocat"), { type: "gh", id: "octocat" });
   assert.deepEqual(matchPortfolio("/octocat/project/x"), { type: "gh", id: "octocat" });
   assert.deepEqual(matchPortfolio("/1AbC_dEfGhIjKlMnOpQrStUv"), { type: "gd", id: "1AbC_dEfGhIjKlMnOpQrStUv" });
@@ -56,7 +56,7 @@ test("link preview: which portfolio a path belongs to", async () => {
 });
 
 test("link preview: the person's card follows their site settings", async () => {
-  const { personCard } = await import("../functions/_post-meta.js");
+  const { personCard } = await import("../services/post-meta.js");
   const basics = { name: "Ada", label: "Engineer", summary: "Hello\n there", image: "https://e.com/me.jpg" };
   assert.deepEqual(personCard({ basics }), { title: "Ada — Engineer", description: "Hello there", image: "https://e.com/me.jpg" });
   // an uploaded photo is a text file on GitHub: the avatar stands in
@@ -67,7 +67,7 @@ test("link preview: the person's card follows their site settings", async () => 
 });
 
 test("GitHub is read as the site's app, and anonymously when its credentials are refused", async () => {
-  const { github } = await import("../functions/_post-meta.js");
+  const { github } = await import("../services/post-meta.js");
   const sent = [];
   const answer = (status) => async (url, o) => { sent.push(o.headers.Authorization || ""); return new Response("[]", { status: sent.at(-1) ? status : 200 }); };
   const env = { GITHUB_CLIENT_ID: "id", GITHUB_CLIENT_SECRET: "secret" };

@@ -1,12 +1,12 @@
-// Which files the app keeps in someone's GitHub and Drive (docs/DATA.md).
+// Which files the app keeps in someone's GitHub and Drive (private/docs/DATA.md).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k), key: (i) => [...kept.keys()][i], get length() { return kept.size; } };
 globalThis.location ??= { hostname: "localhost", pathname: "/", search: "", origin: "http://localhost", href: "http://localhost/", hash: "" };
-const { storage } = await import("../public/scripts/storage.js");
-const { DRAFT_FILE, ACCOUNT_FILE, OLD_NAMES } = await import("../public/scripts/files.js");
+const { storage } = await import("../../public/scripts/storage.js");
+const { DRAFT_FILE, ACCOUNT_FILE, OLD_NAMES } = await import("../../public/scripts/files.js");
 
 const reply = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
 let gists, drive, requests, next;

@@ -1,5 +1,5 @@
 // ============================================================================
-// STATIC CHECKS — zero dependencies. `node tools/check.mjs` or via node --test.
+// STATIC CHECKS — zero dependencies. `node private/tools/check.mjs` or via node --test.
 // - every relative import in public/scripts resolves
 // - HTML is CSP-safe: no inline event handlers, no inline <script> code
 // - colors come only from the token block (style.css) — resume themes and
@@ -7,7 +7,7 @@
 // - every @import in styles/style.css exists
 // - visitors never download the editor (scripts/edit), the AI or the resume themes
 // - index.html preloads, and sw.js caches, exactly what a visitor loads.
-//   After adding or removing a file: node tools/check.mjs --fix, and bump
+//   After adding or removing a file: node private/tools/check.mjs --fix, and bump
 //   CACHE_NAME in sw.js
 // ============================================================================
 
@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "
 import { join, dirname, relative, resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PUBLIC = join(ROOT, "public");
 
 function walk(dir, out = []) {
@@ -128,7 +128,7 @@ function preloadLinks() {
 
 export function checkPreloads() {
   const found = readFileSync(join(PUBLIC, "index.html"), "utf8").replace(/\r\n/g, "\n").match(PRELOAD_RE);
-  return found?.[2] === preloadLinks() ? [] : ["index.html: the preload list is out of date; run node tools/check.mjs --fix"];
+  return found?.[2] === preloadLinks() ? [] : ["index.html: the preload list is out of date; run node private/tools/check.mjs --fix"];
 }
 
 const CACHE_RE = /(const urlsToCache = \[\n)([\s\S]*?)(\n\];)/;
@@ -145,7 +145,7 @@ export function checkSwCache() {
   const sw = readFileSync(join(PUBLIC, "sw.js"), "utf8").replace(/\r\n/g, "\n");
   const listed = [...sw.match(CACHE_RE)[2].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const wanted = cacheList();
-  const fix = "; run node tools/check.mjs --fix";
+  const fix = "; run node private/tools/check.mjs --fix";
   return [
     ...listed.filter((u) => !existsSync(join(PUBLIC, u.split("?")[0]))).map((u) => `sw.js: cached "${u}" does not exist${fix}`),
     ...wanted.filter((u) => !listed.includes(u)).map((u) => `sw.js: "${u}" is not pre-cached${fix}`),

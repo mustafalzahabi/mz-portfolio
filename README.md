@@ -89,7 +89,7 @@ Everything is edited where it's shown; there are no editing panels. Text is type
 2. Generate a client secret.
 3. In Cloudflare Pages, open *Settings → Variables and secrets* and add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (encrypted) for Production. Then redeploy.
 
-Add one redirect URI per domain you use (production, staging; an OAuth App allows up to 10) and set the variables in both the Production and Preview environments. Until the variables exist, the button explains that sign-in isn't set up and the token option still works. `node tools/dev-server.mjs` doesn't run Functions; use `npx wrangler pages dev public` to test sign-in locally.
+Add one redirect URI per domain you use (production, staging; an OAuth App allows up to 10) and set the variables in both the Production and Preview environments. Until the variables exist, the button explains that sign-in isn't set up and the token option still works. `node private/tools/dev-server.mjs` doesn't run Functions; use `npx wrangler pages dev public` to test sign-in locally.
 - Publishing updates your `resume.json` gist, or creates one if you don't have it yet. Only what you changed is written: fields the app doesn't use, and empty ones that were already in your file, stay as they were. If the gist changed on GitHub since you opened it, you choose: overwrite it, load the GitHub version, or cancel.
 - After publishing, the cached copy is cleared, so visitors see the change right away.
 
@@ -123,7 +123,7 @@ Text written in the editor is saved in a file beside `resume.json` (`portfolio-t
 
 Everything is configured inside your own `resume.json`. There is no separate config file.
 
-**`resume.json` is the [JSON Resume](https://jsonresume.org/schema) standard, not our own format:** other sites read the same file. Our settings stay in the one block below, and publishing leaves the rest of the file as it was. How the data is organized, every file the app keeps, and the rules for changing any of it are in [docs/DATA.md](docs/DATA.md). **Read it before changing how anything is saved.**
+**`resume.json` is the [JSON Resume](https://jsonresume.org/schema) standard, not our own format:** other sites read the same file. Our settings stay in the one block below, and publishing leaves the rest of the file as it was. How the data is organized, every file the app keeps, and the rules for changing any of it are in [private/docs/DATA.md](private/docs/DATA.md). **Read it before changing how anything is saved.**
 
 ```json
 {
@@ -197,7 +197,7 @@ Users then share their `resume.json` file, or a folder containing it, as **Anyon
 2. Create an **OAuth client ID** of type *Web application*. Under *Authorized JavaScript origins* and *Authorized redirect URIs*, add each site root you use, e.g. `https://your-domain` and `https://your-domain/` (production, staging, and `http://localhost:8000` for development).
 3. Set it as the `GOOGLE_CLIENT_ID` variable in Cloudflare Pages.
 
-**Where the two values live.** Neither is a secret (both end up in the page), but they aren't committed: `functions/_middleware.js` fills them into the page's `<meta name="mz-google-api-key">` and `<meta name="mz-google-client-id">` from the Pages variables when it's served (`public/_routes.json` keeps static files from running it). Set them for both environments, e.g. `npx wrangler pages secret put GOOGLE_API_KEY --project-name mz-portfolio` (add `--env preview` for staging), or in *Settings → Variables and secrets*. Locally, put `GOOGLE_API_KEY=…` and `GOOGLE_CLIENT_ID=…` in a `.dev.vars` file (git-ignored); `node tools/dev-server.mjs` and `wrangler pages dev` both read it.
+**Where the two values live.** Neither is a secret (both end up in the page), but they aren't committed: `functions/_middleware.js` fills them into the page's `<meta name="mz-google-api-key">` and `<meta name="mz-google-client-id">` from the Pages variables when it's served (`public/_routes.json` keeps static files from running it). Set them for both environments, e.g. `npx wrangler pages secret put GOOGLE_API_KEY --project-name mz-portfolio` (add `--env preview` for staging), or in *Settings → Variables and secrets*. Locally, put `GOOGLE_API_KEY=…` and `GOOGLE_CLIENT_ID=…` in a `.dev.vars` file (git-ignored); `node private/tools/dev-server.mjs` and `wrangler pages dev` both read it.
 
 Without the client ID, only GitHub is offered. The API key above is needed too: visitors read Drive portfolios with it.
 
@@ -213,11 +213,11 @@ Unauthenticated visitors get 60 GitHub API calls per hour.
 ## Development
 
 ```bash
-node tools/dev-server.mjs        # http://localhost:8000 — serves public/ like Cloudflare Pages
-node --test                      # unit tests + static checks (Node 20.11+, no dependencies)
-node tools/check.mjs             # static checks only
-node tools/check.mjs --fix       # after adding, removing or renaming a script or stylesheet
-npx --yes eslint@9               # names that were never imported, unused code (CI runs it too)
+node private/tools/dev-server.mjs   # http://localhost:8000 — serves public/ like Cloudflare Pages
+node --test                         # unit tests + static checks (Node 20.11+, no dependencies)
+node private/tools/check.mjs        # static checks only
+node private/tools/check.mjs --fix  # after adding, removing or renaming a script or stylesheet
+npx --yes eslint@9                  # names that were never imported, unused code (CI runs it too)
 ```
 
 ### What loads when
@@ -231,13 +231,17 @@ Visitors get only what a portfolio needs; the rest loads the first time it's use
 | When opened | The resume window and its themes, the docs, account settings |
 | Only when AI is on (`AI_ENABLED` in `config.js`) | `scripts/ai/` and `ai.css` |
 
-So code that visitors load must never `import` from `scripts/edit/`: use `import()`, or go through `editing.js`. `tools/check.mjs` fails if it does. The service worker saves the first row for offline use, and the others once they've been used.
+So code that visitors load must never `import` from `scripts/edit/`: use `import()`, or go through `editing.js`. `private/tools/check.mjs` fails if it does. The service worker saves the first row for offline use, and the others once they've been used.
 
 Cloudflare Pages serves `public/index.html` for every route that isn't a file (SPA fallback), so path URLs like `/username/project/x` just work. `wrangler.toml` sets the Pages output directory to `./public`. The dev server does the same locally. Other static servers have no fallback; use `?p=username` there. Assets are linked with absolute paths (`/styles/…`), so the site must be served from the domain root.
 
 ## Project structure
 
-The layout follows the [TwOP Architecture](https://github.com/hamuda8/TwOP-Architecture) vanilla template. Everything visitors see is the static public origin, `public/`. The private origin (backend) is only `functions/`: GitHub sign-in, embed lookups, link previews and RSS. Cloudflare Pages needs that folder at the root, not in `public/`.
+The layout follows the [TwOP Architecture](https://github.com/hamuda8/TwOP-Architecture) vanilla template:
+
+- **`public/`, the public origin:** everything visitors download. Every file in it is online.
+- **`private/`, the private origin:** the backend's logic, and what only developers need (tools, tests, docs). It's never served.
+- **`functions/`, the backend's routes:** Cloudflare Pages only runs them from this folder at the root. They read the request and answer it; the work is done in `private/services/`.
 
 ```
 public/                       Static public origin (Cloudflare Pages output)
@@ -251,7 +255,7 @@ public/                       Static public origin (Cloudflare Pages output)
 │   ├── styles.js             Loads the editor's and the AI's stylesheets when they're needed
 │   ├── app.js  router.js  config.js  data.js  api.js  merge.js
 │   ├── components.js  theme.js  icons.js  languages.js  markdown.js  utils.js  log.js
-│   ├── resume-file.js        resume.json as saved ⇄ as the app uses it (docs/DATA.md)
+│   ├── resume-file.js        resume.json as saved ⇄ as the app uses it (private/docs/DATA.md)
 │   ├── files.js              Names of every file kept in GitHub or Drive
 │   ├── storage.js            Saving to GitHub and Drive
 │   ├── template.js           Resume field specs + placeholder template
@@ -269,19 +273,24 @@ public/                       Static public origin (Cloudflare Pages output)
 └── assets/
     ├── images/               logo.svg (logo + favicon) · screenshots/ (this README's)
     └── themes/               previews of our themes
-functions/                    Server code (Cloudflare Pages Functions); its secrets are set in Cloudflare
-docs/DATA.md                  Where the data lives, and the rules for changing it
-tests/                        node --test (fixtures/ is test-only data)
-tools/dev-server.mjs          Local server with the same SPA fallback as Cloudflare
-tools/check.mjs               Static checks: imports, CSP-safe HTML, colors, what visitors load
+private/                      Never served
+├── services/                 github-login · embed-lookup · post-meta (link previews and RSS)
+├── helpers/                  http.js: what the routes share
+├── tools/
+│   ├── dev-server.mjs        Local server with the same SPA fallback as Cloudflare
+│   └── check.mjs             Static checks: imports, CSP-safe HTML, colors, what visitors load
+├── tests/                    node --test (fixtures/ is test-only data)
+├── docs/DATA.md              Where the data lives, and the rules for changing it
+└── experimental/             The unfinished AI assistant
+functions/                    Backend routes (Cloudflare Pages Functions)
+├── _middleware.js            Fills the page's settings; link previews and /<user>/feed.xml
+└── api/                      auth/login · auth/callback · embed
 eslint.config.mjs             Lint rules: real mistakes only, no style rules
 .github/workflows/test.yml    Runs the tests and the linter on every push and PR
 wrangler.toml                 Pages settings (output dir: ./public)
 ```
 
-The unfinished AI assistant lives in `experimental/`, outside `public/`, so it is not deployed.
-
-**TwOP's "no logic bleed" rule:** TwOP says secrets never go in `public/`. The only key here is the optional Google Drive browser key, which is public by design and must be locked to your domain (see above). The GitHub sign-in secret is only read in `functions/`, from Cloudflare's settings.
+**TwOP's "no logic bleed" rule:** TwOP says secrets never go in `public/`. The only key here is the optional Google Drive browser key, which is public by design and must be locked to your domain (see above). The GitHub sign-in secret is only read on the server (`private/services/`), from Cloudflare's settings.
 
 ## License
 

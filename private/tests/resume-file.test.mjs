@@ -1,14 +1,14 @@
 // resume.json belongs to the JSON Resume standard (jsonresume.org), not to us.
 // If one of these fails, the fix is almost never to change the test: read
-// docs/DATA.md first.
+// private/docs/DATA.md first.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { pack, unpack, exportFile, CONFIG_KEY, CONFIG_VERSION } from "../public/scripts/resume-file.js";
-import { TAB_FILE } from "../public/scripts/files.js";
-import { normalizeConfig } from "../public/scripts/config.js";
-import { prune } from "../public/scripts/editor-core.js";
+import { pack, unpack, exportFile, CONFIG_KEY, CONFIG_VERSION } from "../../public/scripts/resume-file.js";
+import { TAB_FILE } from "../../public/scripts/files.js";
+import { normalizeConfig } from "../../public/scripts/config.js";
+import { prune } from "../../public/scripts/editor-core.js";
 
 const read = (f) => JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8"));
 // github.com/jsonresume/resume-schema, schema.json (a copy, so tests need no network)

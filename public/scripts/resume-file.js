@@ -1,6 +1,6 @@
 // ============================================================================
 // THE SAVED FORM OF A PORTFOLIO — the only place that turns resume.json into
-// what the app works with, and back. See docs/DATA.md.
+// what the app works with, and back. See private/docs/DATA.md.
 //
 // resume.json is NOT our format. It is the open JSON Resume standard
 // (https://jsonresume.org/schema), many people had theirs before this app, and
@@ -10,7 +10,7 @@
 //   3. Publishing changes only what was edited: unknown fields, empty fields
 //      and the order of the file stay as they were.
 //   4. Large text of ours (custom tabs) goes in files beside it.
-// tests/resume-file.test.mjs checks this against the official schema.
+// private/tests/resume-file.test.mjs checks this against the official schema.
 //
 // Saved form (pack)                          In the app (unpack)
 //   config.projects.images[<name>] = [url]     project.image, project.images

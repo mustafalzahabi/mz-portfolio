@@ -5,7 +5,7 @@
 // Like functions/_middleware.js in production, HTML pages get GOOGLE_API_KEY
 // and GOOGLE_CLIENT_ID filled in, here from .dev.vars (git-ignored,
 // KEY=value lines, the same file `wrangler pages dev` reads).
-// usage: node tools/dev-server.mjs [port] [--posts <folder>]
+// usage: node private/tools/dev-server.mjs [port] [--posts <folder>]
 //
 // --posts <folder>: preview unpublished blog posts. Every .md file in the
 // folder (and its subfolders, except ones starting with "_") is listed at
@@ -21,9 +21,9 @@ import { extname, join, normalize, relative, resolve, sep } from "node:path";
 const args = process.argv.slice(2);
 const postsFlag = args.indexOf("--posts");
 const POSTS_DIR = postsFlag >= 0 && args[postsFlag + 1] ? resolve(args[postsFlag + 1]) : null;
-const positional = args.filter((a, i) => i !== postsFlag && i !== postsFlag + 1);
+const positional = postsFlag < 0 ? args : args.filter((a, i) => i !== postsFlag && i !== postsFlag + 1);
 const PORT = Number(positional[0] || process.env.PORT || 8000);
-const PUBLIC_DIR = resolve(import.meta.dirname, "..", "public");
+const PUBLIC_DIR = resolve(import.meta.dirname, "..", "..", "public");
 
 /** Every .md under POSTS_DIR as { path, content }; folders starting with "_" are skipped. */
 async function localPosts(dir = POSTS_DIR) {
@@ -55,7 +55,7 @@ async function postFileFor(urlPath) {
 /** KEY=value lines from .dev.vars, if the file exists. */
 async function devVars() {
   try {
-    const text = await readFile(resolve(import.meta.dirname, "..", ".dev.vars"), "utf8");
+    const text = await readFile(resolve(import.meta.dirname, "..", "..", ".dev.vars"), "utf8");
     return Object.fromEntries(text.split(/\r?\n/).map((l) => l.match(/^\s*([A-Z0-9_]+)\s*=\s*"?([^"]*)"?\s*$/)).filter(Boolean).map((m) => [m[1], m[2]]));
   } catch {
     return {};

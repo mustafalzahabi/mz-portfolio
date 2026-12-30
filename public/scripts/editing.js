@@ -3,7 +3,7 @@
 // file. Visitors never download scripts/edit/ (about 40% of the code): it's
 // loaded for the owner of the portfolio on screen, on the "Try it" page, and
 // when someone opens a resume (the same window, read-only).
-// Never import scripts/edit/ from code that visitors load: tools/check.mjs
+// Never import scripts/edit/ from code that visitors load: private/tools/check.mjs
 // (visitorSize) fails if anything does.
 // ============================================================================
 

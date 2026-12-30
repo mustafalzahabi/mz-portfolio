@@ -1,4 +1,4 @@
-// Static project checks (tools/check.mjs): node --test
+// Static project checks (private/tools/check.mjs): node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkImports, checkHtml, checkColors, checkCssImports, checkSwCache, checkVisitorSize, checkPreloads } from "../tools/check.mjs";

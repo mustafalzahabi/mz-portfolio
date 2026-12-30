@@ -1,6 +1,6 @@
 // ============================================================================
 // RESUME THEME TESTS
-// Run with: node --test tests/
+// Run with: node --test private/tests/
 // ============================================================================
 
 import { test, describe } from "node:test";
@@ -11,10 +11,10 @@ import { dirname, join } from "node:path";
 
 import {
   escapeHtml, safeUrl, normalizeThemeName, formatDate, markdownLite,
-} from "../public/scripts/resume/helpers.js";
+} from "../../public/scripts/resume/helpers.js";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const resume = JSON.parse(readFileSync(join(root, "tests", "fixtures", "resume.json"), "utf8"));
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const resume = JSON.parse(readFileSync(join(root, "private", "tests", "fixtures", "resume.json"), "utf8"));
 
 // Index.js is a browser module; keep the curated list in sync with it here.
 const THEMES = ["even", "elegant", "flat", "kendall", "stackoverflow", "macchiato", "onepage", "professional"];
@@ -46,7 +46,7 @@ function xssResume() {
   return copy;
 }
 
-const loadTheme = async (name) => (await import(`../public/scripts/resume/themes/${name}.js`)).default;
+const loadTheme = async (name) => (await import(`../../public/scripts/resume/themes/${name}.js`)).default;
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const textOnly = (html) => html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ");
 
@@ -180,7 +180,7 @@ describe("markdownLite", () => {
 });
 
 test("themes: own look, ported official themes, and a clear notice otherwise", async () => {
-  const { renderResume } = await import("../public/scripts/resume/index.js");
+  const { renderResume } = await import("../../public/scripts/resume/index.js");
   const resume = { basics: { name: "Ada Lovelace", label: "Analyst" }, work: [{ name: "Engines Ltd", position: "Programmer", startDate: "1843", highlights: ["First program"] }] };
   const own = await renderResume(resume, "portfolio");
   assert.equal(own.theme, "portfolio");

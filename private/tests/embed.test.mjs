@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { officialEmbed, frameableFrom, metaFrom, oembedSrc, resolveEmbed } from "../public/scripts/embed.js";
-import { allowedUrl, sameSite, lookup } from "../functions/api/embed.js";
+import { officialEmbed, frameableFrom, metaFrom, oembedSrc, resolveEmbed } from "../../public/scripts/embed.js";
+import { allowedUrl, lookup } from "../services/embed-lookup.js";
+import { sameSite } from "../helpers/http.js";
 
 test("official embeds for known providers", () => {
   assert.equal(officialEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");

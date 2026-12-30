@@ -11,12 +11,12 @@ globalThis.sessionStorage = globalThis.localStorage;
 globalThis.location ??= { hostname: "localhost", pathname: "/", search: "", origin: "http://localhost", href: "http://localhost/", hash: "" };
 globalThis.document ??= { querySelector: (s) => (s.includes("api-key") ? { content: "key" } : null), getElementById: () => null, createElement: () => ({ style: {}, setAttribute() {}, classList: { add() {}, remove() {} } }), body: { appendChild() {} }, documentElement: { dataset: {} }, addEventListener() {} };
 
-const { prune, setConfigValue } = await import("../public/scripts/editor-core.js");
-const { normalizeConfig } = await import("../public/scripts/config.js");
-const { combineResumes } = await import("../public/scripts/combine.js");
-const { feedItems } = await import("../public/scripts/subscriptions.js");
-const { rssFeed } = await import("../functions/_post-meta.js");
-const { storage } = await import("../public/scripts/storage.js");
+const { prune, setConfigValue } = await import("../../public/scripts/editor-core.js");
+const { normalizeConfig } = await import("../../public/scripts/config.js");
+const { combineResumes } = await import("../../public/scripts/combine.js");
+const { feedItems } = await import("../../public/scripts/subscriptions.js");
+const { rssFeed } = await import("../services/post-meta.js");
+const { storage } = await import("../../public/scripts/storage.js");
 
 const KEY = "mz-portfolio-config";
 const published = (config) => normalizeConfig(prune({ basics: { name: "A" }, meta: { [KEY]: config } }).meta || {}).config;
@@ -49,7 +49,7 @@ test("combine: an empty list in the newer copy's settings wins over the older co
 });
 
 test("service worker reads the feed like the page does", () => {
-  const src = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
   const fn = src.slice(src.indexOf("function feedItems"), src.indexOf("async function checkSubscriptions"));
   const inWorker = vm.runInNewContext(`(${fn.trim()})`);
   const xml = rssFeed({ "a-b": { title: "A & <B>", description: "x", date: "2026-02-01", path: "s/a-b" } }, { origin: "https://e.com", user: "octo" });

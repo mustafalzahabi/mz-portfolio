@@ -317,7 +317,7 @@ function ctx() {
     photo: state.photo,
     bannerImage: state.banner,
     homeHref: BASE_PATH,
-    // GitHub-backed portfolios have an RSS feed (functions/_post-meta.js)
+    // GitHub-backed portfolios have an RSS feed (private/services/post-meta.js)
     feedHref: /^(gh|auto):/.test(state.key || "") ? `${state.base}/feed.xml` : "",
     embedded: EMBEDDED,
     preloadResume: () => loadResumeViewer().catch(() => {}), // about to be opened: pointed at or focused

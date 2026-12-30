@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractReadmeAbout } from "../public/scripts/api.js";
+import { extractReadmeAbout } from "../../public/scripts/api.js";
 
 const README = `# my-app
 

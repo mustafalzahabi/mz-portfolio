@@ -1,5 +1,5 @@
 // ============================================================================
-// Link previews. Crawlers (LinkedIn, Slack, X, …) don't run the app's
+// LINK PREVIEWS AND RSS (functions/_middleware.js). Crawlers (LinkedIn, Slack, X, …) don't run the app's
 // JavaScript, so every portfolio would otherwise share the generic site card.
 // For crawler requests only, the middleware reads the owner's public files and
 // fills title, description and image into the page's existing meta tags:
@@ -9,10 +9,10 @@
 // What it looked up is cached for an hour.
 // ============================================================================
 
-import { parseFrontmatter } from "../public/scripts/utils.js";
-import { postFields, postPath } from "../public/scripts/posts.js";
-import { normalizeConfig } from "../public/scripts/config.js";
-import { parsePath } from "../public/scripts/router.js";
+import { parseFrontmatter } from "../../public/scripts/utils.js";
+import { postFields, postPath } from "../../public/scripts/posts.js";
+import { normalizeConfig } from "../../public/scripts/config.js";
+import { parsePath } from "../../public/scripts/router.js";
 
 export const CRAWLER_RE =
   /bot\b|crawler|spider|facebookexternalhit|linkedin|slack|twitter|discord|whatsapp|telegram|skype|embedly|pinterest|redditbot|mastodon|bluesky|preview/i;

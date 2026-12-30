@@ -9,7 +9,7 @@ const CACHE_NAME = "mz-portfolio-v122";
 const SHELL = "/index.html";
 // What a visitor needs, so a portfolio opens offline after one visit; the
 // editor, the resume window and the docs are cached when first used.
-// Generated: node tools/check.mjs --fix
+// Generated: node private/tools/check.mjs --fix
 const urlsToCache = [
   "/index.html",
   "/manifest.json",

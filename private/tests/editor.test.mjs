@@ -3,14 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { checkPalette, darkHex, contrast, hexToRgb } from "../public/scripts/palette.js";
-import { parseFrontmatter } from "../public/scripts/utils.js";
-import { postFields } from "../public/scripts/posts.js";
-import { setPath, frontmatter, prune, History, diffSummary, validateField, applyMarkdown } from "../public/scripts/editor-core.js";
-import { SECTIONS, templateResume, blankScaffold } from "../public/scripts/template.js";
-import { validateResume } from "../public/scripts/merge.js";
+import { checkPalette, darkHex, contrast, hexToRgb } from "../../public/scripts/palette.js";
+import { parseFrontmatter } from "../../public/scripts/utils.js";
+import { postFields } from "../../public/scripts/posts.js";
+import { setPath, frontmatter, prune, History, diffSummary, validateField, applyMarkdown } from "../../public/scripts/editor-core.js";
+import { SECTIONS, templateResume, blankScaffold } from "../../public/scripts/template.js";
+import { validateResume } from "../../public/scripts/merge.js";
 
-const css = readFileSync(new URL("../public/styles/style.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../../public/styles/style.css", import.meta.url), "utf8");
 const DEFAULTS = Object.fromEntries(
   [...css.matchAll(/^\s*--(base|core|accent|variant|surface|depth|optimal|risky|fatal|prime):\s*(#[0-9a-f]{6});/gim)].map((m) => [m[1], m[2]]),
 );
@@ -91,7 +91,7 @@ test("posts: lenient reading and fallbacks", () => {
 });
 
 test("logo: logo.svg carries its own color", () => {
-  const file = readFileSync(new URL("../public/assets/images/logo.svg", import.meta.url), "utf8");
+  const file = readFileSync(new URL("../../public/assets/images/logo.svg", import.meta.url), "utf8");
   assert.match(file, /fill="#2f5d62"/);
 });
 
@@ -149,7 +149,7 @@ test("applyMarkdown: wraps selections and prefixes lines", () => {
 });
 
 test("images: uploaded gist images are recognised, other links pass through", async () => {
-  const { isGistImage, resolveImage } = await import("../public/scripts/images.js");
+  const { isGistImage, resolveImage } = await import("../../public/scripts/images.js");
   assert.equal(isGistImage("https://gist.githubusercontent.com/u/abc/raw/123/portfolio-photo.txt"), true);
   assert.equal(isGistImage("https://example.com/photo.txt"), false);
   assert.equal(isGistImage("https://gist.githubusercontent.com/u/abc/raw/photo.png"), false);
@@ -169,7 +169,7 @@ test("post series: read from frontmatter and written back", () => {
 });
 
 test("posts: same-day posts by publish time, a series kept together in order", async () => {
-  const { sortPosts } = await import("../public/scripts/data.js");
+  const { sortPosts } = await import("../../public/scripts/data.js");
   const p = (slug, date, createdAt, series = "", part = 0) => ({ slug, title: slug, date, createdAt, series, part });
   const order = sortPosts([
     p("old", "2026-01-01", "2026-01-01T09:00:00Z"),
@@ -182,11 +182,11 @@ test("posts: same-day posts by publish time, a series kept together in order", a
 });
 
 test("post addresses: series parts live under their series", async () => {
-  const { postPath, seriesSlug } = await import("../public/scripts/posts.js");
+  const { postPath, seriesSlug } = await import("../../public/scripts/posts.js");
   assert.equal(postPath({ slug: "sql-in-practice", series: "Databases, from Design to Scale" }), "databases-from-design-to-scale/sql-in-practice");
   assert.equal(postPath({ slug: "solo", series: "" }), "solo");
   assert.equal(seriesSlug("Mathematics, Step by Step"), "mathematics-step-by-step");
-  const { parsePath } = await import("../public/scripts/router.js");
+  const { parsePath } = await import("../../public/scripts/router.js");
   assert.deepEqual(parsePath("/octo/blog/s/p", "/").sub, { name: "post", param: "p", series: "s" });
   assert.deepEqual(parsePath("/octo/blog/s", "/").sub, { name: "post", param: "s" });
   assert.equal(parsePath("/octo/blog/a/b/c", "/").sub.name, "missing");

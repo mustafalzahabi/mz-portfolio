@@ -93,7 +93,7 @@ function buildPost({ content, filename, fallbackTitle, created, updated, url, id
 }
 
 /**
- * Unpublished posts from the dev server (`node tools/dev-server.mjs --posts
+ * Unpublished posts from the dev server (`node private/tools/dev-server.mjs --posts
  * <folder>`), for the preview page on localhost only. Relative image paths
  * are pointed at the dev server's copy of the folder. [] anywhere else.
  */

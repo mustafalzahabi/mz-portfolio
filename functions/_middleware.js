@@ -5,10 +5,10 @@
 //   GOOGLE_CLIENT_ID  → <meta name="mz-google-client-id">  ("Sign in with Google")
 // Neither is a secret (both end up in the page), but keeping them out of the
 // repo lets forks and environments use their own. public/_routes.json keeps
-// static assets from invoking this at all. Link previews and RSS: _post-meta.js.
+// static assets from invoking this at all. Link previews and RSS: private/services/post-meta.js.
 // ============================================================================
 
-import { withLinkPreview, withFeedLink, feedResponse } from "./_post-meta.js";
+import { withLinkPreview, withFeedLink, feedResponse } from "../private/services/post-meta.js";
 
 export async function onRequest({ request, next, env, waitUntil }) {
   const feed = await feedResponse(request, waitUntil, env);

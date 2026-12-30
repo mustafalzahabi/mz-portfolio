@@ -563,7 +563,7 @@ export function markdownToText(markdown) {
 // code, nested and task lists (with blocks inside), quotes, tables, rules,
 // breaks, details, kbd/sub/sup, and math that carries its LaTeX (data-tex).
 // Anything else keeps only its text. Pure string code: runs in Node too.
-// tests/html-to-markdown.test.mjs holds it to that.
+// private/tests/html-to-markdown.test.mjs holds it to that.
 // ============================================================================
 
 const VOID_TAGS = new Set(["br", "hr", "img", "input", "meta", "link", "wbr", "col", "source"]);

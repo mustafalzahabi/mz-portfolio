@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { postDrafts, POST_DRAFTS_KEY, OLD_POST_DRAFT_KEY } from "../public/scripts/edit/post-drafts.js";
+import { postDrafts, POST_DRAFTS_KEY, OLD_POST_DRAFT_KEY } from "../../public/scripts/edit/post-drafts.js";
 
 function memory(full = false) {
   const m = new Map();

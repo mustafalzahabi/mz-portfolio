@@ -3,7 +3,7 @@
  * The only stylesheet the page links. Component styles are imported parts
  * (they must come first: @import is only valid at the top of a file). The
  * editor's and the AI's (edit.css, ai.css) load on demand: scripts/styles.js.
- * Changed a part? Raise its ?v= here, then: node tools/check.mjs --fix
+ * Changed a part? Raise its ?v= here, then: node private/tools/check.mjs --fix
  */
 
 @import url("global.css?v=8");
