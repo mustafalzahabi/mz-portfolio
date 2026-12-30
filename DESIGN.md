@@ -165,4 +165,4 @@ Then:
 3. Try another palette, so nothing depends on the default colors.
 4. Follow the steps under *Generated parts* in [AGENTS.md](AGENTS.md#generated-parts-dont-edit-by-hand).
 
-There are no visual regression tests in the repository. The pictures in `public/assets/images/screenshots/` are only for the README; replace them when the interface changes noticeably.
+There are no visual regression tests in the repository. The pictures in `public/assets/images/screenshots/` are only for the README; replace them when the interface changes noticeably. They show placeholders ("Full name", "Company name") at 1440 × 900 (the phone at 390 × 844, twice as sharp), never a name someone could have.
