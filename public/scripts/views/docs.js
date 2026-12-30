@@ -61,6 +61,17 @@ function shortcutsPage() {
   ];
 }
 
+const TABS_EXAMPLE = `"meta": {
+  "mz-portfolio-config": {
+    "tabs": [
+      { "label": "Talks", "type": "markdown", "content": "## Talks\\n\\n- Fast sites without a build" },
+      { "label": "Notes", "type": "markdown", "url": "https://raw.githubusercontent.com/you/notes/main/README.md" },
+      { "label": "Demo", "type": "html", "url": "https://gist.githubusercontent.com/you/<gist-id>/raw/demo.html", "height": 480 },
+      { "label": "Store", "type": "link", "url": "https://example.com" }
+    ]
+  }
+}`;
+
 const host = () => `${location.host}${BASE_PATH}`;
 
 const GUIDE = [
@@ -69,9 +80,9 @@ const GUIDE = [
     pages: [
       { id: "overview", title: "Overview", body: () => [
         p("mz-portfolio turns what you've done into a fast, mobile-first portfolio: a profile, projects, experience, a blog and a printable resume. You edit it right on the page."),
-        p("There's no server and no account to create here. Your portfolio is saved to your own account: as a gist on GitHub, or in a folder in your Google Drive. Anyone can open it at a short link."),
+        p("There's no account to create here, and this site keeps no copy. Your portfolio is saved to your own account: as a gist on GitHub, or in a folder in your Google Drive. Anyone can open it at a short link."),
         ul(
-          [h("strong", "Editing on the page."), " Every part has an Edit button that opens a panel."],
+          [h("strong", "Editing on the page."), " Click any text and type; everything else is edited right where it shows."],
           [h("strong", "GitHub, merged."), " Your repos, languages and photo fill in on their own."],
           [h("strong", "Yours to keep."), " The data is plain JSON you can export at any time, compatible with JSON Resume tools."],
         ),
@@ -84,17 +95,28 @@ const GUIDE = [
         ),
         p("Not ready to sign in? ", link(`${BASE_PATH}preview`, "Try it"), " lets you build one in this browser first, then sign in to publish it."),
       ] },
+      { id: "sign-in", title: "Signing in", body: () => [
+        table(["Sign in with", "It lets this site", "It lasts"], [
+          ["GitHub", "Create and change your gists. Changing a public repository is asked for separately, only when you save a README", "Until you sign out"],
+          ["Google", "Use the files it creates in your Drive, and its own hidden folder there. It can't see your other files", "About an hour, then it's renewed when you publish"],
+        ]),
+        p("The sign-in is kept in this browser and sent only to GitHub or Google. On a shared computer, sign out from your avatar when you're done."),
+        p("Rather not use the GitHub button? When you're asked to sign in to save, choose ", h("strong", "Use a personal access token instead"), " and paste a token with the ", code("gist"), " permission. More in the ", link(`${BASE_PATH}privacy.html`, "privacy policy"), "."),
+      ] },
       { id: "addresses", title: "Addresses", body: () => [
         table(["Address", "Opens"], [
           [code("/username"), "A GitHub user's portfolio"],
           [code("/<drive-id>"), "A portfolio stored in Google Drive"],
           [code("/<id>/project/<slug>"), "One project's page"],
           [code("/<id>/blog"), "The blog, and each post under it"],
+          [code("/<id>/blog/<series>"), "All parts of a series, in order"],
+          [code("/username/feed.xml"), "The blog's RSS feed (GitHub portfolios)"],
           [code("/<id>/tab/<slug>"), "A custom tab"],
           [code("/<id>/resume"), "The resume viewer"],
           [code("/<id>#projects"), "Scrolls to a section"],
         ]),
         p("GitHub usernames and Drive IDs look different, so one address form covers both. ", code("/gh/username"), " still works and redirects. Add ", code("?gistname=cv"), " to load ", code("cv.json"), " instead of the default file."),
+        note(h("strong", "A “try again later” countdown?"), " GitHub allows 60 requests an hour from people who aren't signed in, and opening a portfolio for the first time takes about three. When they run out, the copy saved in the browser is shown, or a countdown if there is none. The portfolio then loads by itself."),
       ] },
     ],
   },
@@ -120,7 +142,7 @@ const GUIDE = [
       { id: "drafts", title: "Drafts and publishing", body: () => [
         p("Changes are a draft until you publish. The draft is kept in this browser automatically."),
         ul(
-          [h("strong", "Save draft to your account"), " (File) stores it in a secret gist (", code("portfolio-private-draft.json"), ") on GitHub, or in the app's hidden Drive folder on Google, so you can continue on another device. It's deleted when you publish."],
+          [h("strong", "Save draft to your account"), " (File) stores it in a secret gist (", code("portfolio-private-draft.json"), ") on GitHub, or in the app's hidden Drive folder on Google, so you can continue on another device. It's deleted when you publish. A secret gist isn't listed anywhere, but anyone who has its link can open it."],
           [h("strong", "Publish"), " updates your portfolio's gist or Drive file, or creates it the first time. Only what you changed is written: fields this site doesn't use stay as they were. If it changed elsewhere since you opened it, you choose which version wins."],
         ),
       ] },
@@ -149,6 +171,7 @@ Write the post in **Markdown** here.`, "post.md"),
           ["Without a ", code("date"), ", a ", code("YYYY-MM-DD-"), " file name prefix is used, then the gist's creation date."],
           [code("published: false"), " (or ", code("draft: true"), ") hides a post. ", code("summary"), ", ", code("image"), " and comma-separated tags are read too."],
           [code("slug"), " keeps the post's address stable when you rename it. The editor writes it for you."],
+          [code('series: "Databases"'), " groups posts under one name and one address, and ", code("part: 1"), " sets their order."],
         ),
       ] },
       { id: "images", title: "Photos and images", body: () => [
@@ -169,6 +192,24 @@ Write the post in **Markdown** here.`, "post.md"),
         ]),
         note(h("strong", "Hiding isn't deleting."), " Something you hide (a phone number, a section) no longer shows on this site, but it stays in resume.json, which is public and which other JSON Resume sites can read. Delete it to take it out."),
         p("You can copy or download the whole file from the File tab while editing."),
+      ] },
+      { id: "tabs", title: "Tabs in resume.json", body: () => [
+        p("The editor writes tabs for you. To write them by hand, or to show a file that stays in your repository, list them in your settings:"),
+        codeBlock(TABS_EXAMPLE, "resume.json"),
+        table(["Type", "Shows", "Needs"], [
+          [code("markdown"), "Formatted text", [code("content"), " or ", code("url")]],
+          [code("code"), "A code file, highlighted and never run", [code("content"), " or ", code("url"), "; ", code("language"), " is optional"]],
+          [code("html"), "HTML, CSS and JavaScript, run as a page", [code("content"), " or ", code("url"), "; ", code("height"), " is optional"]],
+          [code("embed"), "Another site, its official player, or a card that opens it", [code("url"), "; ", code("height"), " is optional"]],
+          [code("link"), "Nothing here: the tab opens the address", code("url")],
+        ]),
+        ul(
+          ["Every tab needs a ", code("label"), ", up to 24 characters. The first 8 tabs are used."],
+          ["For text, code and HTML, ", code("url"), " must be a raw file on ", code("raw.githubusercontent.com"), " or ", code("gist.githubusercontent.com"), ". The tab then follows that file: change it there and the tab changes too."],
+          ["Every address starts with ", code("https://"), ". ", code("height"), " is in pixels, from 200 to 2000 (640 if you leave it out)."],
+          ["Text written as ", code("content"), " moves to a file of its own, beside resume.json, the next time you publish from the editor. The tab then has ", code("file"), " instead; leave it as it is."],
+        ),
+        note(h("strong", "HTML tabs run on their own."), " Their code can't read your portfolio's page, its storage or anyone's sign-in."),
       ] },
       { id: "import", title: "Import a JSON Resume", body: () => [
         p("Already have a resume.json from another tool? Open ", link(`${BASE_PATH}preview`, "Try it"), ", drop the file in, and choose Edit it. Unknown fields are kept as they are."),

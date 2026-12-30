@@ -125,6 +125,14 @@ There is nothing to install or build.
 
 Use `import()` for anything a visitor may not need. `check.mjs` fails when visitors would load the editor, the AI or the resume themes.
 
+### GitHub's request limit
+
+A visitor who isn't signed in gets 60 GitHub API requests an hour, for all portfolios together. A first visit uses about three: the user, their repositories and their gists.
+
+- **File contents come from the raw hosts,** which don't count: gists and READMEs. Don't add an API request to a visitor's page when a raw address has the answer.
+- `api.js` asks again with ETags, and `data.js` keeps each portfolio for 30 minutes.
+- **When the limit is reached,** the saved copy shows, or a countdown when there is none.
+
 ## Generated parts: don't edit by hand
 
 `node private/tools/check.mjs --fix` writes both of these:
