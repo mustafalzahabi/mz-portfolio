@@ -124,7 +124,14 @@ There is nothing to install or build.
 | When opened | The resume window and its themes, the docs, account settings |
 | Only with AI on | `scripts/ai/`, `ai.css` |
 
-**Offline:** `sw.js` keeps what a visitor needs after one visit. The app asks it to keep the rest (editor, resume window, docs) for people who are signed in or installed it, again after each update, so the installed app's shortcuts work without a connection. Never save a redirected answer as it is: browsers refuse to show one as a page, and Cloudflare Pages redirects every `.html` address.
+**Saved files come first.** After one visit, `sw.js` opens the app from its saved copy, without waiting for the network, and offline. For people who are signed in or installed the app, that includes the editor, the resume window and the docs.
+
+- A file is saved only if its fingerprint is this version's, so old and new files never mix, even while a deploy is spreading.
+- After a deploy, the next visit fetches the changed files and reloads itself once, unless the page is already in use: then the visit after it is new.
+- Never save a redirected answer as it is: browsers refuse to show one as a page, and Cloudflare Pages redirects every `.html` address.
+- A new page in `public/` that isn't the app goes in `OTHER_PAGES`.
+
+**Nothing may feel stuck.** What a click needs is asked for ahead when that's safe (the editor's `prepare()` in `edit/mode.js`), and anything that can take longer goes through `showWorking()` in `utils.js`.
 
 Use `import()` for anything a visitor may not need. `check.mjs` fails when visitors would load the editor, the AI or the resume themes.
 
@@ -133,7 +140,7 @@ Use `import()` for anything a visitor may not need. `check.mjs` fails when visit
 A visitor who isn't signed in gets 60 GitHub API requests an hour, for all portfolios together. A first visit uses about three: the user, their repositories and their gists.
 
 - **File contents come from the raw hosts,** which don't count: gists and READMEs. Don't add an API request to a visitor's page when a raw address has the answer.
-- `api.js` asks again with ETags, and `data.js` keeps each portfolio for 30 minutes.
+- `api.js` asks again with ETags. `data.js` keeps each portfolio for a week: the saved copy shows at once, and `app.js` refreshes it behind the page.
 - **When the limit is reached,** the saved copy shows, or a countdown when there is none.
 
 ## Generated parts: don't edit by hand
@@ -141,13 +148,12 @@ A visitor who isn't signed in gets 60 GitHub API requests an hour, for all portf
 `node private/tools/check.mjs --fix` writes both of these:
 
 - the preload list in `public/index.html`, between `preload:start` and `preload:end`
-- the two lists of files kept for offline use in `public/sw.js`: `urlsToCache` (everyone) and `restOfApp` (people who are signed in or installed the app)
+- the version in `public/index.html` (`mz-version`), and the top of `public/sw.js`: the same version, and a fingerprint of each file it saves, in `urlsToCache` (everyone) and `restOfApp` (people who are signed in or installed the app)
 
 **After changing something in `public/`:**
 
 1. Changed a stylesheet: raise its `?v=` in `style.css` (or in `scripts/styles.js` for `edit.css` and `ai.css`).
-2. Added, removed or renamed a file, or raised a `?v=`: run `check.mjs --fix`.
-3. Raise `CACHE_NAME` in `sw.js`, so saved offline copies are replaced.
+2. Run `check.mjs --fix`, after **any** change. Without it the tests fail, and people with a saved copy wouldn't get the change.
 
 ## Data rules
 
@@ -184,7 +190,7 @@ Names come from `public/scripts/files.js` (images: `IMAGE_FILES` in `images.js`)
 - **Never delete the private gist to remove one file.** The others are in it; `dropPrivate` in `storage.js` handles this.
 - **Older names are still read** (`mz-portfolio-draft.json`, `mz-portfolio-account.json`, `mz-follows.json`, each in its own gist) and replaced on the next save.
 
-In the browser's `localStorage`: `mz-editor-draft` is the draft of a published portfolio, `mz-editor-draft-local` one that isn't published yet, and `mz-editor-post-drafts` the unsaved posts, one draft each (the older `mz-editor-post-draft` is still read). `mz-portfolio-data-*` are cached portfolios, for 30 minutes.
+In the browser's `localStorage`: `mz-editor-draft` is the draft of a published portfolio, `mz-editor-draft-local` one that isn't published yet, and `mz-editor-post-drafts` the unsaved posts, one draft each (the older `mz-editor-post-draft` is still read). `mz-portfolio-data-*` are cached portfolios, for a week.
 
 ### Saved form and app form
 
@@ -272,7 +278,7 @@ resume.json + files  ── unpack() ──▶  what the app edits and shows
 1. Read the top comment of each file you change, and the rules above that apply.
 2. Follow the pattern that's there, with the smallest change that does the job.
 3. Add or update tests.
-4. If you changed `public/`, do the three steps under [Generated parts](#generated-parts-dont-edit-by-hand).
+4. If you changed `public/`, do the steps under [Generated parts](#generated-parts-dont-edit-by-hand).
 5. Run `node --test` and `npx --yes eslint@9`.
 6. Look at the change in a browser if it's visible, at phone and desktop width.
 7. If you changed how data is saved, check that `https://registry.jsonresume.org/<github-user>` still shows a resume published from here.

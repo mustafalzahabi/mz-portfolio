@@ -7,6 +7,8 @@
 // header. Reads elsewhere in the app stay anonymous.
 // ============================================================================
 
+import { announceWrite } from "./files.js";
+
 const API = "https://api.github.com";
 const TOKEN_KEY = "mz-gh-token";
 let lastScopes = null; // classic tokens report their scopes; fine-grained ones don't
@@ -61,9 +63,19 @@ export class GitHubError extends Error {
   }
 }
 
+let myGists = null; // the list on its way: what's asked at the same moment shares it
+
+/** Something is being saved: nothing read before it may be used after it (edit/mode.js listens too). */
+function forgetRead() {
+  myGists = null;
+  announceWrite();
+}
+
 async function request(method, path, body, { token: asToken, messages: extra = {} } = {}) {
   const token = asToken || getToken();
   if (!token) throw new GitHubError("Sign in with a GitHub token first.", 401);
+  const writes = method !== "GET";
+  if (writes) forgetRead();
   let res;
   try {
     res = await fetch(`${API}${path}`, {
@@ -79,6 +91,8 @@ async function request(method, path, body, { token: asToken, messages: extra = {
     });
   } catch {
     throw new GitHubError("Couldn't reach GitHub. Check your connection.", 0);
+  } finally {
+    if (writes) forgetRead(); // also what was asked while it was being saved
   }
   lastScopes = res.headers.get("x-oauth-scopes");
   if (!asToken && lastScopes !== null) rememberRepoScope(lastScopes);
@@ -137,7 +151,15 @@ export async function currentUser() {
 }
 
 /** All of the signed-in user's gists (public and secret), newest first. */
-export async function listMyGists(maxPages = 3) {
+export function listMyGists() {
+  if (!myGists) {
+    const asked = fetchMyGists().finally(() => { if (myGists === asked) myGists = null; });
+    myGists = asked;
+  }
+  return myGists;
+}
+
+async function fetchMyGists(maxPages = 3) {
   const all = [];
   for (let page = 1; page <= maxPages; page++) {
     const batch = await request("GET", `/gists?per_page=100&page=${page}`);

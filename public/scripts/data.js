@@ -27,7 +27,7 @@ import { debug } from "./log.js";
 import { combineResumes, combinePosts, publicSources } from "./combine.js";
 
 const SNAPSHOT_PREFIX = "mz-portfolio-data-";
-const SNAPSHOT_TTL = 30 * 60 * 1000; // serve without refetching for 30 min
+const SNAPSHOT_TTL = 7 * 24 * 60 * 60 * 1000; // shown at once for a week; app.js refreshes it behind the page
 const RECENT_KEY = "mz-recent";
 const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
 

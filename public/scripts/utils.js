@@ -333,6 +333,24 @@ export async function ask(title, text, yes, no = "Cancel") {
 }
 
 let toastTimer = null;
+let working = 0;
+/** A thin line at the top while `promise` runs, if it takes long enough to notice. Returns the promise. */
+export function showWorking(promise) {
+  let shown = false;
+  const timer = setTimeout(() => {
+    shown = true;
+    working++;
+    // inside an open window, or it would be behind it
+    if (!document.querySelector(".working")) (document.querySelector("dialog[open]") || document.body).append(h("div.working", { role: "progressbar", "aria-label": "Loading" }));
+  }, 120);
+  const done = () => {
+    clearTimeout(timer);
+    if (shown && !--working) document.querySelector(".working")?.remove();
+  };
+  promise.then(done, done);
+  return promise;
+}
+
 export function toast(message, kind = "info") {
   let el = document.getElementById("mz-toast");
   if (!el) {

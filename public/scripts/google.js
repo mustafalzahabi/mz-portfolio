@@ -11,6 +11,7 @@
 // ============================================================================
 
 import { BASE_PATH } from "./router.js";
+import { announceWrite } from "./files.js";
 
 const TOKEN_KEY = "mz-google-token"; // { token, expiresAt }
 const USER_KEY = "mz-google-user"; // { login, name, avatar_url, email, provider }
@@ -167,7 +168,9 @@ export async function driveRequest(path, { method = "GET", body, headers = {}, r
   const token = getGoogleToken();
   if (!token) throw new DriveError("Your Google sign-in has expired. Sign in again to save.", 401);
   const url = /^https:/.test(path) ? path : `${DRIVE}${path}`;
+  if (method !== "GET") announceWrite();
   const res = await fetch(url, { method, body, headers: { Authorization: `Bearer ${token}`, ...headers }, cache: "no-store" });
+  if (method !== "GET") announceWrite();
   if (res.status === 401) {
     write(TOKEN_KEY, null);
     throw new DriveError("Your Google sign-in has expired. Sign in again to save.", 401);
