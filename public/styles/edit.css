@@ -1565,7 +1565,6 @@
 
 .is-editing .ed-contact-target {
   cursor: pointer;
-  border-radius: 999px;
   outline: 1px dashed transparent;
   outline-offset: 3px;
   transition: outline-color 0.15s;
@@ -1574,11 +1573,6 @@
 .is-editing .ed-contact-target:hover,
 .is-editing .ed-contact-target:focus-visible {
   outline-color: var(--color-a);
-}
-
-.ed-contact-add {
-  border-style: dashed;
-  color: var(--ink-muted);
 }
 
 /* the small edit box beside a header item (edit/popover.js) */

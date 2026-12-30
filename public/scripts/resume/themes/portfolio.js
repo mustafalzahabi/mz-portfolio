@@ -53,7 +53,8 @@ function entry(s, item) {
 
 function render(resume = {}) {
   const b = resume.basics || {};
-  const accent = color(resume, "accent", "#8a6512");
+  // without colors of its own: the site's defaults (--accent and --core in style.css)
+  const accent = color(resume, "accent", "#2f5d62");
   const ink = color(resume, "core", "#1f1d1a");
   const loc = [b.location?.city, b.location?.region, b.location?.countryCode].filter(Boolean).map(esc).join(", ");
   const contact = [b.email ? `<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : "", b.phone ? esc(b.phone) : "", b.url ? link(b.url) : "", loc].filter(Boolean);

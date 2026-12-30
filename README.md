@@ -8,15 +8,6 @@ Plain HTML, CSS and JavaScript: no framework, no build step, no dependencies.
 
 ![Home page](public/assets/images/screenshots/home.png)
 
-<details>
-<summary>More screenshots</summary>
-
-![A portfolio](public/assets/images/screenshots/portfolio.png)
-
-<img src="public/assets/images/screenshots/editing-mobile.png" alt="Edit mode on a phone" width="300">
-
-</details>
-
 ## What it does
 
 - **Portfolio at `/<github-username>`** or `/<google-drive-id>`, from a public `resume.json` and your GitHub repos.
@@ -25,6 +16,19 @@ Plain HTML, CSS and JavaScript: no framework, no build step, no dependencies.
 - **Resume** in 9 built-in themes, or any jsonresume.org theme, with a print preview that matches the PDF.
 - **Custom tabs:** text, HTML demos (sandboxed) and other websites.
 - **Light and dark mode** generated from ten colors, offline support, and link previews.
+
+<details>
+<summary>More screenshots</summary>
+
+![A portfolio, as visitors see it](public/assets/images/screenshots/portfolio.png)
+
+![Editing the same portfolio on the page](public/assets/images/screenshots/editing.png)
+
+![The resume editor](public/assets/images/screenshots/resume.png)
+
+<img src="public/assets/images/screenshots/editing-mobile.png" alt="Edit mode on a phone" width="300">
+
+</details>
 
 ## Requirements
 
@@ -114,7 +118,7 @@ private/      The backend, and what only developers need. Never served
 ├── helpers/  What the routes share
 ├── tools/    Dev server and static checks
 ├── tests/    Unit tests
-└── experimental/  An earlier AI assistant, not used
+└── experimental/  Earlier AI experiments, not used
 ```
 
 - **[AGENTS.md](AGENTS.md):** architecture, conventions, and how data is saved. **Read its data rules before changing anything that reads or writes a portfolio:** the files belong to the people using the site.
