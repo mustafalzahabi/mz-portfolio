@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "0a44e5c38558";
+const VERSION = "bd9259910860";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -37,7 +37,7 @@ const urlsToCache = {
   "/scripts/index.js?v=5": "09af28e56f72",
   "/scripts/app.js": "dfd088a7877a",
   "/scripts/images.js": "b34571826c66",
-  "/scripts/utils.js": "e5cda8d6a73e",
+  "/scripts/utils.js": "bb39f0ae895c",
   "/scripts/template.js": "735c092e300a",
   "/scripts/account.js": "b4157cd8c138",
   "/scripts/styles.js": "1fa9e3af79a9",
@@ -47,8 +47,8 @@ const urlsToCache = {
   "/scripts/files.js": "ac4b3f9aca34",
   "/scripts/google.js": "52c12694f8cb",
   "/scripts/storage.js": "9d4a4c88f2ac",
-  "/scripts/data.js": "a8294df20035",
-  "/scripts/api.js": "15418c5a6319",
+  "/scripts/data.js": "e8e5c480c623",
+  "/scripts/api.js": "78764aedb885",
   "/scripts/log.js": "d40fa6df89b1",
   "/scripts/posts.js": "6b6925ec488e",
   "/scripts/resume-file.js": "40774648c794",
@@ -85,7 +85,7 @@ const restOfApp = {
   "/scripts/edit/direct.js": "920847128950",
   "/scripts/edit/inline.js": "4b8f8f5e9382",
   "/scripts/edit/markdown-editor.js": "e5629d89737a",
-  "/scripts/edit/mode.js": "28231185cee9",
+  "/scripts/edit/mode.js": "848fcaa3fcb4",
   "/scripts/edit/page-tools.js": "0ac865609e32",
   "/scripts/edit/paginate.js": "291c7e64ae21",
   "/scripts/edit/popover.js": "e934e68fa337",

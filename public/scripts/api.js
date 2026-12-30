@@ -173,6 +173,7 @@ export async function fetchGistList(username, maxPages = 3) {
     );
     if (!Array.isArray(data)) {
       if (status === 403 || status === 429) return { gists: all, rateLimited: true };
+      if (status !== 404) return { gists: all, rateLimited: false, failed: true }; // not the same as having none
       break;
     }
     all.push(...data);

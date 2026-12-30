@@ -8,7 +8,7 @@
 // and can be saved to your account to continue on another device.
 // ============================================================================
 
-import { h, svgIcon, toast, downloadFile, showWorking } from "../utils.js";
+import { h, svgIcon, toast, downloadFile, showWorking, nextPaint } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
@@ -60,7 +60,10 @@ export function editResume() {
   resumeFromPage = false;
   navigate(`${api.state.base}/resume/edit`, { replace: true });
 }
-function goToResumeEditor() {
+async function goToResumeEditor() {
+  const from = location.href;
+  await nextPaint(); // the press shows before the window is built
+  if (location.href !== from || !editing) return;
   resumeFromPage = true;
   navigate(`${api.state.base}/resume/edit`);
 }
@@ -214,6 +217,7 @@ async function enterEdit(kind) {
   button?.setAttribute("aria-busy", "true");
   if (label) label.textContent = "Opening…";
   try {
+    await nextPaint();
     await enterEditNow(kind);
   } finally {
     entering = false;
@@ -1978,6 +1982,7 @@ export async function routeEdit(go, target) {
   const edit = target === "resume" ? "/resume/edit" : "/edit";
   const s = session();
   postWanted = target === "post"; // signed out, there's no blog to write in: the editor opens to try
+  if (s?.account || s?.provider === "github") prepare(); // while the portfolio itself loads
   if (s?.account) {
     go(`${myPortfolioPath()}${edit}`, { replace: true });
     return;

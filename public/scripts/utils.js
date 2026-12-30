@@ -333,6 +333,12 @@ export async function ask(title, text, yes, no = "Cancel") {
 }
 
 let toastTimer = null;
+/** Lets the browser draw what just changed (a pressed button) before heavy work holds it up. */
+export const nextPaint = () => new Promise((r) => {
+  requestAnimationFrame(() => setTimeout(r));
+  setTimeout(r, 100); // a hidden tab draws nothing
+});
+
 let working = 0;
 /** A thin line at the top while `promise` runs, if it takes long enough to notice. Returns the promise. */
 export function showWorking(promise) {
