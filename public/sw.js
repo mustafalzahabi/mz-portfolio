@@ -5,7 +5,7 @@
 // revalidate. GitHub API calls are not cached here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v123";
+const CACHE_NAME = "mz-portfolio-v124";
 const SHELL = "/index.html";
 // What a visitor needs, so a portfolio opens offline after one visit; the
 // editor, the resume window and the docs are cached when first used.
@@ -120,8 +120,8 @@ self.addEventListener("fetch", (event) => {
 
   // Pages: the host serves index.html for every route (SPA fallback); offline,
   // serve the cached shell for any route. Files with an extension (feed.xml,
-  // privacy.html, the sandbox an HTML tab runs in) and /lab are not the app.
-  const isApp = request.destination === "document" && !/\.(html|xml|txt|json)$|^\/lab\//i.test(url.pathname);
+  // privacy.html, the sandbox an HTML tab runs in) are not the app.
+  const isApp = request.destination === "document" && !/\.(html|xml|txt|json)$/i.test(url.pathname);
   if (request.mode === "navigate" && isApp && url.origin === self.location.origin) {
     event.respondWith(
       fetch(request)

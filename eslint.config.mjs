@@ -7,7 +7,7 @@
 const names = (list) => Object.fromEntries(list.trim().split(/\s+/).map((n) => [n, "readonly"]));
 
 export default [
-  { ignores: ["private/experimental/**", "public/lab/**", ".wrangler/**"] },
+  { ignores: ["private/experimental/**", ".wrangler/**"] },
   {
     files: ["**/*.js", "**/*.mjs"],
     linterOptions: { reportUnusedDisableDirectives: true },
