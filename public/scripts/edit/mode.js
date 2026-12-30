@@ -195,8 +195,12 @@ async function enterEdit(kind) {
   }
 }
 
+let postWanted = false; // came from /edit/post
+
 async function enterEditNow(kind) {
   const { state } = api;
+  const post = postWanted;
+  postWanted = false;
   const loadId = state.loadId;
   // Navigated away (or signed out) while we were waiting: don't edit that page
   const stale = () => state.loadId !== loadId || editKind() !== kind;
@@ -236,6 +240,7 @@ async function enterEditNow(kind) {
   setEditParam(true, { push: true });
   mountUi(kind);
   await rerenderNow();
+  if (post && kind === "own") newPost();
 }
 
 /**
@@ -1947,6 +1952,7 @@ async function publish() {
 export async function routeEdit(go, target) {
   const edit = target === "resume" ? "/resume/edit" : "/edit";
   const s = session();
+  postWanted = target === "post"; // signed out, there's no blog to write in: the editor opens to try
   if (s?.account) {
     go(`${myPortfolioPath()}${edit}`, { replace: true });
     return;

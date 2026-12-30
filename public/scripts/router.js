@@ -78,6 +78,8 @@ export function parsePath(pathname = location.pathname, base = BASE_PATH) {
   const first = parts[0].toLowerCase();
   if (first === "docs" && parts.length === 1) return { view: "docs" };
   if (first === "edit" && parts.length === 1) return { view: "edit" };
+  // /edit/post: a new post on your own blog (the installed app's "New post")
+  if (first === "edit" && parts.length === 2 && parts[1].toLowerCase() === "post") return { view: "edit", target: "post" };
   // /resume/edit: your own resume in the resume editor
   if (first === "resume" && parts.length === 2 && parts[1].toLowerCase() === "edit") return { view: "edit", target: "resume" };
   if (first === "preview") {

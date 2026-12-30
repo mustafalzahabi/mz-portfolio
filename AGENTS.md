@@ -47,7 +47,7 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `private/routes/` | Read the request, return the answer | Logic: it goes in `services/` |
 | `private/services/` | Backend logic: `github-login`, `embed-lookup`, `post-meta` (link previews and RSS) | |
 | `private/helpers/` | What several routes share | |
-| `private/tools/` | `dev-server.mjs`, `check.mjs` | |
+| `private/tools/` | `dev-server.mjs`, `check.mjs`, `render-icons.mjs` | |
 | `private/tests/` | Unit tests, with data in `fixtures/` | |
 | `private/experimental/` | An earlier AI assistant, and the AI lab page. Unused, not linted | |
 
@@ -91,6 +91,7 @@ node --test                                                   # all tests, with 
 node --test private/tests/resume-file.test.mjs                # one file
 node private/tools/check.mjs                                  # static checks only
 node private/tools/check.mjs --fix                            # rewrites the generated lists
+node private/tools/render-icons.mjs                           # redraws the installed app's icons (needs Chrome)
 npx --yes eslint@9
 npx wrangler pages functions build --build-output-directory public --outdir <temporary folder>   # does the backend compile?
 ```
