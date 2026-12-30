@@ -179,6 +179,16 @@ describe("markdownLite", () => {
   });
 });
 
+test("own look: the site's default colors, or the portfolio's own", async () => {
+  const { default: theme } = await import("../../public/scripts/resume/themes/portfolio.js");
+  const css = readFileSync(join(root, "public", "styles", "style.css"), "utf8");
+  const token = (name) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))[1];
+  const plain = theme.render({ basics: { name: "A" } });
+  assert.ok(plain.includes(`--ink: ${token("core")}; --accent: ${token("accent")};`));
+  const own = theme.render({ basics: { name: "A" }, meta: { "mz-portfolio-config": { colors: { accent: "#123456", core: "#0a0b0c" } } } });
+  assert.ok(own.includes("--ink: #0a0b0c; --accent: #123456;"));
+});
+
 test("themes: own look, ported official themes, and a clear notice otherwise", async () => {
   const { renderResume } = await import("../../public/scripts/resume/index.js");
   const resume = { basics: { name: "Ada Lovelace", label: "Analyst" }, work: [{ name: "Engines Ltd", position: "Programmer", startDate: "1843", highlights: ["First program"] }] };
