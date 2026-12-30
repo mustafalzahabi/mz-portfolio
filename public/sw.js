@@ -5,10 +5,9 @@
 // revalidate. GitHub API calls are not cached here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v128";
+const CACHE_NAME = "mz-portfolio-v131";
 const SHELL = "/index.html";
-// What a visitor needs, so a portfolio opens offline after one visit; the
-// editor, the resume window and the docs are cached when first used.
+// What a visitor needs, so a portfolio opens offline after one visit.
 // Generated: node private/tools/check.mjs --fix
 const urlsToCache = [
   "/index.html",
@@ -71,11 +70,78 @@ const urlsToCache = [
   "/scripts/views/preview.js",
   "/scripts/views/status.js",
 ];
+// The rest of the app: the editor, the resume window, the docs. Kept for people
+// who are signed in or installed the app (it asks, see app.js), so shortcuts work
+// offline and after an update; for others, each file is cached when first used.
+// Generated, like the list above
+const restOfApp = [
+  "/styles/edit.css?v=78",
+  "/assets/images/themes/mz-portfolio-default.webp",
+  "/scripts/edit/core.js",
+  "/scripts/edit/datepicker.js",
+  "/scripts/edit/direct.js",
+  "/scripts/edit/inline.js",
+  "/scripts/edit/markdown-editor.js",
+  "/scripts/edit/mode.js",
+  "/scripts/edit/page-tools.js",
+  "/scripts/edit/paginate.js",
+  "/scripts/edit/popover.js",
+  "/scripts/edit/post-drafts.js",
+  "/scripts/edit/post-page.js",
+  "/scripts/edit/post-print.js",
+  "/scripts/edit/print-layout.js",
+  "/scripts/edit/print-pages.js",
+  "/scripts/edit/readme.js",
+  "/scripts/edit/resume-editor.js",
+  "/scripts/edit/ribbon.js",
+  "/scripts/edit/settings-ui.js",
+  "/scripts/edit/shortcuts.js",
+  "/scripts/edit/site-window.js",
+  "/scripts/edit/text-editor.js",
+  "/scripts/edit/window.js",
+  "/scripts/editor-core.js",
+  "/scripts/palette.js",
+  "/scripts/resume/helpers.js",
+  "/scripts/resume/index.js",
+  "/scripts/resume/official-themes.js",
+  "/scripts/resume/themes/elegant.js",
+  "/scripts/resume/themes/even.js",
+  "/scripts/resume/themes/flat.js",
+  "/scripts/resume/themes/kendall.js",
+  "/scripts/resume/themes/macchiato.js",
+  "/scripts/resume/themes/onepage.js",
+  "/scripts/resume/themes/portfolio.js",
+  "/scripts/resume/themes/professional.js",
+  "/scripts/resume/themes/stackoverflow.js",
+  "/scripts/ui.js",
+  "/scripts/views/account-settings.js",
+  "/scripts/views/docs.js",
+];
 const RUNTIME_HOSTS = ["raw.githubusercontent.com", "gist.githubusercontent.com", "avatars.githubusercontent.com"];
+
+/**
+ * Saves one of our files. The host redirects /index.html to / (and other pages
+ * the same way), and a browser refuses to show a saved redirect as a page:
+ * without the copy below, nothing opens offline after a first visit.
+ */
+async function keep(cache, url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  await cache.put(url, res.redirected ? new Response(await res.blob(), { headers: res.headers }) : res);
+}
+
+let keepingRest = null;
+/** Saves what's missing of the rest of the app. One that fails is tried again on the next visit. */
+function keepRest() {
+  keepingRest ||= caches.open(CACHE_NAME)
+    .then((cache) => Promise.allSettled(restOfApp.map(async (url) => (await cache.match(url)) || keep(cache, url))))
+    .finally(() => (keepingRest = null));
+  return keepingRest;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(urlsToCache)).then(() => self.skipWaiting()),
+    caches.open(CACHE_NAME).then((cache) => Promise.all(urlsToCache.map((url) => keep(cache, url)))).then(() => self.skipWaiting()),
   );
 });
 
@@ -189,7 +255,7 @@ async function checkSubscriptions() {
       const one = fresh.length === 1;
       await self.registration.showNotification(one ? `New post · ${blog.name}` : `${fresh.length} new posts · ${blog.name}`, {
         body: one ? fresh[0].title : fresh.slice(0, 3).map((i) => i.title).join("\n"),
-        icon: "/assets/images/logo.svg",
+        icon: "/assets/images/icons/icon-192.png",
         tag: blog.feed,
         data: { url: one ? fresh[0].link : blog.blogUrl },
       });
@@ -207,6 +273,7 @@ self.addEventListener("periodicsync", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "mz-check-subscriptions") event.waitUntil(checkSubscriptions());
+  if (event.data && event.data.type === "mz-keep-app") event.waitUntil(keepRest());
 });
 
 self.addEventListener("notificationclick", (event) => {

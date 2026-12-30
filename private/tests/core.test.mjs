@@ -151,6 +151,9 @@ test("router: path parsing", () => {
   const sub = (path, base = "/") => parsePath(path, base).sub;
   assert.deepEqual(parsePath("/", "/"), { view: "landing" });
   assert.deepEqual(parsePath("/preview", "/"), { view: "preview" });
+  assert.deepEqual(parsePath("/edit", "/"), { view: "edit" });
+  assert.deepEqual(parsePath("/edit/post", "/"), { view: "edit", target: "post" });
+  assert.deepEqual(parsePath("/edit/other", "/"), { view: "landing" });
   assert.deepEqual(parsePath("/repo/docs", "/repo/"), { view: "docs" });
   assert.deepEqual(parsePath("/octocat", "/"), { view: "portfolio", source: "auto", id: "octocat", base: "/octocat", sub: { name: "profile" } });
   assert.deepEqual(parsePath("/1AbC_dEf-123456789012345678", "/"), {

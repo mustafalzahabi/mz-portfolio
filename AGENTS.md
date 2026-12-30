@@ -42,12 +42,13 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `public/scripts/animations/`, `ai/` | Intro animations; the AI chat (switched off) | |
 | `public/styles/` | `style.css` (tokens, imports the rest). `edit.css` and `ai.css` load on demand | Colors outside the tokens |
 | `public/markup/` | `sandbox.html` runs people's HTML demos, isolated; `error.html` | |
+| `public/assets/images/` | `logo.svg`, and by use: `icons/` (installed app), `shortcuts/` (its long-press menu), `themes/` (previews of our own resume themes), `screenshots/` (README only) | Images people upload: those are in their own files |
 | `public/_worker.js` | One line that starts `private/app.js`. Cloudflare Pages needs it here and never serves it | Any logic |
 | `private/app.js` | Backend entry point: which route answers a request | |
 | `private/routes/` | Read the request, return the answer | Logic: it goes in `services/` |
 | `private/services/` | Backend logic: `github-login`, `embed-lookup`, `post-meta` (link previews and RSS) | |
 | `private/helpers/` | What several routes share | |
-| `private/tools/` | `dev-server.mjs`, `check.mjs` | |
+| `private/tools/` | `dev-server.mjs`, `check.mjs`, `render-icons.mjs` | |
 | `private/tests/` | Unit tests, with data in `fixtures/` | |
 | `private/experimental/` | An earlier AI assistant, and the AI lab page. Unused, not linted | |
 
@@ -91,6 +92,7 @@ node --test                                                   # all tests, with 
 node --test private/tests/resume-file.test.mjs                # one file
 node private/tools/check.mjs                                  # static checks only
 node private/tools/check.mjs --fix                            # rewrites the generated lists
+node private/tools/render-icons.mjs                           # redraws the installed app's icons (needs Chrome)
 npx --yes eslint@9
 npx wrangler pages functions build --build-output-directory public --outdir <temporary folder>   # does the backend compile?
 ```
@@ -122,6 +124,8 @@ There is nothing to install or build.
 | When opened | The resume window and its themes, the docs, account settings |
 | Only with AI on | `scripts/ai/`, `ai.css` |
 
+**Offline:** `sw.js` keeps what a visitor needs after one visit. The app asks it to keep the rest (editor, resume window, docs) for people who are signed in or installed it, again after each update, so the installed app's shortcuts work without a connection. Never save a redirected answer as it is: browsers refuse to show one as a page, and Cloudflare Pages redirects every `.html` address.
+
 Use `import()` for anything a visitor may not need. `check.mjs` fails when visitors would load the editor, the AI or the resume themes.
 
 ### GitHub's request limit
@@ -137,7 +141,7 @@ A visitor who isn't signed in gets 60 GitHub API requests an hour, for all portf
 `node private/tools/check.mjs --fix` writes both of these:
 
 - the preload list in `public/index.html`, between `preload:start` and `preload:end`
-- `urlsToCache` in `public/sw.js`
+- the two lists of files kept for offline use in `public/sw.js`: `urlsToCache` (everyone) and `restOfApp` (people who are signed in or installed the app)
 
 **After changing something in `public/`:**
 

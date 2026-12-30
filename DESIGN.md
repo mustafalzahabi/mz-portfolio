@@ -26,6 +26,7 @@ How the interface looks and behaves, taken from the code. Read it before changin
 | `/<id>/tab/<slug>` | A custom tab |
 | `/<id>/resume` | The resume window |
 | `/edit`, or any page ending in `/edit` | Edit mode |
+| `/resume/edit`, `/edit/post` | Your resume in the editor, and a new post |
 | `/preview` | Try it without an account |
 | `/docs` | Guide and every setting |
 
@@ -71,6 +72,8 @@ Theme mode is auto, light or dark. A visitor's choice is remembered.
 Owners change colors, font, size, corners and motion in their settings. **Never hard-code a value that has a token.**
 
 Icons are inline SVG strokes from `scripts/icons.js`, in the text's color. No emoji as icons.
+
+**The installed app's icons** are the bolt on the banner's gradient: rounded for desktops, to the edges (`maskable`) for phones, which cut their own shape. The shortcuts in `manifest.json` have one each. They're drawn by `private/tools/render-icons.mjs`; never edit the PNGs by hand.
 
 ## Responsive behavior
 

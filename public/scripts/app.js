@@ -10,6 +10,7 @@ import { ICONS } from "./icons.js";
 import { debug } from "./log.js";
 import { BASE_PATH, parsePath, rescueRedirect, interceptLinks, navigate, isEditUrl } from "./router.js";
 import { repairSession } from "./github.js";
+import { session } from "./storage.js";
 import { initTheme, setOwnerDefault } from "./theme.js";
 import { normalizeConfig, applyStyleConfig, resetStyleConfig, AI_ENABLED } from "./config.js";
 import { collectPortfolioData, localDevPosts } from "./data.js";
@@ -715,6 +716,14 @@ export function init() {
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register(new URL("../sw.js", import.meta.url), { scope: BASE_PATH }).then(() => checkOnVisit()).catch(() => {});
+    // Signed in, or installed: the editor and the rest work offline too. Asked again when an update takes over
+    const keepApp = () => {
+      if (session() || matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
+        navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "mz-keep-app" })).catch(() => {});
+      }
+    };
+    keepApp();
+    navigator.serviceWorker.addEventListener("controllerchange", keepApp);
     // Signed in with "Sync followed blogs" on: follow what this account follows (at most hourly)
     try {
       if (Date.now() - Number(localStorage.getItem("mz-follows-synced") || 0) > 60 * 60 * 1000) {

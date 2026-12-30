@@ -115,6 +115,7 @@ const GUIDE = [
           [code("/<id>/tab/<slug>"), "A custom tab"],
           [code("/<id>/resume"), "The resume viewer"],
           [code("/<id>#projects"), "Scrolls to a section"],
+          [code("/edit"), "Your own portfolio in the editor. ", code("/resume/edit"), " opens your resume, ", code("/edit/post"), " a new blog post"],
         ]),
         p("GitHub usernames and Drive IDs look different, so one address form covers both. ", code("/gh/username"), " still works and redirects. Add ", code("?gistname=cv"), " to load ", code("cv.json"), " instead of the default file."),
         note(h("strong", "A “try again later” countdown?"), " GitHub allows 60 requests an hour from people who aren't signed in, and opening a portfolio for the first time takes about three. When they run out, the copy saved in the browser is shown, or a countdown if there is none. The portfolio then loads by itself."),
@@ -146,6 +147,14 @@ const GUIDE = [
           [h("strong", "Save draft to your account"), " (File) stores it in a secret gist (", code("portfolio-private-draft.json"), ") on GitHub, or in the app's hidden Drive folder on Google, so you can continue on another device. It's deleted when you publish. A secret gist isn't listed anywhere, but anyone who has its link can open it."],
           [h("strong", "Publish"), " updates your portfolio's gist or Drive file, or creates it the first time. Only what you changed is written: fields this site doesn't use stay as they were. If it changed elsewhere since you opened it, you choose which version wins."],
         ),
+      ] },
+      { id: "app", title: "Install it as an app", body: () => [
+        ul(
+          [h("strong", "Android:"), " in Chrome's menu, choose ", h("strong", "Add to Home screen"), ", then ", h("strong", "Install"), "."],
+          [h("strong", "iPhone and iPad:"), " in Safari, use ", h("strong", "Share → Add to Home Screen"), "."],
+          [h("strong", "Computer:"), " in Chrome or Edge, use the install icon in the address bar."],
+        ),
+        p("On Android, hold the app's icon to go straight to ", h("strong", "Edit portfolio"), ", ", h("strong", "Edit resume"), " or ", h("strong", "New post"), ". On Windows, right-click it in the taskbar."),
       ] },
       { id: "projects", title: "Projects and GitHub", body: () => [
         p("Projects you add are matched with your GitHub repos by name or link, picking up their README, languages and images. Repos you didn't add can be shown too (see ", code("projects.github"), ")."),
