@@ -39,25 +39,6 @@ export function safeUrl(url, { allowDataImage = false } = {}) {
   }
 }
 
-/**
- * True when two URLs point to the same page, ignoring protocol (http/https),
- * "www.", letter case, a trailing slash, query and #hash.
- */
-export function isSamePage(a, b) {
-  const key = (u) => {
-    try {
-      const url = new URL(u);
-      if (!/^https?:$/.test(url.protocol)) return null;
-      const path = decodeURIComponent(url.pathname).replace(/\/+$/, "");
-      return `${url.host.replace(/^www\./, "")}${path}`.toLowerCase();
-    } catch {
-      return null;
-    }
-  };
-  const [x, y] = [key(a), key(b)];
-  return x !== null && x === y;
-}
-
 export function isExternalUrl(url) {
   return /^https?:\/\//i.test(url || "");
 }
@@ -109,7 +90,9 @@ export function h(tag, props, ...children) {
     if (value === null || value === undefined || value === false) continue;
     if (key === "class" || key === "className") el.className = [el.className, value].filter(Boolean).join(" ");
     else if (key === "style" && typeof value === "object") Object.assign(el.style, value);
-    else if (key === "dataset") Object.assign(el.dataset, value);
+    else if (key === "dataset") {
+      for (const [k, v] of Object.entries(value)) if (v !== null && v !== undefined) el.dataset[k] = v;
+    }
     else if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2), value);
     else if (key === "href" || key === "src") {
       const safe = safeUrl(String(value), { allowDataImage: key === "src" });
@@ -220,12 +203,6 @@ export function initials(name) {
     .join("");
 }
 
-export function stripImagesFromMarkdown(markdown) {
-  return String(markdown || "")
-    .replace(/!\[.*?\]\(.*?\)/g, "")
-    .replace(/<img\s+[^>]*>/gi, "");
-}
-
 export function plural(count, word, pluralWord = `${word}s`) {
   return `${count} ${count === 1 ? word : pluralWord}`;
 }
@@ -325,6 +302,34 @@ export function downloadFile(filename, content, type = "text/plain") {
 
 export function prefersReducedMotion() {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * An in-app modal with buttons (never the browser's alert or confirm).
+ * choices: [value, label, kind = "ghost"]. Resolves to the chosen value, or null on Esc.
+ */
+export function choiceDialog(title, content, choices) {
+  return new Promise((resolve) => {
+    const dialog = h("dialog.ed-dialog",
+      h("form", { method: "dialog" },
+        h("h2", title),
+        ...[].concat(content),
+        h("div.ed-row", choices.map(([value, label, kind = "ghost"]) =>
+          h(`button.btn.btn-${kind}`, { type: "button", onclick: () => { dialog.close(); resolve(value); } }, label))),
+      ),
+    );
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(null);
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
+}
+
+/** Asks before something that can't be undone: true when `yes` is chosen. */
+export async function ask(title, text, yes, no = "Cancel") {
+  return (await choiceDialog(title, text ? h("p", text) : [], [["no", no], ["yes", yes, "primary"]])) === "yes";
 }
 
 let toastTimer = null;

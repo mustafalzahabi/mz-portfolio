@@ -253,7 +253,7 @@ export function preciseDuration(startValue, endValue, now = new Date()) {
     ? new Date(Date.UTC(endParsed.year, (endParsed.month || 1) - 1, endParsed.day || 1))
     : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   e.setUTCDate(e.getUTCDate() + 1);
-  let [a, b] = s <= e ? [s, e] : [e, s];
+  const [a, b] = s <= e ? [s, e] : [e, s];
   let years = b.getUTCFullYear() - a.getUTCFullYear();
   let months = b.getUTCMonth() - a.getUTCMonth();
   let days = b.getUTCDate() - a.getUTCDate();
@@ -322,7 +322,8 @@ export function normalizeThemeName(name) {
     .replace(/^@[^/]+\//, "")
     .replace(/^jsonresume-theme-/, "")
     .trim();
-  return value || "even";
+  if (!value || value === "mz-portfolio" || value === "mz-portfolio-default") return "portfolio";
+  return value;
 }
 
 // ============================================================================

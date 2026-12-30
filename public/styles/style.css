@@ -1,33 +1,33 @@
 /*
  * TwOP Architecture Color Scheme
  * The only stylesheet the page links. Component styles are imported parts
- * (they must come first: @import is only valid at the top of a file).
+ * (they must come first: @import is only valid at the top of a file). The
+ * editor's and the AI's (edit.css, ai.css) load on demand: scripts/styles.js.
+ * Changed a part? Raise its ?v= here, then: node private/tools/check.mjs --fix
  */
 
-@import url("global.css?v=5");
-@import url("header.css?v=6");
-@import url("navbar.css?v=5");
-@import url("sections.css?v=6");
-@import url("projects.css?v=5");
-@import url("detail.css?v=5");
-@import url("project-page.css?v=5");
-@import url("blog.css?v=5");
-@import url("home.css?v=5");
-@import url("status.css?v=5");
-@import url("animations.css?v=5");
-@import url("resume-overlay.css?v=6");
-@import url("editor.css?v=5");
-@import url("account.css?v=7");
-@import url("edit.css?v=5");
-@import url("ui.css?v=5");
-@import url("landing.css?v=5");
+@import url("global.css?v=8");
+@import url("header.css?v=12");
+@import url("navbar.css?v=6");
+@import url("sections.css?v=8");
+@import url("projects.css?v=6");
+@import url("detail.css?v=11");
+@import url("project-page.css?v=12");
+@import url("blog.css?v=10");
+@import url("home.css?v=7");
+@import url("status.css?v=6");
+@import url("animations.css?v=7");
+@import url("editor.css?v=8");
+@import url("account.css?v=12");
+@import url("ui.css?v=6");
+@import url("landing.css?v=6");
 
 /* ============================================================================
    DESIGN TOKENS
    Ten input tokens (light mode). Dark mode is generated automatically with the
    TwOP "Functional Engine" formulas (oklch lightness inversion + chroma
    scaling), inlined as relative colors so every current browser supports it.
-   Usage: 50% canvas (b, s) · 40% structure (c, d, p, o, r, f) · 10% action (a, v)
+   Usage: 50% canvas (b, s) Â· 40% structure (c, d, p, o, r, f) Â· 10% action (a, v)
    NOTE: No external colors shall be used at all.
    ============================================================================ */
 :root {
@@ -66,7 +66,6 @@
 
   /* Typography */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-family: var(--font-sans);
   --font-family-mono: var(--font-mono);
@@ -116,16 +115,18 @@
   --ink-soft: color-mix(in oklab, var(--color-c) 55%, var(--color-b));
   --line: var(--color-d);
   --line-soft: color-mix(in oklab, var(--color-d) 45%, var(--color-b));
-  --line-strong: color-mix(in oklab, var(--color-d) 72%, var(--color-c)); /* form fields: ≥3:1 in both modes */
+  --line-strong: color-mix(in oklab, var(--color-d) 72%, var(--color-c)); /* form fields: â‰¥3:1 in both modes */
   --card: light-dark(color-mix(in oklab, var(--color-s) 55%, var(--color-b)), var(--color-s));
   --well: color-mix(in oklab, var(--color-s) 70%, var(--color-d));
   --tint-a: color-mix(in oklab, var(--color-a) 12%, var(--color-b));
   --tint-v: color-mix(in oklab, var(--color-v) 14%, var(--color-b));
-  --tint-p: color-mix(in oklab, var(--color-p) 12%, var(--color-b));
   --tint-o: color-mix(in oklab, var(--color-o) 14%, var(--color-b));
   --tint-r: color-mix(in oklab, var(--color-r) 16%, var(--color-b));
   --tint-f: color-mix(in oklab, var(--color-f) 14%, var(--color-b));
-  --on-a: var(--color-b);
+  /* text on the accent, and the accent as text: readable companions set by
+     applyStyleConfig when the accent itself is too close to the background */
+  --on-a: light-dark(var(--accent-on, var(--color-b)), var(--accent-on-dark, var(--color-b)));
+  --ink-a: light-dark(var(--accent-ink, var(--color-a)), var(--accent-ink-dark, var(--color-a)));
   --on-p: var(--color-b);
   --shadow: 0 1px 2px color-mix(in oklab, var(--color-c) 8%, transparent),
     0 8px 24px color-mix(in oklab, var(--color-c) 8%, transparent);

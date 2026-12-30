@@ -50,7 +50,7 @@
 
 .section-nav-link.active {
   background: var(--tint-a);
-  color: var(--color-a);
+  color: var(--ink-a);
 }
 
 @media (min-width: 900px) {
@@ -115,7 +115,7 @@
   }
 
   .section-nav-link.active .section-nav-label {
-    color: var(--color-a);
+    color: var(--ink-a);
   }
 }
 

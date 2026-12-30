@@ -119,7 +119,7 @@
 }
 
 .ui-select-option > .icon {
-  color: var(--color-a);
+  color: var(--ink-a);
   visibility: hidden;
 }
 

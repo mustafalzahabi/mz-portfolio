@@ -13,4 +13,6 @@ jobs:
         with:
           node-version: 22
       - name: Unit tests and static checks (no dependencies)
-        run: node --test "tests/*.test.mjs"
+        run: node --test "private/tests/*.test.mjs"
+      - name: Lint (names never imported, unused code)
+        run: npx --yes eslint@9

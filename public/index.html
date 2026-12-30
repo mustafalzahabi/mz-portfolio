@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://raw.githubusercontent.com https://www.googleapis.com https://registry.jsonresume.org; frame-src 'self' blob: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@wllama/ 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://raw.githubusercontent.com https://www.googleapis.com https://registry.jsonresume.org https://jsonresume.org https://cdn.jsdelivr.net/npm/@wllama/ https://huggingface.co https://*.huggingface.co https://*.hf.co; frame-src 'self' blob: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>mz-portfolio</title>
   <meta name="description" content="A fast, mobile-first portfolio with projects, a blog and a printable resume, edited on the page and saved to your GitHub.">
@@ -15,18 +15,72 @@
   <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#f7f5f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1a1917" media="(prefers-color-scheme: dark)">
-  <!-- Google settings stay empty here: functions/_middleware.js fills them
+  <!-- Google settings stay empty here: private/routes/page.js fills them
        from the GOOGLE_API_KEY / GOOGLE_CLIENT_ID Pages variables (locally:
-       .dev.vars via tools/dev-server.mjs). See README. -->
+       .dev.vars via private/tools/dev-server.mjs). See README. -->
   <meta name="mz-google-api-key" content="">
   <meta name="mz-google-client-id" content="">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/assets/images/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/images/logo.svg">
   <link rel="modulepreload" href="/scripts/index.js?v=5">
-  <link rel="modulepreload" href="/scripts/app.js">
   <link rel="preconnect" href="https://api.github.com" crossorigin>
-  <link rel="stylesheet" href="/styles/style.css?v=5">
+  <link rel="stylesheet" href="/styles/style.css?v=16">
+  <!-- preload:start (generated: node private/tools/check.mjs --fix) -->
+  <link rel="preload" as="style" href="/styles/global.css?v=8">
+  <link rel="preload" as="style" href="/styles/header.css?v=12">
+  <link rel="preload" as="style" href="/styles/navbar.css?v=6">
+  <link rel="preload" as="style" href="/styles/sections.css?v=8">
+  <link rel="preload" as="style" href="/styles/projects.css?v=6">
+  <link rel="preload" as="style" href="/styles/detail.css?v=11">
+  <link rel="preload" as="style" href="/styles/project-page.css?v=12">
+  <link rel="preload" as="style" href="/styles/blog.css?v=10">
+  <link rel="preload" as="style" href="/styles/home.css?v=7">
+  <link rel="preload" as="style" href="/styles/status.css?v=6">
+  <link rel="preload" as="style" href="/styles/animations.css?v=7">
+  <link rel="preload" as="style" href="/styles/editor.css?v=8">
+  <link rel="preload" as="style" href="/styles/account.css?v=12">
+  <link rel="preload" as="style" href="/styles/ui.css?v=6">
+  <link rel="preload" as="style" href="/styles/landing.css?v=6">
+  <link rel="modulepreload" href="/scripts/app.js">
+  <link rel="modulepreload" href="/scripts/images.js">
+  <link rel="modulepreload" href="/scripts/utils.js">
+  <link rel="modulepreload" href="/scripts/template.js">
+  <link rel="modulepreload" href="/scripts/account.js">
+  <link rel="modulepreload" href="/scripts/styles.js">
+  <link rel="modulepreload" href="/scripts/icons.js">
+  <link rel="modulepreload" href="/scripts/router.js">
+  <link rel="modulepreload" href="/scripts/github.js">
+  <link rel="modulepreload" href="/scripts/google.js">
+  <link rel="modulepreload" href="/scripts/storage.js">
+  <link rel="modulepreload" href="/scripts/data.js">
+  <link rel="modulepreload" href="/scripts/api.js">
+  <link rel="modulepreload" href="/scripts/log.js">
+  <link rel="modulepreload" href="/scripts/posts.js">
+  <link rel="modulepreload" href="/scripts/resume-file.js">
+  <link rel="modulepreload" href="/scripts/files.js">
+  <link rel="modulepreload" href="/scripts/combine.js">
+  <link rel="modulepreload" href="/scripts/account-link.js">
+  <link rel="modulepreload" href="/scripts/theme.js">
+  <link rel="modulepreload" href="/scripts/config.js">
+  <link rel="modulepreload" href="/scripts/subscriptions.js">
+  <link rel="modulepreload" href="/scripts/follow-sync.js">
+  <link rel="modulepreload" href="/scripts/merge.js">
+  <link rel="modulepreload" href="/scripts/components.js">
+  <link rel="modulepreload" href="/scripts/markdown.js">
+  <link rel="modulepreload" href="/scripts/latex.js">
+  <link rel="modulepreload" href="/scripts/embed.js">
+  <link rel="modulepreload" href="/scripts/highlight.js">
+  <link rel="modulepreload" href="/scripts/animations/code-reveal.js">
+  <link rel="modulepreload" href="/scripts/languages.js">
+  <link rel="modulepreload" href="/scripts/animations/index.js">
+  <link rel="modulepreload" href="/scripts/animations/dissolve.js">
+  <link rel="modulepreload" href="/scripts/views/landing.js">
+  <link rel="modulepreload" href="/scripts/views/site-header.js">
+  <link rel="modulepreload" href="/scripts/editing.js">
+  <link rel="modulepreload" href="/scripts/views/preview.js">
+  <link rel="modulepreload" href="/scripts/views/status.js">
+  <!-- preload:end -->
 </head>
 <body>
   <div id="app" aria-live="polite" aria-busy="true">

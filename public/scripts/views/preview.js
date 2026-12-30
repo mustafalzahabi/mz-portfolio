@@ -9,6 +9,7 @@ import { session } from "../storage.js";
 import { siteHeader } from "./site-header.js";
 import { BASE_PATH } from "../router.js";
 import { parseResumeJson } from "../data.js";
+import { unpack } from "../resume-file.js";
 import { normalizeConfig } from "../config.js";
 import { validateResume } from "../merge.js";
 
@@ -32,7 +33,7 @@ function savePreviewJson(text) {
 
 /** Returns { resume, warnings } or throws ResumeParseError. */
 export function analyzeResume(text) {
-  const resume = parseResumeJson(text);
+  const resume = unpack(parseResumeJson(text));
   const { warnings: cfgWarnings } = normalizeConfig(resume.meta || {});
   return { resume, warnings: [...validateResume(resume), ...cfgWarnings.map((w) => `config ${w}`)] };
 }
@@ -140,7 +141,7 @@ export function renderPreviewEditor(onShow) {
         h("div.try-options",
           user
             ? option("pencil", "Edit my portfolio", `Signed in as ${user.provider === "google" ? user.email : `@${user.login}`}. Opens your live portfolio in edit mode.`, `${BASE_PATH}edit`)
-            : option("pencil", "Start editing", "A blank portfolio with placeholders. Tap Edit on anything to change it.", `${BASE_PATH}edit`),
+            : option("pencil", "Start editing", "A blank portfolio with placeholders. Click any text to change it.", `${BASE_PATH}edit`),
           option("eye", "See an example", "Every section laid out with placeholders, to see what you'll get.", `${BASE_PATH}preview/view?demo`),
         ),
         h("section.try-import", { "aria-labelledby": "import-title" },
