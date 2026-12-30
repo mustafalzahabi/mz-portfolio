@@ -1,9 +1,11 @@
-// GET /api/embed?url=https://… → what a tab needs to show another site (private/services/embed-lookup.js).
-// Same-site callers only; answers are cached for a day.
-import { allowedUrl, lookup } from "../../private/services/embed-lookup.js";
-import { sameSite, json } from "../../private/helpers/http.js";
+import { allowedUrl, lookup } from "../services/embed-lookup.js";
+import { sameSite, json } from "../helpers/http.js";
 
-export async function onRequestGet({ request, waitUntil }) {
+/**
+ * GET /api/embed?url=https://… → what a tab needs to show another site.
+ * Same-site callers only; answers are cached for a day.
+ */
+export async function embed({ request, waitUntil }) {
   if (!sameSite(request)) return json({ error: "Only this site can ask." }, 403);
   const url = allowedUrl(new URL(request.url).searchParams.get("url") || "");
   if (!url) return json({ error: "Give a public https:// address." }, 400);

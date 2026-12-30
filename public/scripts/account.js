@@ -2,7 +2,7 @@
 // ACCOUNT — sign in with GitHub or Google, the avatar menu, sign out.
 // Both can be signed in at once, and linked into one account (Account
 // settings, or the offer shown when both are signed in). GitHub sign-in goes
-// through the /api/auth Pages Function, which comes back with #gh_token=…
+// through /api/auth (private/routes/auth.js), which comes back with #gh_token=…
 // (or #gh_error=…). Google's comes straight back to the site root with
 // #access_token=…&state=… (see google.js).
 // ============================================================================

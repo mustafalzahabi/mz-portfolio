@@ -2,7 +2,7 @@
 // DEV SERVER — serves ./public like Cloudflare Pages does in production:
 // files when they exist, otherwise public/index.html (SPA fallback), so
 // /username/project/x works locally. Zero dependencies.
-// Like functions/_middleware.js in production, HTML pages get GOOGLE_API_KEY
+// Like private/routes/page.js in production, HTML pages get GOOGLE_API_KEY
 // and GOOGLE_CLIENT_ID filled in, here from .dev.vars (git-ignored,
 // KEY=value lines, the same file `wrangler pages dev` reads).
 // usage: node private/tools/dev-server.mjs [port] [--posts <folder>]

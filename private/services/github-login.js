@@ -1,5 +1,5 @@
 // ============================================================================
-// GITHUB SIGN-IN (functions/api/auth). Stateless: nothing is stored.
+// GITHUB SIGN-IN (routes/auth.js). Stateless: nothing is stored.
 // GitHub needs a client secret to turn the login code into a token, and its
 // token endpoint can't be called from a web page, so this one step runs here.
 // Env (Cloudflare Pages → Settings → Variables): GITHUB_CLIENT_ID,

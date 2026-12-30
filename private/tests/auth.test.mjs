@@ -1,8 +1,7 @@
-// GitHub sign-in Pages Functions: node --test
+// GitHub sign-in routes: node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { onRequestGet as login } from "../../functions/api/auth/login.js";
-import { onRequestGet as callback } from "../../functions/api/auth/callback.js";
+import { login, callback } from "../routes/auth.js";
 import { safeReturn } from "../services/github-login.js";
 
 const env = { GITHUB_CLIENT_ID: "cid", GITHUB_CLIENT_SECRET: "secret" };

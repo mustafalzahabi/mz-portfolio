@@ -15,7 +15,7 @@
 const RESERVED = new Set(["preview", "docs", "edit", "privacy"]);
 
 export const BASE_PATH =
-  typeof document !== "undefined" ? new URL("../", import.meta.url).pathname : "/"; // no document: the server (functions/) and tests
+  typeof document !== "undefined" ? new URL("../", import.meta.url).pathname : "/"; // no document: the server (private/) and tests
 
 // GitHub usernames: 1–39 chars, alphanumeric or single hyphens, no leading/trailing hyphen.
 const GH_USER_RE = /^(?!-)(?!.*--)[A-Za-z0-9-]{1,39}(?<!-)$/;

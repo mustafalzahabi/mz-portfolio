@@ -1,4 +1,4 @@
-// Small pieces the routes in functions/ share.
+// Small pieces the routes share.
 
 /** Same-site requests only (a page of this site asking). */
 export function sameSite(request) {
