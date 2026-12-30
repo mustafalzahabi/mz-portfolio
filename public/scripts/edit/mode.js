@@ -1,6 +1,6 @@
 // ============================================================================
 // EDIT MODE — edit a portfolio right on its pages. Your own portfolio and
-// preview pages get a pencil button. Edit mode is a page of its own (<page>/edit):
+// preview pages get an Edit button in their top row. Edit mode is a page of its own (<page>/edit):
 // entering it adds a history entry, so Back (or Done) leaves it, and links
 // inside the portfolio stay in it. Text is typed in place; projects, posts and
 // custom pages are edited on their own pages; site settings have their own
@@ -133,7 +133,7 @@ function editKind() {
 
 /** Runs after every portfolio render: adds the Edit button, or every Edit affordance. */
 export function afterRender() {
-  document.querySelector(".ed-fab")?.remove();
+  document.querySelector(".ed-start")?.remove();
   const kind = editKind();
   if (!kind) {
     if (editing) leaveEditing();
@@ -154,14 +154,16 @@ export function afterRender() {
     enterEdit(kind);
     return;
   }
-  const label = fabLabel();
-  document.body.appendChild(
-    h("button.btn.btn-primary.ed-fab", { type: "button", "aria-label": label, title: label, onclick: () => enterEdit(kind) }, svgIcon(ICONS.pencil)),
-  );
+  const label = startLabel();
+  const button = h("button.ed-start", { type: "button", "aria-label": label, title: label, onclick: () => enterEdit(kind) }, svgIcon(ICONS.pencil), h("span", "Edit"));
+  // The banner's free corner. A project's or post's bar has Back there: it goes beside the theme switch
+  const bar = document.querySelector(".page-bar-tools");
+  if (bar) bar.prepend(button);
+  else document.querySelector(".profile-banner")?.append(button);
 }
 
-/** What the pencil edits here. */
-function fabLabel() {
+/** What the Edit button edits here. */
+function startLabel() {
   const page = api.state.page || "";
   if (page.startsWith("project:")) return "Edit project";
   if (page.startsWith("post:")) return "Edit post";
@@ -172,7 +174,7 @@ function fabLabel() {
 
 /** Called by app.js when navigating away from a portfolio: no edit UI may stay behind. */
 export function leaveEditing() {
-  document.querySelector(".ed-fab")?.remove();
+  document.querySelector(".ed-start")?.remove();
   if (!editing && !ui) return;
   editing = false;
   leaveUi();
@@ -197,7 +199,7 @@ async function enterEditNow(kind) {
   const loadId = state.loadId;
   // Navigated away (or signed out) while we were waiting: don't edit that page
   const stale = () => state.loadId !== loadId || editKind() !== kind;
-  document.querySelector(".ed-fab")?.setAttribute("disabled", "");
+  document.querySelector(".ed-start")?.setAttribute("disabled", "");
   ed.user = session()?.user || null;
   if (kind === "preview") {
     const resume = await previewToEdit(state.data.resume || {});
@@ -214,7 +216,7 @@ async function enterEditNow(kind) {
       own = await fetchOwnResume();
     } catch (e) {
       toast(e.message, "error");
-      document.querySelector(".ed-fab")?.removeAttribute("disabled");
+      document.querySelector(".ed-start")?.removeAttribute("disabled");
       return;
     }
     if (stale()) return;
@@ -236,7 +238,7 @@ async function enterEditNow(kind) {
 }
 
 /**
- * What the pencil edits on a preview. This browser keeps one unpublished
+ * What the Edit button edits on a preview. This browser keeps one unpublished
  * portfolio, so an example or an imported file never replaces a draft without
  * asking. null: closed without choosing.
  */
@@ -297,7 +299,7 @@ function exitEdit() {
 }
 
 function stopEditing() {
-  if (ed.dirty) toast("Your unpublished changes are kept as a draft. Click the pencil to continue.");
+  if (ed.dirty) toast("Your unpublished changes are kept as a draft. Click Edit to continue.");
   editing = false;
   leaveUi();
   setEditParam(false);
@@ -309,7 +311,7 @@ function stopEditing() {
 function leaveUi() {
   closePopover();
   aiChat?.closePanel();
-  document.querySelector(".ed-fab")?.remove();
+  document.querySelector(".ed-start")?.remove();
   ui?.remove();
   ui = null;
   tools = null;

@@ -314,9 +314,10 @@ export function signInOptions(returnPath = location.pathname + location.search) 
 
 /**
  * Signed out: "Sign in", opening the choice of GitHub or Google.
- * Signed in: the avatar, opening a menu. `items` adds page-specific entries.
+ * Signed in: the avatar, opening a menu. `items` adds page-specific entries;
+ * `edit: false` leaves out the way to the editor, where the page has its own.
  */
-export function accountMenu({ user = session()?.user, items = [], returnPath } = {}) {
+export function accountMenu({ user = session()?.user, items = [], returnPath, edit = true } = {}) {
   if (!user) {
     return h("button.btn.btn-ghost.account-signin", { type: "button", onclick: () => openSignIn(returnPath) },
       svgIcon(ICONS.user), h("span", "Sign in"));
@@ -338,7 +339,7 @@ export function accountMenu({ user = session()?.user, items = [], returnPath } =
       ...providers.map(([p, text]) => h("span.account-provider", svgIcon(ICONS[p]), text)))),
     items: [
       home ? { label: "My portfolio", icon: "user", href: home } : null,
-      { label: home ? "Edit my portfolio" : "Create my portfolio", icon: "pencil", href: `${BASE_PATH}edit` },
+      edit ? { label: home ? "Edit my portfolio" : "Create my portfolio", icon: "pencil", href: `${BASE_PATH}edit` } : null,
       { label: "Account settings", icon: "sliders", onclick: () => openAccountSettings() },
       ...items,
       ghUser ? { label: "GitHub profile", icon: "github", href: `https://github.com/${encodeURIComponent(ghUser.login)}` } : null,

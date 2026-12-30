@@ -5,24 +5,55 @@
 
 /* ---------- the pencil (owner / preview) ---------- */
 
-.ed-fab {
-  position: fixed;
-  right: calc(1rem + env(safe-area-inset-right));
-  bottom: calc(1rem + env(safe-area-inset-bottom));
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  min-height: 56px;
-  padding: 0;
-  border-radius: 50%;
-  box-shadow: var(--shadow-lg);
+/* The way into edit mode: the banner's left corner, across from the theme
+   switch; beside that switch in a project's or post's bar. */
+.ed-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.95rem 0 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--color-c);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
 
-.ed-fab .icon svg {
-  width: 22px;
-  height: 22px;
+.ed-start .icon svg { width: 17px; height: 17px; }
+.ed-start:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.ed-start:disabled { opacity: 0.6; cursor: progress; }
+
+.profile-banner > .ed-start {
+  position: absolute;
+  top: calc(0.75rem + 2px + env(safe-area-inset-top)); /* level with the 44px avatar opposite */
+  left: calc(0.75rem + env(safe-area-inset-left));
+  z-index: 55;
+  background: color-mix(in oklab, var(--color-b) 88%, transparent); /* readable on any banner image */
+  box-shadow: none;
+  backdrop-filter: blur(6px);
+}
+
+@media (hover: hover) {
+  .ed-start:hover:not(:disabled) { background: var(--color-b); color: var(--color-v); }
+}
+@media (min-width: 900px) {
+  .profile-banner > .ed-start { top: calc(1rem + 2px); left: 1.25rem; }
+}
+@media (max-width: 599px) {
+  /* a page's bar is narrow: Back keeps its room */
+  .page-bar .ed-start { padding: 0; }
+  .page-bar .ed-start > span:not(.icon) { display: none; }
+}
+@media print {
+  .ed-start { display: none; }
 }
 
 /* ---------- Edit buttons on objects ---------- */

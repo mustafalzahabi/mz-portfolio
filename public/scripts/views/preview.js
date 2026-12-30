@@ -141,7 +141,7 @@ export function renderPreviewEditor(onShow) {
         h("div.try-options",
           user
             ? option("pencil", "Edit my portfolio", `Signed in as ${user.provider === "google" ? user.email : `@${user.login}`}. Opens your live portfolio in edit mode.`, `${BASE_PATH}edit`)
-            : option("pencil", "Start editing", "A blank portfolio with placeholders. Tap Edit on anything to change it.", `${BASE_PATH}edit`),
+            : option("pencil", "Start editing", "A blank portfolio with placeholders. Click any text to change it.", `${BASE_PATH}edit`),
           option("eye", "See an example", "Every section laid out with placeholders, to see what you'll get.", `${BASE_PATH}preview/view?demo`),
         ),
         h("section.try-import", { "aria-labelledby": "import-title" },

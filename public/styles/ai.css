@@ -25,7 +25,6 @@
 .ai-fab:focus-visible { outline: 2px solid var(--color-c); outline-offset: 3px; }
 
 /* the owner's edit pencil keeps the corner; the chat sits beside it */
-body:has(.ed-fab) .ai-fab { right: calc(1rem + 56px + 0.75rem + env(safe-area-inset-right)); }
 /* in edit mode the toolbar has its own AI button */
 .is-editing .ai-fab { display: none; }
 /* the back-to-top button moves above it */

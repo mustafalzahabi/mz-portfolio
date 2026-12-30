@@ -13,7 +13,7 @@ import { siteHeader } from "./site-header.js";
 import { session, myPortfolioPath } from "../storage.js";
 
 const FEATURES = [
-  { icon: "pencil", title: "Edit right on the page", text: "Tap Edit on anything (a project, a job, a post) and change it in a panel. Undo, drafts and one-click publish.", size: "wide" },
+  { icon: "pencil", title: "Edit right on the page", text: "Click any text and type. Add, move and drop things right where they go. Undo, drafts and one-click publish.", size: "wide" },
   { icon: "phoneDevice", title: "Mobile first", text: "Made for phones, great on desktop, works offline." },
   { icon: "merge", title: "Projects, merged", text: "Your projects meet your GitHub repos: READMEs, languages and images." },
   { icon: "palette", title: "Your colors", text: "A few colors in, a full theme out, dark mode included." },

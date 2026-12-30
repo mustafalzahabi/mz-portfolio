@@ -7,7 +7,7 @@
 // ============================================================================
 
 import { dropdown, loginUrl, accountMenu } from "./account.js";
-import { session } from "./storage.js";
+import { session, storage } from "./storage.js";
 import { h, svgIcon, formatDate, formatDateRange, copyText, downloadFile, toast, plural, readingTime, initials } from "./utils.js";
 import { markdownToHtml, markdownToText } from "./markdown.js";
 import { resolveEmbed } from "./embed.js";
@@ -98,7 +98,7 @@ export function buildHeader(vm, cfg, ctx) {
     if (cfg.banner.overlay) banner.classList.add("has-overlay");
   }
   const toggle = buildThemeToggle();
-  const account = signedInMenu(ctx);
+  const account = signedInMenu(vm, ctx);
   if (toggle || account) banner.appendChild(h("div.banner-toggle", toggle, account));
 
   header.appendChild(banner);
@@ -466,16 +466,17 @@ export function buildPageBar(vm, cfg, ctx, { backHref, backLabel }) {
   back.appendChild(h("span.page-bar-text", h("strong", vm.basics.name), h("span.muted", backLabel)));
   bar.appendChild(back);
   const toggle = buildThemeToggle();
-  const account = signedInMenu(ctx);
+  const account = signedInMenu(vm, ctx);
   if (toggle || account) bar.appendChild(h("div.page-bar-tools", toggle, account));
   return bar;
 }
 
 /** Your avatar menu (or "Sign in"), in the page's own top row (never floating over content). */
-function signedInMenu(ctx) {
+function signedInMenu(vm, ctx) {
   const user = session()?.user;
   if (ctx.embedded) return null;
-  return accountMenu({ user, items: [{ label: "mz-portfolio home", icon: "globe", href: ctx.homeHref }] });
+  // on your own portfolio, the page has its own Edit button (edit/mode.js)
+  return accountMenu({ user, edit: !storage()?.owns(vm.source), items: [{ label: "mz-portfolio home", icon: "globe", href: ctx.homeHref }] });
 }
 
 function factRow(label, value) {

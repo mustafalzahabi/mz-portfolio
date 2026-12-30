@@ -124,7 +124,7 @@ const GUIDE = [
     group: "Editing",
     pages: [
       { id: "edit-mode", title: "Edit mode", body: () => [
-        p("Open your own portfolio while signed in and click the pencil button (bottom right). Edit mode is a page of its own: links inside your portfolio stay in it, and Back or ", h("strong", "Done"), " leaves it. Other people's portfolios never show edit controls."),
+        p("Open your own portfolio while signed in and click ", h("strong", "Edit"), " in its top left corner (beside the theme switch on a project or a post). Edit mode is a page of its own: links inside your portfolio stay in it, and Back or ", h("strong", "Done"), " leaves it. Other people's portfolios never show edit controls."),
         ul(
           [h("strong", "Type on the page."), " Your name, title, section headings, job titles, companies, summaries and highlights are edited right where they are. Enter starts the next highlight, Backspace in an empty one removes it, Escape undoes what you just typed."],
           [h("strong", "Everything else in place too."), " Dates, links, locations and lists sit in a small strip inside each item. The photo, banner, post cover and project images have their menu on them, or drop an image there."],

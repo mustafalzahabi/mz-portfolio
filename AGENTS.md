@@ -42,7 +42,6 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `public/scripts/animations/`, `ai/` | Intro animations; the AI chat (switched off) | |
 | `public/styles/` | `style.css` (tokens, imports the rest). `edit.css` and `ai.css` load on demand | Colors outside the tokens |
 | `public/markup/` | `sandbox.html` runs people's HTML demos, isolated; `error.html` | |
-| `public/lab/` | An AI experiment page. Not part of the app | |
 | `public/_worker.js` | One line that starts `private/app.js`. Cloudflare Pages needs it here and never serves it | Any logic |
 | `private/app.js` | Backend entry point: which route answers a request | |
 | `private/routes/` | Read the request, return the answer | Logic: it goes in `services/` |
@@ -50,7 +49,7 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `private/helpers/` | What several routes share | |
 | `private/tools/` | `dev-server.mjs`, `check.mjs` | |
 | `private/tests/` | Unit tests, with data in `fixtures/` | |
-| `private/experimental/` | An earlier AI assistant. Unused, not linted | |
+| `private/experimental/` | An earlier AI assistant, and the AI lab page. Unused, not linted | |
 
 **Must stay at the root:** `wrangler.toml`, `eslint.config.mjs`, `.github/`, `.gitignore`.
 

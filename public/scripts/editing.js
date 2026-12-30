@@ -49,7 +49,7 @@ export const isEditing = () => mode?.isEditing() ?? false;
 export const leaveEditing = () => mode?.leaveEditing();
 export const canEditResume = canEdit;
 
-/** After every portfolio render: the pencil, or edit mode. */
+/** After every portfolio render: the Edit button, or edit mode. */
 export function afterRender() {
   if (mode) mode.afterRender();
   else if (canEdit()) load().then((m) => m.afterRender(), () => isEditUrl() && toast("The editor couldn't load. Check your connection and reload.", "error"));
