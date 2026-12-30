@@ -333,6 +333,31 @@ export async function ask(title, text, yes, no = "Cancel") {
 }
 
 let toastTimer = null;
+/** Lets the browser draw what just changed (a pressed button) before heavy work holds it up. */
+export const nextPaint = () => new Promise((r) => {
+  requestAnimationFrame(() => setTimeout(r));
+  setTimeout(r, 100); // a hidden tab draws nothing
+});
+
+let working = 0;
+/** A thin line at the top while `promise` runs, if it takes long enough to notice (0: at once). Returns the promise. */
+export function showWorking(promise, after = 120) {
+  let shown = false;
+  const show = () => {
+    shown = true;
+    working++;
+    // inside an open window, or it would be behind it
+    if (!document.querySelector(".working")) (document.querySelector("dialog[open]") || document.body).append(h("div.working", { role: "progressbar", "aria-label": "Loading" }));
+  };
+  const timer = after ? setTimeout(show, after) : show();
+  const done = () => {
+    clearTimeout(timer);
+    if (shown && !--working) document.querySelector(".working")?.remove();
+  };
+  promise.then(done, done);
+  return promise;
+}
+
 export function toast(message, kind = "info") {
   let el = document.getElementById("mz-toast");
   if (!el) {

@@ -8,7 +8,7 @@
 // and can be saved to your account to continue on another device.
 // ============================================================================
 
-import { h, svgIcon, toast, downloadFile } from "../utils.js";
+import { h, svgIcon, toast, downloadFile, showWorking, nextPaint } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { BASE_PATH, parsePath, navigate, isEditUrl, editPath } from "../router.js";
 import { setPath, prune, getPath, validateField } from "../editor-core.js";
@@ -60,7 +60,10 @@ export function editResume() {
   resumeFromPage = false;
   navigate(`${api.state.base}/resume/edit`, { replace: true });
 }
-function goToResumeEditor() {
+async function goToResumeEditor() {
+  const from = location.href;
+  await showWorking(nextPaint(), 0); // the press shows before the window is built
+  if (location.href !== from || !editing) return;
   resumeFromPage = true;
   navigate(`${api.state.base}/resume/edit`);
 }
@@ -81,6 +84,7 @@ const EMBEDDED = typeof window !== "undefined" && window.self !== window.top;
 let api = null; // { state, rerender(resume), setPublished(resume) } from app.js
 let editing = false;
 let entering = false; // enterEdit is awaiting GitHub / the draft dialog
+let opening = null; // what the editor opens with, asked for ahead (see prepare)
 let tools = null; // Home's section and entry tools (page-tools.js)
 let ui = null; // the portfolio window: title bar, ribbon, pages, status bar (site-window.js)
 let rerenderTimer = null;
@@ -103,6 +107,24 @@ export function setupEditing(appApi) {
   // phones close a background tab without a word: what's being typed is kept first
   addEventListener("pagehide", keepTyped);
   document.addEventListener("visibilitychange", () => document.hidden && keepTyped());
+  addEventListener("mz-write", () => (opening = null)); // anything saved: what was asked ahead may be old
+  // Straight to your own edit page: ask while the portfolio itself is still loading
+  const { view, id } = parsePath();
+  if (view === "portfolio" && isEditUrl() && ["gh", "gd"].some((type) => storage()?.owns({ type, id }))) prepare();
+}
+
+const OPENING_LASTS = 2 * 60 * 1000;
+
+/**
+ * Asks for your published resume and saved draft before Edit is pressed, so it
+ * opens at once. Used one time, and only while recent; publishing checks for
+ * changes made elsewhere in any case.
+ */
+function prepare() {
+  if (opening && Date.now() - opening.at < OPENING_LASTS) return opening;
+  const asked = { at: Date.now(), own: fetchOwnResume(), draft: loadRemoteDraft().catch(() => null) }; // no draft: the one in this browser is enough
+  asked.own.catch(() => { if (opening === asked) opening = null; }); // asked again on Edit, which says what went wrong
+  return (opening = asked);
 }
 
 /** Back to the page as it was before editing: leave edit mode (editing.js calls it before the app routes). */
@@ -156,7 +178,9 @@ export function afterRender() {
     return;
   }
   const label = startLabel();
-  const button = h("button.ed-start", { type: "button", "aria-label": label, title: label, onclick: () => enterEdit(kind) }, svgIcon(ICONS.pencil), h("span", "Edit"));
+  const ahead = () => kind === "own" && !editing && prepare();
+  const button = h("button.ed-start", { type: "button", "aria-label": label, title: label, onclick: () => enterEdit(kind), onpointerenter: ahead, onpointerdown: ahead, onfocus: ahead }, svgIcon(ICONS.pencil), h("span", "Edit"));
+  (window.requestIdleCallback || setTimeout)(() => button.isConnected && ahead());
   // The banner's free corner. A project's or post's bar has Back there: it goes beside the theme switch
   const bar = document.querySelector(".page-bar-tools");
   if (bar) bar.prepend(button);
@@ -188,10 +212,17 @@ export function leaveEditing() {
 async function enterEdit(kind) {
   if (entering || editing) return; // double click
   entering = true;
+  const button = document.querySelector(".ed-start");
+  const label = button?.querySelector("span:not(.icon)");
+  button?.setAttribute("aria-busy", "true");
+  if (label) label.textContent = "Opening…";
   try {
+    await nextPaint();
     await enterEditNow(kind);
   } finally {
     entering = false;
+    button?.removeAttribute("aria-busy");
+    if (label) label.textContent = "Edit";
   }
 }
 
@@ -217,13 +248,15 @@ async function enterEditNow(kind) {
     if (resume !== ed.resume) begin(resume, { type: "local" });
   } else {
     let own = null;
+    const asked = prepare();
     try {
-      own = await fetchOwnResume();
+      own = await showWorking(asked.own);
     } catch (e) {
       toast(e.message, "error");
       document.querySelector(".ed-start")?.removeAttribute("disabled");
       return;
     }
+    opening = null; // used once: next time, what's published by then
     if (stale()) return;
     const local = readDraft({ local: !own });
     begin(
@@ -232,7 +265,7 @@ async function enterEditNow(kind) {
       // the kept draft isn't written over until its owner has chosen
       { base: own ? prune(own.resume) : null, savedAt: own?.source.updatedAt || null, draft: false },
     );
-    await offerDraft(local, own);
+    await offerDraft(local, own, showWorking(asked.draft));
     saveDraft();
   }
   if (stale()) return;
@@ -263,18 +296,14 @@ async function previewToEdit(shown) {
 }
 
 /** Offers to continue a newer draft from this browser or from GitHub (another device). */
-async function offerDraft(local, own) {
+async function offerDraft(local, own, saved) {
   const candidates = [];
   // own.source.parts: a linked account's copies (the draft may be from before linking)
   const mine = own ? [own.source, ...Object.values(own.source.parts || {})].filter(Boolean) : [];
   const sameResume = (d) => (own ? mine.some((s) => s.type === d?.source?.type && s.id === d.source.id) : d?.source?.type === "local");
   if (local?.dirty && sameResume(local)) candidates.push({ where: "this browser", at: local.editedAt, resume: local.resume, from: local.source?.updatedAt });
-  try {
-    const remote = await loadRemoteDraft();
-    if (remote && (!own || (remote.gistId || null) === (own.source.id || null))) candidates.push({ where: "your account (saved draft)", at: remote.savedAt, resume: remote.resume, from: remote.updatedAt });
-  } catch {
-    /* offline or no access — the local draft is enough */
-  }
+  const remote = await saved;
+  if (remote && (!own || (remote.gistId || null) === (own.source.id || null))) candidates.push({ where: "your account (saved draft)", at: remote.savedAt, resume: remote.resume, from: remote.updatedAt });
   if (!candidates.length) return;
   const newest = candidates.sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   if (JSON.stringify(prune(newest.resume)) === JSON.stringify(ed.base)) return;
@@ -1953,6 +1982,7 @@ export async function routeEdit(go, target) {
   const edit = target === "resume" ? "/resume/edit" : "/edit";
   const s = session();
   postWanted = target === "post"; // signed out, there's no blog to write in: the editor opens to try
+  if (s?.account || s?.provider === "github") prepare(); // while the portfolio itself loads
   if (s?.account) {
     go(`${myPortfolioPath()}${edit}`, { replace: true });
     return;

@@ -27,7 +27,7 @@ import { debug } from "./log.js";
 import { combineResumes, combinePosts, publicSources } from "./combine.js";
 
 const SNAPSHOT_PREFIX = "mz-portfolio-data-";
-const SNAPSHOT_TTL = 30 * 60 * 1000; // serve without refetching for 30 min
+const SNAPSHOT_TTL = 7 * 24 * 60 * 60 * 1000; // shown at once for a week; app.js refreshes it behind the page
 const RECENT_KEY = "mz-recent";
 const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
 
@@ -152,15 +152,21 @@ async function blogFromGists(gists, resumeFile) {
 // SOURCES
 // ============================================================================
 
+const DRIVE_ID = /^[A-Za-z0-9_-]{20,}$/;
+
 async function loadFromGithub(username) {
+  // Together, not in a row. Unless this may be a Drive folder's id: then only the first is spent on finding out
+  const rest = () => Promise.all([fetchGistList(username), fetchRepos(username)]);
+  const ahead = DRIVE_ID.test(username) ? null : rest();
   const userResult = await fetchGithubUser(username);
   if (userResult.status === "notfound") return { status: "notfound", reason: "github-user" };
   if (userResult.status === "ratelimited") return { status: "ratelimited", resetAt: getRateLimitResetAt() };
   if (userResult.status === "error") return { status: "error", message: "Couldn't reach GitHub. Check your connection and try again." };
 
   const resumeFile = getResumeFilename();
-  const [{ gists, rateLimited }, repos] = await Promise.all([fetchGistList(username), fetchRepos(username)]);
+  const [{ gists, rateLimited, failed }, repos] = await (ahead || rest());
   if (rateLimited && !gists.length) return { status: "ratelimited", resetAt: getRateLimitResetAt() };
+  if (failed) return { status: "error", message: "Couldn't reach GitHub. Check your connection and try again." };
 
   // More than one: the one changed last, which is also the one the editor opens (storage.js)
   const gist = gists.filter((g) => g.files?.[resumeFile]).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
@@ -390,7 +396,7 @@ export async function collectPortfolioData(source, id, { force = false } = {}) {
   try {
     result = types[0] === "gd" ? await loadFromDrive(id) : await loadFromGithub(id);
     // Auto: a GitHub 404 for a Drive-shaped id → try Drive
-    if (source === "auto" && result.status === "notfound" && /^[A-Za-z0-9_-]{20,}$/.test(id)) {
+    if (source === "auto" && result.status === "notfound" && DRIVE_ID.test(id)) {
       const drive = await loadFromDrive(id);
       if (drive.status === "ok") result = drive;
     }

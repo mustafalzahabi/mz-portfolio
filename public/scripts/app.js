@@ -5,7 +5,7 @@
 import { resolveImage, isGistImage } from "./images.js";
 import { templateResume } from "./template.js";
 import { completeSignIn, isSignInReturn } from "./account.js";
-import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion, toast } from "./utils.js";
+import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion, toast, showWorking, nextPaint } from "./utils.js";
 import { ICONS } from "./icons.js";
 import { debug } from "./log.js";
 import { BASE_PATH, parsePath, rescueRedirect, interceptLinks, navigate, isEditUrl } from "./router.js";
@@ -119,13 +119,13 @@ async function route() {
     const { loadId } = state;
     if (path.view === "docs") {
       try {
-        const { renderDocs } = await import("./views/docs.js");
+        const { renderDocs } = await showWorking(import("./views/docs.js"));
         if (loadId !== state.loadId) return; // gone on to another page meanwhile
         renderDocs();
       } catch {
         return showError("This page couldn't be loaded. Check your connection and try again.");
       }
-    } else if (path.view === "edit") return routeEdit(navigate, path.target).catch(() => showError("The editor couldn't be loaded. Check your connection and try again."));
+    } else if (path.view === "edit") return showWorking(routeEdit(navigate, path.target)).catch(() => showError("The editor couldn't be loaded. Check your connection and try again."));
     else if (path.view === "preview") renderPreviewEditor((_, { edit }) => navigate(`${BASE_PATH}preview/view${edit ? "/edit" : ""}`));
     else renderLanding();
     focusMain();
@@ -203,7 +203,13 @@ const fingerprint = (d) => JSON.stringify([d.resume, (d.posts || []).map((p) => 
 
 async function refreshInBackground(path, key, loadId, shown) {
   const fresh = await collectPortfolioData(path.source, path.id, { force: true }).catch(() => null);
-  if (fresh?.status !== "ok" || fresh.offline || loadId !== state.loadId || state.key !== key || isEditing()) return;
+  if (fresh?.status !== "ok" || loadId !== state.loadId || state.key !== key) return;
+  if (fresh.offline) return isEditing() ? undefined : showOfflineBanner(fresh);
+  if (isEditing()) {
+    // Never redrawn under someone's hands: the page they go back to has it. Unless they published meanwhile
+    if (state.data === shown) state.data = fresh.data;
+    return;
+  }
   if (fingerprint(fresh.data) === fingerprint(shown)) return;
   const y = scrollY;
   const sub = parsePath().sub;
@@ -560,7 +566,7 @@ async function openResume() {
   };
   let viewer;
   try {
-    viewer = await loadResumeViewer();
+    viewer = await showWorking(Promise.all([loadResumeViewer(), nextPaint()]).then(([m]) => m), 0);
   } catch {
     if (!closed) onClose();
     return toast("The resume couldn't be loaded. Check your connection and try again.", "error");
@@ -706,7 +712,8 @@ export function init() {
 
   // Back from a sign-in: store the token before the first render. Google
   // always returns to the site root, so go on to where sign-in started.
-  if (isSignInReturn()) {
+  const signInReturn = isSignInReturn();
+  if (signInReturn) {
     completeSignIn()
       .then((result) => {
         if (result?.returnPath && result.returnPath !== location.pathname + location.search) history.replaceState(null, "", result.returnPath);
@@ -717,6 +724,13 @@ export function init() {
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register(new URL("../sw.js", import.meta.url), { scope: BASE_PATH }).then(() => checkOnVisit()).catch(() => {});
     // Signed in, or installed: the editor and the rest work offline too. Asked again when an update takes over
+    // Opened from the version before, and a new one is ready: show it, unless the page is already in use
+    let inUse = !navigator.serviceWorker.controller || signInReturn;
+    for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, () => (inUse = true), { once: true, passive: true });
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!inUse && !isEditing() && performance.now() < 20_000) location.reload();
+      inUse = true;
+    });
     const keepApp = () => {
       if (session() || matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
         navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "mz-keep-app" })).catch(() => {});

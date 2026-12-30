@@ -31,3 +31,6 @@ export const OLD_NAMES = {
   [FOLLOWS_FILE]: "mz-follows.json",
 };
 export const PRIVATE_FILES = Object.keys(OLD_NAMES);
+
+/** Tells the app that a file in someone's GitHub or Drive is being saved, or just was. */
+export const announceWrite = () => globalThis.dispatchEvent?.(new Event("mz-write"));

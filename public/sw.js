@@ -1,147 +1,182 @@
 // ============================================================================
-// SERVICE WORKER — app shell offline + cached raw content
-// Navigations: network first, falling back to the cached shell (every path is
-// the SPA). Same-origin assets and raw GitHub/gist content: stale-while-
-// revalidate. GitHub API calls are not cached here (the app uses ETags).
+// SERVICE WORKER — the app opens at once, and without a connection
+// - Our own files: from the saved copy. Each has a fingerprint below, so what's
+//   saved is always one complete version, never a mix of old and new.
+// - Pages: every address is the same app, so the saved index.html, at once.
+// - A new deploy changes this file: the browser notices on the next visit, gets
+//   only the files that changed, and the page reloads itself if it has just
+//   been opened (scripts/app.js).
+// - Raw GitHub content and avatars: saved copy first, refreshed behind it.
+//   GitHub's API isn't kept here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v131";
-const SHELL = "/index.html";
-// What a visitor needs, so a portfolio opens offline after one visit.
 // Generated: node private/tools/check.mjs --fix
-const urlsToCache = [
-  "/index.html",
-  "/manifest.json",
-  "/assets/images/logo.svg",
-  "/markup/sandbox.html",
-  "/styles/style.css?v=16",
-  "/styles/global.css?v=8",
-  "/styles/header.css?v=12",
-  "/styles/navbar.css?v=6",
-  "/styles/sections.css?v=8",
-  "/styles/projects.css?v=6",
-  "/styles/detail.css?v=11",
-  "/styles/project-page.css?v=12",
-  "/styles/blog.css?v=11",
-  "/styles/home.css?v=7",
-  "/styles/status.css?v=6",
-  "/styles/animations.css?v=7",
-  "/styles/editor.css?v=8",
-  "/styles/account.css?v=13",
-  "/styles/ui.css?v=6",
-  "/styles/landing.css?v=6",
-  "/scripts/index.js?v=5",
-  "/scripts/app.js",
-  "/scripts/images.js",
-  "/scripts/utils.js",
-  "/scripts/template.js",
-  "/scripts/account.js",
-  "/scripts/styles.js",
-  "/scripts/icons.js",
-  "/scripts/router.js",
-  "/scripts/github.js",
-  "/scripts/google.js",
-  "/scripts/storage.js",
-  "/scripts/data.js",
-  "/scripts/api.js",
-  "/scripts/log.js",
-  "/scripts/posts.js",
-  "/scripts/resume-file.js",
-  "/scripts/files.js",
-  "/scripts/combine.js",
-  "/scripts/account-link.js",
-  "/scripts/theme.js",
-  "/scripts/config.js",
-  "/scripts/subscriptions.js",
-  "/scripts/follow-sync.js",
-  "/scripts/merge.js",
-  "/scripts/components.js",
-  "/scripts/markdown.js",
-  "/scripts/latex.js",
-  "/scripts/embed.js",
-  "/scripts/highlight.js",
-  "/scripts/animations/code-reveal.js",
-  "/scripts/languages.js",
-  "/scripts/animations/index.js",
-  "/scripts/animations/dissolve.js",
-  "/scripts/views/landing.js",
-  "/scripts/views/site-header.js",
-  "/scripts/editing.js",
-  "/scripts/views/preview.js",
-  "/scripts/views/status.js",
-];
+const VERSION = "481351316704";
+// What a visitor needs, so a portfolio opens offline after one visit
+const urlsToCache = {
+  "/index.html": "says its version",
+  "/manifest.json": "fbf10cf05544",
+  "/assets/images/logo.svg": "d8eed050b1eb",
+  "/markup/sandbox.html": "02f0fac9aded",
+  "/styles/style.css?v=16": "30628106e16c",
+  "/styles/global.css?v=9": "511376601f39",
+  "/styles/header.css?v=12": "3aa4601e29fb",
+  "/styles/navbar.css?v=6": "1c492a6eb122",
+  "/styles/sections.css?v=8": "3049db4aa458",
+  "/styles/projects.css?v=6": "2bc8e065160a",
+  "/styles/detail.css?v=11": "6db80ae80933",
+  "/styles/project-page.css?v=12": "e300e5c137ae",
+  "/styles/blog.css?v=11": "73fe56c8c6ab",
+  "/styles/home.css?v=8": "7c783af06382",
+  "/styles/status.css?v=6": "395e062bd7c5",
+  "/styles/animations.css?v=7": "55e605309a96",
+  "/styles/editor.css?v=8": "ec1bd57a59de",
+  "/styles/account.css?v=13": "f16073c1f752",
+  "/styles/ui.css?v=6": "5df7da3341df",
+  "/styles/landing.css?v=6": "8bf3bf9b5f60",
+  "/scripts/index.js?v=5": "09af28e56f72",
+  "/scripts/app.js": "b01b8054733e",
+  "/scripts/images.js": "b34571826c66",
+  "/scripts/utils.js": "bf7c9eb9bfdc",
+  "/scripts/template.js": "735c092e300a",
+  "/scripts/account.js": "b4157cd8c138",
+  "/scripts/styles.js": "1fa9e3af79a9",
+  "/scripts/icons.js": "0b5de69d4f1c",
+  "/scripts/router.js": "9e94e1697900",
+  "/scripts/github.js": "924bbae34fb3",
+  "/scripts/files.js": "ac4b3f9aca34",
+  "/scripts/google.js": "52c12694f8cb",
+  "/scripts/storage.js": "9d4a4c88f2ac",
+  "/scripts/data.js": "e8e5c480c623",
+  "/scripts/api.js": "78764aedb885",
+  "/scripts/log.js": "d40fa6df89b1",
+  "/scripts/posts.js": "6b6925ec488e",
+  "/scripts/resume-file.js": "40774648c794",
+  "/scripts/combine.js": "21ce3921cacc",
+  "/scripts/account-link.js": "ef5f170a2f8a",
+  "/scripts/theme.js": "fdffa163fa80",
+  "/scripts/config.js": "361c8497aa2e",
+  "/scripts/subscriptions.js": "27ab33bb91b1",
+  "/scripts/follow-sync.js": "fc5bfbd9ac6e",
+  "/scripts/merge.js": "8bd70442667a",
+  "/scripts/components.js": "4b49f63d5ce2",
+  "/scripts/markdown.js": "497df8aa9bed",
+  "/scripts/latex.js": "6b05ede82e6c",
+  "/scripts/embed.js": "f05043e0b024",
+  "/scripts/highlight.js": "d8a6bc561f68",
+  "/scripts/animations/code-reveal.js": "dc3660bc618a",
+  "/scripts/languages.js": "50887e1c914a",
+  "/scripts/animations/index.js": "b5e3ef66f22c",
+  "/scripts/animations/dissolve.js": "0b7eaabe145b",
+  "/scripts/views/landing.js": "2e7903a52afc",
+  "/scripts/views/site-header.js": "0cbbfcc23b2a",
+  "/scripts/editing.js": "4230b27bff97",
+  "/scripts/views/preview.js": "4353f6e31c0c",
+  "/scripts/views/status.js": "357da05f817f",
+};
 // The rest of the app: the editor, the resume window, the docs. Kept for people
-// who are signed in or installed the app (it asks, see app.js), so shortcuts work
-// offline and after an update; for others, each file is cached when first used.
-// Generated, like the list above
-const restOfApp = [
-  "/styles/edit.css?v=78",
-  "/assets/images/themes/mz-portfolio-default.webp",
-  "/scripts/edit/core.js",
-  "/scripts/edit/datepicker.js",
-  "/scripts/edit/direct.js",
-  "/scripts/edit/inline.js",
-  "/scripts/edit/markdown-editor.js",
-  "/scripts/edit/mode.js",
-  "/scripts/edit/page-tools.js",
-  "/scripts/edit/paginate.js",
-  "/scripts/edit/popover.js",
-  "/scripts/edit/post-drafts.js",
-  "/scripts/edit/post-page.js",
-  "/scripts/edit/post-print.js",
-  "/scripts/edit/print-layout.js",
-  "/scripts/edit/print-pages.js",
-  "/scripts/edit/readme.js",
-  "/scripts/edit/resume-editor.js",
-  "/scripts/edit/ribbon.js",
-  "/scripts/edit/settings-ui.js",
-  "/scripts/edit/shortcuts.js",
-  "/scripts/edit/site-window.js",
-  "/scripts/edit/text-editor.js",
-  "/scripts/edit/window.js",
-  "/scripts/editor-core.js",
-  "/scripts/palette.js",
-  "/scripts/resume/helpers.js",
-  "/scripts/resume/index.js",
-  "/scripts/resume/official-themes.js",
-  "/scripts/resume/themes/elegant.js",
-  "/scripts/resume/themes/even.js",
-  "/scripts/resume/themes/flat.js",
-  "/scripts/resume/themes/kendall.js",
-  "/scripts/resume/themes/macchiato.js",
-  "/scripts/resume/themes/onepage.js",
-  "/scripts/resume/themes/portfolio.js",
-  "/scripts/resume/themes/professional.js",
-  "/scripts/resume/themes/stackoverflow.js",
-  "/scripts/ui.js",
-  "/scripts/views/account-settings.js",
-  "/scripts/views/docs.js",
-];
+// who are signed in or installed the app (it asks, see app.js); for others, each
+// file is kept when first used
+const restOfApp = {
+  "/styles/edit.css?v=78": "3faa458a5851",
+  "/assets/images/themes/mz-portfolio-default.webp": "18034c0a900c",
+  "/scripts/edit/core.js": "491de05be822",
+  "/scripts/edit/datepicker.js": "eb7f01e053dd",
+  "/scripts/edit/direct.js": "920847128950",
+  "/scripts/edit/inline.js": "4b8f8f5e9382",
+  "/scripts/edit/markdown-editor.js": "e5629d89737a",
+  "/scripts/edit/mode.js": "acc46a508009",
+  "/scripts/edit/page-tools.js": "0ac865609e32",
+  "/scripts/edit/paginate.js": "291c7e64ae21",
+  "/scripts/edit/popover.js": "e934e68fa337",
+  "/scripts/edit/post-drafts.js": "23699627cfce",
+  "/scripts/edit/post-page.js": "183b19683d40",
+  "/scripts/edit/post-print.js": "d6cdc23c434e",
+  "/scripts/edit/print-layout.js": "dc61f6a4c71b",
+  "/scripts/edit/print-pages.js": "3930aacb6dbd",
+  "/scripts/edit/readme.js": "d11406663fa0",
+  "/scripts/edit/resume-editor.js": "f067250f2fd9",
+  "/scripts/edit/ribbon.js": "e13d4bc6479a",
+  "/scripts/edit/settings-ui.js": "c47d3585f5ea",
+  "/scripts/edit/shortcuts.js": "ff564c4b7e44",
+  "/scripts/edit/site-window.js": "716624ccefe5",
+  "/scripts/edit/text-editor.js": "279452cd113b",
+  "/scripts/edit/window.js": "069641859641",
+  "/scripts/editor-core.js": "bcb18a6ab8c0",
+  "/scripts/palette.js": "a26eefdb9eca",
+  "/scripts/resume/helpers.js": "547e23c35014",
+  "/scripts/resume/index.js": "3aae7af38205",
+  "/scripts/resume/official-themes.js": "0cb07a8af771",
+  "/scripts/resume/themes/elegant.js": "51e8a9d8529e",
+  "/scripts/resume/themes/even.js": "d52f8e1f9788",
+  "/scripts/resume/themes/flat.js": "cbfbf28554fa",
+  "/scripts/resume/themes/kendall.js": "578c673edb0e",
+  "/scripts/resume/themes/macchiato.js": "c3fe0d3f3201",
+  "/scripts/resume/themes/onepage.js": "6a25b6ef73d8",
+  "/scripts/resume/themes/portfolio.js": "88d38fc1bd64",
+  "/scripts/resume/themes/professional.js": "78fca02bbe46",
+  "/scripts/resume/themes/stackoverflow.js": "95f3847da9d9",
+  "/scripts/ui.js": "700f4bcc462a",
+  "/scripts/views/account-settings.js": "4cf1b7a7b923",
+  "/scripts/views/docs.js": "58cb6193bdd1",
+};
+// End of the generated part
+
+const CACHE_NAME = `mz-portfolio-${VERSION}`;
+const SHELL = "/index.html";
+const OTHER_PAGES = ["/privacy"]; // addresses without .html that aren't the app
 const RUNTIME_HOSTS = ["raw.githubusercontent.com", "gist.githubusercontent.com", "avatars.githubusercontent.com"];
 
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Whether an answer is the file of this version. The page itself says its version: the server fills in settings, so its bytes differ. */
+async function isOurs(url, res) {
+  if (url === SHELL) return (await res.text()).includes(`content="${VERSION}"`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await res.arrayBuffer()));
+  return [...hash.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("") === (urlsToCache[url] || restOfApp[url]);
+}
+
 /**
- * Saves one of our files. The host redirects /index.html to / (and other pages
- * the same way), and a browser refuses to show a saved redirect as a page:
- * without the copy below, nothing opens offline after a first visit.
+ * Saves one of our files, if it's the right version. The host redirects
+ * /index.html to / (and other pages the same way), and a browser refuses to
+ * show a saved redirect as a page: hence the copy.
  */
-async function keep(cache, url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+async function put(cache, url, res) {
+  if (!res.ok || !(await isOurs(url, res.clone()))) return false;
   await cache.put(url, res.redirected ? new Response(await res.blob(), { headers: res.headers }) : res);
+  return true;
+}
+
+/** Gets one of our files: from the version before, if it didn't change, or from the network. */
+async function keep(cache, url) {
+  const before = url === SHELL ? null : await caches.match(url);
+  if (before && (await put(cache, url, before))) return;
+  // Right after a deploy the host may still answer with an old file for a moment
+  for (const pause of [0, 1500, 4000, 8000]) {
+    await wait(pause);
+    if (await put(cache, url, await fetch(url, { cache: "no-cache" }))) return;
+  }
+  throw new Error(`${url} isn't the version this worker expects`); // the browser tries again on the next visit
 }
 
 let keepingRest = null;
 /** Saves what's missing of the rest of the app. One that fails is tried again on the next visit. */
 function keepRest() {
   keepingRest ||= caches.open(CACHE_NAME)
-    .then((cache) => Promise.allSettled(restOfApp.map(async (url) => (await cache.match(url)) || keep(cache, url))))
+    .then((cache) => Promise.allSettled(Object.keys(restOfApp).map(async (url) => (await cache.match(url)) || keep(cache, url))))
     .finally(() => (keepingRest = null));
   return keepingRest;
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => Promise.all(urlsToCache.map((url) => keep(cache, url)))).then(() => self.skipWaiting()),
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await Promise.all(Object.keys(urlsToCache).map((url) => keep(cache, url)));
+      // Someone who has the editor keeps it through an update, without asking again
+      const had = await caches.match("/scripts/edit/mode.js");
+      if (had) await keepRest();
+      await self.skipWaiting();
+    }),
   );
 });
 
@@ -154,7 +189,17 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/** Our own files: always try the network first, so a new deploy shows at once; cache = offline fallback. */
+/** A file of this version: the saved copy, or the network once. */
+async function ourFile(event, url) {
+  const cache = await caches.open(CACHE_NAME);
+  const saved = await cache.match(url);
+  if (saved) return saved;
+  const res = await fetch(event.request);
+  event.waitUntil(put(cache, url, res.clone()).catch(() => {}));
+  return res;
+}
+
+/** Files that aren't listed (icons, a version this worker doesn't know): the network, or the last copy offline. */
 async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
@@ -164,6 +209,15 @@ async function networkFirst(request) {
   } catch {
     return (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true })) || Response.error();
   }
+}
+
+/** Any address of the app: the saved page, refreshed behind it in case the server's settings changed. */
+async function appPage(event) {
+  const cache = await caches.open(CACHE_NAME);
+  const saved = await cache.match(SHELL);
+  if (!saved) return fetch(event.request);
+  event.waitUntil(fetch(SHELL).then((res) => put(cache, SHELL, res)).catch(() => {}));
+  return saved;
 }
 
 async function staleWhileRevalidate(request) {
@@ -182,29 +236,19 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin === self.location.origin && url.pathname.startsWith("/api/")) return; // sign-in redirects
-
-  // Pages: the host serves index.html for every route (SPA fallback); offline,
-  // serve the cached shell for any route. Files with an extension (feed.xml,
-  // privacy.html, the sandbox an HTML tab runs in) are not the app.
-  const isApp = request.destination === "document" && !/\.(html|xml|txt|json)$/i.test(url.pathname);
-  if (request.mode === "navigate" && isApp && url.origin === self.location.origin) {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            event.waitUntil(caches.open(CACHE_NAME).then((c) => c.put(SHELL, copy)));
-          }
-          return res;
-        })
-        .catch(async () => (await caches.match(SHELL)) || Response.error()),
-    );
+  if (url.origin !== self.location.origin) {
+    if (RUNTIME_HOSTS.includes(url.hostname)) event.respondWith(staleWhileRevalidate(request));
     return;
   }
+  if (url.pathname.startsWith("/api/")) return; // sign-in redirects
 
-  if (url.origin === self.location.origin) event.respondWith(networkFirst(request));
-  else if (RUNTIME_HOSTS.includes(url.hostname)) event.respondWith(staleWhileRevalidate(request));
+  // Files with an extension (feed.xml, privacy.html, the sandbox an HTML tab runs in) are not the app
+  const isApp = request.mode === "navigate" && request.destination === "document"
+    && !/\.(html|xml|txt|json)$/i.test(url.pathname) && !url.pathname.startsWith("/markup/") && !OTHER_PAGES.includes(url.pathname);
+  const file = url.pathname + url.search;
+  if (isApp) event.respondWith(appPage(event));
+  else if (urlsToCache[file] || restOfApp[file]) event.respondWith(ourFile(event, file));
+  else event.respondWith(networkFirst(request));
 });
 
 // ============================================================================

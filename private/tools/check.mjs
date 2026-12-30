@@ -6,12 +6,12 @@
 //   the logo excepted, since they must look like their originals
 // - every @import in styles/style.css exists
 // - visitors never download the editor (scripts/edit), the AI or the resume themes
-// - index.html preloads, and sw.js caches, exactly what a visitor loads.
-//   After adding or removing a file: node private/tools/check.mjs --fix, and bump
-//   CACHE_NAME in sw.js
+// - index.html preloads exactly what a visitor loads, and sw.js has the current
+//   fingerprint of every file it saves. After any change in public/: --fix
 // ============================================================================
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative, resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -131,10 +131,10 @@ export function checkPreloads() {
   return found?.[2] === preloadLinks() ? [] : ["index.html: the preload list is out of date; run node private/tools/check.mjs --fix"];
 }
 
-const CACHE_RE = /(const urlsToCache = \[\n)([\s\S]*?)(\];)/;
-const REST_RE = /(const restOfApp = \[\n)([\s\S]*?)(\];)/;
+const SW_RE = /(\/\/ Generated: node [^\n]*\n)([\s\S]*?)(\/\/ End of the generated part)/;
+const VERSION_RE = /(<meta name="mz-version" content=")([^"]*)(")/;
 
-/** sw.js pre-caches what a visitor needs offline. */
+/** What a visitor needs offline. */
 function cacheList() {
   const html = readFileSync(join(PUBLIC, "index.html"), "utf8");
   const versioned = (u) => html.match(new RegExp(`"(${u.replace(/\./g, "\\.")}\\?v=\\d+)"`))?.[1] || u;
@@ -150,22 +150,43 @@ function restList() {
   return [`/styles/${editCss}`, ...walk(join(PUBLIC, "assets", "images", "themes")).map(url), ...scripts];
 }
 
-export function checkSwCache() {
-  const sw = readFileSync(join(PUBLIC, "sw.js"), "utf8").replace(/\r\n/g, "\n");
-  return [...compareList(sw, CACHE_RE, cacheList()), ...compareList(sw, REST_RE, restList())];
+/** A file's fingerprint: of the bytes the site serves (git keeps text with \n, Windows may not). */
+const hashOf = (data) => createHash("sha256").update(data).digest("hex").slice(0, 12);
+const textOf = (file) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+function fingerprint(u) {
+  const file = join(PUBLIC, u.split("?")[0]);
+  return hashOf(/\.(webp|png|jpe?g|ico)$/.test(file) ? readFileSync(file) : textOf(file));
 }
 
-function compareList(sw, re, wanted) {
-  const listed = [...sw.match(re)[2].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+/** The generated part of sw.js, and the version: it changes with any file it covers, with the page and with sw.js. */
+function swLists() {
+  const page = textOf(join(PUBLIC, "index.html")).replace(VERSION_RE, "$1$3");
+  const code = textOf(join(PUBLIC, "sw.js")).replace(SW_RE, "$1$3");
+  const lines = (list) => list.map((u) => `  "${u}": "${u === "/index.html" ? "says its version" : fingerprint(u)}",\n`).join("");
+  const [first, rest] = [lines(cacheList()), lines(restList())];
+  const version = hashOf(page + code + first + rest);
+  return { version, body: `const VERSION = "${version}";
+// What a visitor needs, so a portfolio opens offline after one visit
+const urlsToCache = {
+${first}};
+// The rest of the app: the editor, the resume window, the docs. Kept for people
+// who are signed in or installed the app (it asks, see app.js); for others, each
+// file is kept when first used
+const restOfApp = {
+${rest}};
+` };
+}
+
+export function checkSwCache() {
+  const { version, body } = swLists();
   const fix = "; run node private/tools/check.mjs --fix";
   return [
-    ...listed.filter((u) => !existsSync(join(PUBLIC, u.split("?")[0]))).map((u) => `sw.js: cached "${u}" does not exist${fix}`),
-    ...wanted.filter((u) => !listed.includes(u)).map((u) => `sw.js: "${u}" is not pre-cached${fix}`),
-    ...listed.filter((u) => !wanted.includes(u)).map((u) => `sw.js: "${u}" is pre-cached but not part of that list${fix}`),
+    ...(textOf(join(PUBLIC, "sw.js")).match(SW_RE)?.[2] === body ? [] : [`sw.js: the saved files' fingerprints are out of date${fix}`]),
+    ...(textOf(join(PUBLIC, "index.html")).match(VERSION_RE)?.[2] === version ? [] : [`index.html: its version isn't the one in sw.js${fix}`]),
   ];
 }
 
-/** --fix: writes the generated lists (index.html's preloads, sw.js's two). */
+/** --fix: writes the generated parts (index.html's preloads and version, sw.js's files and version). */
 function fixLists() {
   const write = (name, re, body) => {
     const file = join(PUBLIC, name);
@@ -174,9 +195,9 @@ function fixLists() {
     writeFileSync(file, src.includes("\r\n") ? next.replace(/\n/g, "\r\n") : next);
   };
   write("index.html", PRELOAD_RE, preloadLinks());
-  const lines = (list) => list.map((u) => `  "${u}",\n`).join("");
-  write("sw.js", CACHE_RE, lines(cacheList()));
-  write("sw.js", REST_RE, lines(restList()));
+  const { version, body } = swLists();
+  write("sw.js", SW_RE, body);
+  write("index.html", VERSION_RE, version);
 }
 
 /** Every script parses (a module that fails to parse blanks the whole page). */
