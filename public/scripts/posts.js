@@ -88,6 +88,24 @@ export function sortPosts(posts) {
     String(a.title).localeCompare(String(b.title)));
 }
 
+/** The series among these posts, in the order they first appear: [{ name, count }]. */
+export function seriesOf(posts) {
+  const count = new Map();
+  for (const { series } of posts) if (series) count.set(series, (count.get(series) || 0) + 1);
+  return [...count].map(([name, n]) => ({ name, count: n }));
+}
+
+/** "?tag=essays&page=2" with the list's tag and page set; "" and page 1 are left out, other parameters stay. */
+export function listQuery(search, { tag = "", page = 1 } = {}) {
+  const params = new URLSearchParams(search);
+  params.delete("tag");
+  params.delete("page");
+  if (tag) params.set("tag", tag);
+  if (page > 1) params.set("page", String(page));
+  const qs = params.toString().replace(/=(?=&|$)/g, "");
+  return qs ? `?${qs}` : "";
+}
+
 /** A series' address segment ("Databases, from Design to Scale" → databases-from-design-to-scale). */
 export const seriesSlug = (name) => slugify(name);
 

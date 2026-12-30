@@ -23,6 +23,7 @@ import { dropdown } from "../account.js";
 import { normalizeConfig, AI_ENABLED } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
+import { seriesSlug } from "../posts.js";
 import { buildSlider, lookupEmbed } from "../components.js";
 import { editPopover, closePopover } from "./popover.js";
 import { openResumeEditor, closeResumeEditor, resumeEditorOpen } from "./resume-editor.js";
@@ -439,7 +440,7 @@ function decorate() {
   syncHidden();
   if (page === "profile") decorateProfile();
   else if (page.startsWith("project:")) decorateProject(decodeURIComponent(page.slice(8)));
-  else if (page === "blog") decorateBlog();
+  else if (page === "blog" || page.startsWith("series:")) decorateBlog(page === "blog");
   else if (page.startsWith("post:")) decoratePost(decodeURIComponent(page.slice(5)));
   else if (page.startsWith("tab:")) decorateTab(decodeURIComponent(page.slice(4)));
   ui?.settle();
@@ -452,6 +453,7 @@ function pageName(page) {
   const param = (n) => decodeURIComponent(page.slice(n));
   if (page === "profile") return "Home page";
   if (page === "blog") return "Blog";
+  if (page.startsWith("series:")) return `Series · ${vm.posts.find((x) => x.series && seriesSlug(x.series) === param(7))?.series || param(7)}`;
   if (page.startsWith("project:")) return `Project · ${vm.projects.find((x) => x.slug === param(8))?.name || param(8)}`;
   if (page.startsWith("post:")) return `Post · ${vm.posts.find((x) => x.slug === param(5))?.title || param(5)}`;
   if (page.startsWith("tab:")) return `Tab · ${cfg().tabs.find((x) => x.slug === param(4))?.label || param(4)}`;
@@ -1684,13 +1686,14 @@ function adoptRepoProject(p) {
   toast(`"${p.name}" is now in your resume. Edit it right here.`);
 }
 
-function decorateBlog() {
+/** The post list, or one series of it (where a new post has no place: it goes in the list). */
+function decorateBlog(list) {
   if (editKind() !== "own") return;
   // A new post is written right here, in place of the list
   const writeNew = () => mountPostEditor(document.querySelector("#view .blog-results")?.parentElement, null);
   // the blog's own "+": above the list, where the new post will show
-  document.querySelector("#view .blog-results")?.before(h("button.btn.btn-ghost.ed-add-item.ed-new-post", { type: "button", onclick: writeNew }, svgIcon(ICONS.plus), "New post"));
-  if (ed.newPost) {
+  if (list) document.querySelector("#view .blog-results")?.before(h("button.btn.btn-ghost.ed-add-item.ed-new-post", { type: "button", onclick: writeNew }, svgIcon(ICONS.plus), "New post"));
+  if (list && ed.newPost) {
     ed.newPost = false;
     writeNew();
   }
