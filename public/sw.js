@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "bd9259910860";
+const VERSION = "481351316704";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -35,9 +35,9 @@ const urlsToCache = {
   "/styles/ui.css?v=6": "5df7da3341df",
   "/styles/landing.css?v=6": "8bf3bf9b5f60",
   "/scripts/index.js?v=5": "09af28e56f72",
-  "/scripts/app.js": "dfd088a7877a",
+  "/scripts/app.js": "b01b8054733e",
   "/scripts/images.js": "b34571826c66",
-  "/scripts/utils.js": "bb39f0ae895c",
+  "/scripts/utils.js": "bf7c9eb9bfdc",
   "/scripts/template.js": "735c092e300a",
   "/scripts/account.js": "b4157cd8c138",
   "/scripts/styles.js": "1fa9e3af79a9",
@@ -85,7 +85,7 @@ const restOfApp = {
   "/scripts/edit/direct.js": "920847128950",
   "/scripts/edit/inline.js": "4b8f8f5e9382",
   "/scripts/edit/markdown-editor.js": "e5629d89737a",
-  "/scripts/edit/mode.js": "848fcaa3fcb4",
+  "/scripts/edit/mode.js": "acc46a508009",
   "/scripts/edit/page-tools.js": "0ac865609e32",
   "/scripts/edit/paginate.js": "291c7e64ae21",
   "/scripts/edit/popover.js": "e934e68fa337",

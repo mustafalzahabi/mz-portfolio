@@ -62,7 +62,7 @@ export function editResume() {
 }
 async function goToResumeEditor() {
   const from = location.href;
-  await nextPaint(); // the press shows before the window is built
+  await showWorking(nextPaint(), 0); // the press shows before the window is built
   if (location.href !== from || !editing) return;
   resumeFromPage = true;
   navigate(`${api.state.base}/resume/edit`);

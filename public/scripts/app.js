@@ -5,7 +5,7 @@
 import { resolveImage, isGistImage } from "./images.js";
 import { templateResume } from "./template.js";
 import { completeSignIn, isSignInReturn } from "./account.js";
-import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion, toast, showWorking } from "./utils.js";
+import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion, toast, showWorking, nextPaint } from "./utils.js";
 import { ICONS } from "./icons.js";
 import { debug } from "./log.js";
 import { BASE_PATH, parsePath, rescueRedirect, interceptLinks, navigate, isEditUrl } from "./router.js";
@@ -566,7 +566,7 @@ async function openResume() {
   };
   let viewer;
   try {
-    viewer = await showWorking(loadResumeViewer());
+    viewer = await showWorking(Promise.all([loadResumeViewer(), nextPaint()]).then(([m]) => m), 0);
   } catch {
     if (!closed) onClose();
     return toast("The resume couldn't be loaded. Check your connection and try again.", "error");

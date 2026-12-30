@@ -340,15 +340,16 @@ export const nextPaint = () => new Promise((r) => {
 });
 
 let working = 0;
-/** A thin line at the top while `promise` runs, if it takes long enough to notice. Returns the promise. */
-export function showWorking(promise) {
+/** A thin line at the top while `promise` runs, if it takes long enough to notice (0: at once). Returns the promise. */
+export function showWorking(promise, after = 120) {
   let shown = false;
-  const timer = setTimeout(() => {
+  const show = () => {
     shown = true;
     working++;
     // inside an open window, or it would be behind it
     if (!document.querySelector(".working")) (document.querySelector("dialog[open]") || document.body).append(h("div.working", { role: "progressbar", "aria-label": "Loading" }));
-  }, 120);
+  };
+  const timer = after ? setTimeout(show, after) : show();
   const done = () => {
     clearTimeout(timer);
     if (shown && !--working) document.querySelector(".working")?.remove();
