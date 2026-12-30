@@ -2,15 +2,15 @@
 
 A mobile-first portfolio with projects, a blog and a printable resume, edited right on the page and saved to your own GitHub. Rendered entirely in the browser. Pure HTML, CSS and JavaScript: no framework, no build step, no runtime dependencies.
 
-![Home page](docs/screenshots/home.png)
+![Home page](public/assets/images/screenshots/home.png)
 
 ## Screenshots
 
 **A portfolio** (the built-in example). The photo overlaps the banner, with your details, actions and profile links beside it.
 
-![A portfolio](docs/screenshots/portfolio.png)
+![A portfolio](public/assets/images/screenshots/portfolio.png)
 
-<p align="center"><strong>Editing in place, on a phone</strong><br><img src="docs/screenshots/editing-mobile.png" alt="Edit mode on a phone" width="300"></p>
+<p align="center"><strong>Editing in place, on a phone</strong><br><img src="public/assets/images/screenshots/editing-mobile.png" alt="Edit mode on a phone" width="300"></p>
 
 ## Features
 
@@ -237,7 +237,7 @@ Cloudflare Pages serves `public/index.html` for every route that isn't a file (S
 
 ## Project structure
 
-The layout follows the [TwOP Architecture](https://github.com/hamuda8/TwOP-Architecture) vanilla template. There is no private origin (backend): everything is the static public origin.
+The layout follows the [TwOP Architecture](https://github.com/hamuda8/TwOP-Architecture) vanilla template. Everything visitors see is the static public origin, `public/`. The private origin (backend) is only `functions/`: GitHub sign-in, embed lookups, link previews and RSS. Cloudflare Pages needs that folder at the root, not in `public/`.
 
 ```
 public/                       Static public origin (Cloudflare Pages output)
@@ -267,7 +267,9 @@ public/                       Static public origin (Cloudflare Pages output)
 │       blog · home · status · animations · editor (dialogs, shared) · account · ui
 │       landing (.css). Loaded on demand: edit.css, ai.css
 └── assets/
-    ├── images/               logo.svg (logo + favicon) …
+    ├── images/               logo.svg (logo + favicon) · screenshots/ (this README's)
+    └── themes/               previews of our themes
+functions/                    Server code (Cloudflare Pages Functions); its secrets are set in Cloudflare
 docs/DATA.md                  Where the data lives, and the rules for changing it
 tests/                        node --test (fixtures/ is test-only data)
 tools/dev-server.mjs          Local server with the same SPA fallback as Cloudflare
@@ -279,7 +281,7 @@ wrangler.toml                 Pages settings (output dir: ./public)
 
 The unfinished AI assistant lives in `experimental/`, outside `public/`, so it is not deployed.
 
-**TwOP's "no logic bleed" rule:** TwOP says secrets never go in `public/`. The only key here is the optional Google Drive browser key, which is public by design and must be locked to your domain (see above). Anything truly secret would need a private origin.
+**TwOP's "no logic bleed" rule:** TwOP says secrets never go in `public/`. The only key here is the optional Google Drive browser key, which is public by design and must be locked to your domain (see above). The GitHub sign-in secret is only read in `functions/`, from Cloudflare's settings.
 
 ## License
 
