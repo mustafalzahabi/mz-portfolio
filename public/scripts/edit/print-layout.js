@@ -4,9 +4,8 @@
 //
 // The preview is the printed page: the document's print rules apply on screen
 // and its screen-only rules don't; paper, orientation, margins and scale are
-// the ones print uses (@page and zoom); and the sheets break where print will,
-// because the breaks shown on screen become the printed ones (beforeprint turns
-// each pushed block into a page break, every block is kept whole).
+// the ones print uses (@page and zoom); and print breaks where the sheets do,
+// because each block that starts a sheet is a page break on paper (print-pages.js).
 //
 // Click a block on the page to start it on a new page, keep it with the next
 // block, hide it on paper, or pull it back onto the page before (everything is
@@ -20,15 +19,16 @@ import { ICONS } from "../icons.js";
 import { dropdown } from "../account.js";
 import { rbButton, rbGroup } from "./ribbon.js";
 import { editPopover, closePopover } from "./popover.js";
-import { paginate, themeUnits, GAP } from "./paginate.js";
+import { GAP } from "./paginate.js";
+import { blocksOf, layPages, clearPages, fitWide, steadyColumns, SLACK } from "./print-pages.js";
 import { cleanPrintFlags } from "../config.js";
 
 /** Paper at 96 px per inch. */
 export const PAPER = {
   letter: { label: "Letter", note: "8.5 × 11 in", w: 816, h: 1056, css: "letter" },
-  a4: { label: "A4", note: "210 × 297 mm", w: 794, h: 1123, css: "A4" },
+  a4: { label: "A4", note: "210 × 297 mm", w: 793.7, h: 1122.5, css: "A4" },
   legal: { label: "Legal", note: "8.5 × 14 in", w: 816, h: 1344, css: "legal" },
-  a5: { label: "A5", note: "148 × 210 mm", w: 559, h: 794, css: "A5" },
+  a5: { label: "A5", note: "148 × 210 mm", w: 559.4, h: 793.7, css: "A5" },
 };
 export const ORIENT = {
   portrait: { label: "Portrait", note: "Tall pages" },
@@ -50,6 +50,7 @@ export const NUMBERS = {
 };
 const SCALES = [100, 95, 90, 85, 80, 75, 70];
 const MIN_SCALE = 50;
+const MARK_ROOM = 24; // a margin smaller than this (px) has no room for numbers or a title
 const SIDES = ["top", "right", "bottom", "left"];
 
 const clampIn = (v, def) => {
@@ -82,31 +83,52 @@ const marginsPx = (l) => ({ t: px(l.margins.top), r: px(l.margins.right), b: px(
 const presetOf = (l) => Object.keys(MARGINS).find((k) => MARGINS[k].m.every((v, i) => v === l.margins[SIDES[i]])) || "custom";
 const inches = (n) => `${n} in`;
 
-/** Print rules apply on screen, screen-only rules don't: the preview shows the printed page. */
-export function emulatePrint(doc) {
-  const map = (text) => text.split(",").map((q) => {
-    const s = q.trim();
-    if (/\bprint\b/i.test(s)) return s.replace(/\b(only\s+)?print\b/i, "all");
-    if (/\bscreen\b/i.test(s)) return "not all";
-    return s;
+const mediaWas = new WeakMap(); // each rule's media as the document wrote it
+/** A width condition, true or false on this paper (null: not one). */
+function widthHolds(cond, width) {
+  const m = cond.match(/^\(\s*(min|max)-width\s*:\s*([\d.]+)(px|em|rem)\s*\)$/i) || cond.match(/^\(\s*width\s*([<>])=?\s*([\d.]+)(px|em|rem)\s*\)$/i);
+  if (!m) return null;
+  const v = Number(m[2]) * (m[3].toLowerCase() === "px" ? 1 : 16);
+  return /max|</i.test(m[1]) ? width <= v : width >= v;
+}
+/** A media query as print sees it, on paper `width` px wide: print rules apply, screen-only ones don't. */
+export function printMedia(text, width = 0) {
+  return text.split(",").map((q) => {
+    let s = q.trim();
+    if (/\bprint\b/i.test(s)) s = s.replace(/\b(only\s+)?print\b/i, "all");
+    else if (/\bscreen\b/i.test(s)) return "not all";
+    if (!width || /^not\b/i.test(s)) return s;
+    // the paper's width, not the window's: print measures the page without its margins, the preview with them
+    const parts = s.split(/\s+and\s+/i);
+    const holds = parts.map((x) => widthHolds(x, width));
+    if (holds.includes(false)) return "not all";
+    return parts.filter((_, i) => holds[i] === null).join(" and ") || "all";
   }).join(", ");
-  const walk = (rules) => {
-    for (const r of rules) {
-      if (r.media && r.cssRules && typeof r.conditionText === "string") {
-        const t = map(r.media.mediaText);
-        if (t !== r.media.mediaText) r.media.mediaText = t;
+}
+
+/** Print rules apply on screen, screen-only rules don't: the preview shows the printed page. */
+export function emulatePrint(doc, width = 0) {
+  const set = (owner, media) => {
+    if (!mediaWas.has(owner)) mediaWas.set(owner, media.mediaText);
+    const t = printMedia(mediaWas.get(owner), width);
+    if (t !== media.mediaText) media.mediaText = t;
+  };
+  const walk = (parent) => {
+    for (let i = parent.cssRules.length - 1; i >= 0; i--) {
+      const r = parent.cssRules[i];
+      if (r.type === 6) { // the document's own @page: the paper and margins are chosen here
+        parent.deleteRule(i);
+        continue;
       }
-      if (r.cssRules) walk(r.cssRules);
+      if (r.media && r.cssRules) set(r, r.media);
+      if (r.cssRules && !r.selectorText) walk(r);
     }
   };
   for (const sheet of doc.styleSheets) {
     if (sheet.ownerNode?.dataset?.mzPrint) continue;
     try {
-      if (sheet.media?.mediaText) {
-        const t = map(sheet.media.mediaText);
-        if (t !== sheet.media.mediaText) sheet.media.mediaText = t;
-      }
-      walk(sheet.cssRules);
+      if (sheet.media?.mediaText) set(sheet, sheet.media);
+      walk(sheet);
     } catch { /* a stylesheet from elsewhere: left as it is */ }
   }
 }
@@ -131,32 +153,50 @@ export function blockKeys(units) {
 /** Flags per block: b = starts a new page, k = keeps with the next block, x = hidden on paper. */
 export const cleanFlags = cleanPrintFlags;
 
-/** The page's own print style: paper, margins, scale, numbers, the running title and each block's choices. */
+/** On paper only: the sheet, its numbers and running title, and a page break before each marked block. */
 function printCss(l, { header = "", font = "9pt system-ui, sans-serif" } = {}) {
   const s = sheetOf(l);
   const m = marginsPx(l);
-  const box = (where, content) => `@${where} { content: ${content}; font: ${font}; color: dimgray; }`;
-  const numbers = {
-    center: box("bottom-center", 'counter(page) " / " counter(pages)'),
-    of: box("bottom-center", '"Page " counter(page) " of " counter(pages)'),
-    right: box("bottom-right", "counter(page)"),
-  }[l.numbers] || "";
-  const top = l.header && header ? box("top-center", JSON.stringify(header)) : "";
-  return `@page { size: ${s.css} ${l.orient}; margin: ${m.t}px ${m.r}px ${m.b}px ${m.l}px; ${numbers} ${top} }
+  const box = (where, content, at = "") => `@${where} { content: ${content}; font: ${font}; color: dimgray; ${at} }`;
+  const low = `vertical-align: bottom; padding-bottom: ${Math.max(0, m.b / 2 - 7)}px;`; // the middle of the margin, as in the preview
+  const numbers = (m.b >= MARK_ROOM && {
+    center: box("bottom-center", 'counter(page) " / " counter(pages)', low),
+    of: box("bottom-center", '"Page " counter(page) " of " counter(pages)', low),
+    right: box("bottom-right", "counter(page)", low),
+  }[l.numbers]) || "";
+  const top = l.header && header && m.t >= MARK_ROOM ? box("top-center", JSON.stringify(header)) : "";
+  // the preview fills the sheet down to its margin; paper lets a line run into it (not over the numbers)
+  const spare = Math.max(0, Math.min(SLACK, numbers ? m.b / 2 - 7 : m.b));
+  return `@page { size: ${s.css} ${l.orient}; margin: ${m.t}px ${m.r}px ${m.b - spare}px ${m.l}px; ${numbers} ${top} }
 ${top ? "@page :first { @top-center { content: none; } }" : ""}
-html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { zoom: ${l.scale / 100}; }
-[data-mz-unit] { break-inside: avoid; }
-[data-mz-hide] { display: none !important; }
-[data-mz-break], [data-mz-auto] { break-before: page !important; }
-[data-mz-keep] { break-after: avoid !important; }`;
+html { width: ${s.w - m.l - m.r}px !important; padding: 0 !important; } /* 1 px more than the preview: a line may only get shorter on paper */
+html, body { overflow-x: clip !important; } /* or Chrome shrinks every page to fit what sticks out unseen */
+* { break-before: auto !important; break-after: auto !important; break-inside: auto !important; }
+[data-pg] { break-before: page !important; margin-top: 0 !important; }
+[data-mz-top] { margin-top: 0 !important; }
+[data-mz-end] { margin-bottom: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; }
+[data-mz-gap] { display: none !important; }`;
 }
 
-/** On screen only: the sheet's width and side margins, as print lays them out. */
+/** On screen only: the sheet's width and margins, and each marked block pushed onto its sheet. */
 function simCss(l) {
   const s = sheetOf(l);
   const m = marginsPx(l);
-  return `html { box-sizing: border-box; width: ${s.w}px; margin: 0; padding: ${m.t}px ${m.r}px 0 ${m.l}px; background: white; overflow: hidden; }`;
+  return `html { width: ${s.w}px !important; padding: ${m.t}px ${m.r + 1}px 0 ${m.l}px !important; overflow: hidden !important; }
+[data-pg] { margin-top: var(--mz-push, 0px) !important; }
+[data-mz-gap], [data-mz-gap] td { border: 0 !important; padding: 0 !important; background: none !important; }`;
+}
+
+/** On both: letters measured the same way on screen and on paper, so lines wrap at the same words. */
+function bothCss(l) {
+  return `html { box-sizing: border-box !important; margin: 0 !important; min-width: 0 !important; max-width: none !important; background: white; text-rendering: geometricPrecision; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html, body { height: auto !important; min-height: 0 !important; }
+body { zoom: calc(${l.scale / 100} * var(--mz-wide, 1)); }
+thead { display: table-row-group; }
+[data-mz-cols] { display: flex !important; flex-wrap: nowrap !important; align-items: flex-start !important; }
+[data-mz-cols]::before, [data-mz-cols]::after { display: none !important; }
+[data-mz-col] { flex: 0 0 auto !important; box-sizing: border-box !important; width: var(--mz-w) !important; }
+[data-mz-hide] { display: none !important; }`;
 }
 
 /**
@@ -197,20 +237,16 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
     units = [];
     starts = [];
     if (!doc) return false;
-    emulatePrint(doc);
-    units = themeUnits(doc);
+    clearPages(doc.body);
+    const l = L();
+    style("mz-print-both", bothCss(l));
+    style("mz-print-sim", simCss(l), "screen");
+    emulatePrint(doc, sheetOf(l).w);
+    const m = marginsPx(l);
+    units = blocksOf(doc.body, sheetOf(l).h - m.t - m.b);
     blockKeys(units).forEach((k, i) => { units[i].dataset.mzUnit = k; });
-    const win = doc.defaultView;
-    // print breaks where the preview does: each pushed block starts its page
-    win.addEventListener("beforeprint", () => doc.querySelectorAll("[data-pg]").forEach((x) => {
-      x.style.marginTop = "";
-      delete x.dataset.pg;
-      x.dataset.mzAuto = "1";
-    }));
-    win.addEventListener("afterprint", () => {
-      doc.querySelectorAll("[data-mz-auto]").forEach((x) => delete x.dataset.mzAuto);
-      layout();
-    });
+    // the theme's fonts can arrive after the page: the lines wrap again, so the sheets do too
+    doc.fonts?.addEventListener("loadingdone", () => layout());
     doc.querySelectorAll("img").forEach((img) => !img.complete && img.addEventListener("load", () => layout(), { once: true }));
     if (selected && !units.some((u) => u.dataset.mzUnit === selected)) selected = "";
     return true;
@@ -239,30 +275,30 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
     const m = marginsPx(l);
     const period = sheet.h + GAP;
     if (doc) {
-      style("mz-print-layout", printCss(l, { header: header(), font }));
+      emulatePrint(doc, sheet.w);
+      style("mz-print-both", bothCss(l));
       style("mz-print-sim", simCss(l), "screen");
+      style("mz-print-paper", printCss(l, { header: header(), font }), "print");
       const fl = F();
       for (const u of units) {
         const f = fl[u.dataset.mzUnit] || {};
-        attr(u, "data-mz-break", f.b);
-        attr(u, "data-mz-keep", f.k);
         attr(u, "data-mz-hide", f.x);
       }
       const shown = units.filter((u) => !u.hasAttribute("data-mz-hide"));
-      const after = new Map(shown.map((u, i) => [u, shown[i + 1]]));
-      const heightOf = (el) => {
-        const r = el.getBoundingClientRect();
-        const next = (isHeading(el) || el.hasAttribute("data-mz-keep")) && after.get(el);
-        return next ? Math.max(r.height, next.getBoundingClientRect().bottom - r.top) : r.height;
-      };
-      const topOf = (el) => el.getBoundingClientRect().top + doc.defaultView.scrollY;
-      pages = paginate(shown, topOf, { marginTop: m.t, marginBottom: m.b, pageH: sheet.h, heightOf, forced: (u) => u.hasAttribute("data-mz-break"), zoom: l.scale / 100 });
-      starts = [];
-      for (const u of shown) {
-        if (!u.getClientRects().length) continue;
-        const k = Math.floor((topOf(u) + 1) / period);
-        if (!starts[k]) starts[k] = u;
-      }
+      clearPages(doc.body);
+      const root = doc.documentElement;
+      root.style.removeProperty("--mz-wide");
+      const wide = fitWide(doc.body, shown, sheet.w - m.r - 1);
+      if (wide < 1) root.style.setProperty("--mz-wide", String(wide));
+      steadyColumns(doc.body, (l.scale / 100) * wide);
+      const has = (which) => (u) => !!fl[u.dataset.mzUnit]?.[which];
+      const laid = layPages(doc.body, shown, { pageH: sheet.h, marginTop: m.t, marginBottom: m.b, zoom: (l.scale / 100) * wide, forced: has("b"), keep: has("k") });
+      pages = laid.pages;
+      // a sheet that goes on with a block begun on the one before has nothing to pull back
+      starts = laid.starts.map((u, k) => {
+        const block = u?.closest("[data-mz-unit]");
+        return block && pageOf(block) === k ? block : null;
+      });
     } else pages = 1;
     if (measure) return pages;
     draw(l, sheet, m, period);
@@ -289,8 +325,8 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
       if (k) paper.appendChild(h("div.ed-re-gap", { style: { top: `${(top - GAP) * scale}px`, height: `${GAP * scale}px` } }));
       const mark = (y, text, cls = "") => paper.appendChild(h(`div.ed-pl-mark${cls}`, { style: { top: `${(top + y) * scale}px`, fontSize: markFont, paddingInline: `${m.l * scale}px ${m.r * scale}px` } }, text));
       const num = { center: `${k + 1} / ${pages}`, of: `Page ${k + 1} of ${pages}`, right: String(k + 1) }[l.numbers];
-      if (num && m.b >= 24) mark(sheet.h - m.b / 2 - 6, num, l.numbers === "right" ? ".is-right" : "");
-      if (l.header && k && header() && m.t >= 24) mark(m.t / 2 - 6, header());
+      if (num && m.b >= MARK_ROOM) mark(sheet.h - m.b / 2 - 6, num, l.numbers === "right" ? ".is-right" : "");
+      if (l.header && k && header() && m.t >= MARK_ROOM) mark(m.t / 2 - 6, header());
       if (k && editable && doc) paper.appendChild(breakBar(k, top));
     }
     Object.assign(frame.style, { width: `${sheet.w}px`, height: `${total}px`, transform: `scale(${scale})` });
@@ -306,7 +342,7 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
   /** In the gap before sheet k: what starts it, and the way to put it back on the sheet before. */
   function breakBar(k, top) {
     const u = starts[k];
-    const forced = u?.hasAttribute("data-mz-break");
+    const forced = !!u && !!(F()[u.dataset.mzUnit] || {}).b;
     const name = u ? snippet(u, 28) : "";
     const act = (label, title, onclick) => h("button.ed-pl-bar-btn", { type: "button", title, onclick }, label);
     return h("div.ed-pl-bar", { style: { top: `${(top - GAP / 2) * scale}px` } },
@@ -570,6 +606,13 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
     get sheet() { return sheetOf(L()); },
     fitTo,
     shrinkOnePage,
+    /** Prints it, once its fonts and pictures are here (at most 3 s: a slow one doesn't hold it up). */
+    async print() {
+      const waits = doc ? [doc.fonts?.ready, ...[...doc.images].filter((i) => !i.complete).map((i) => new Promise((r) => { i.onload = i.onerror = r; }))] : [];
+      await Promise.race([Promise.all(waits), new Promise((r) => { setTimeout(r, 3000); })]);
+      if (doc) layout();
+      frame.contentWindow?.print();
+    },
     /** Pages as print makes them, for a page that isn't shown (the status bar's count). */
     measureOnly: (s) => layout(s, { measure: true }),
   };

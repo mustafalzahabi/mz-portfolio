@@ -55,12 +55,6 @@ export function paginate(units, topOf, { margin = 0, marginTop = margin, marginB
   return Math.max(1, Math.ceil((bottom + marginBottom) / period));
 }
 
-/** The leaf blocks of a themed resume (headings keep with what follows). */
-export function themeUnits(doc) {
-  const sel = "h1, h2, h3, h4, h5, h6, p, li, tr, img, figure, blockquote, pre, dt, dd";
-  return [...doc.body.querySelectorAll(sel)].filter((el) => !el.parentElement.closest("li, p, blockquote, pre, figure, tr, dd"));
-}
-
 /** A heading's height counts the block after it, so it never ends a sheet alone. */
 export function withNext(el) {
   const r = el.getBoundingClientRect();

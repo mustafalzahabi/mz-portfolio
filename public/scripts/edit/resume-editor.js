@@ -1046,7 +1046,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   const navToggleRail = win.railBtn;
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
-    frame.contentWindow?.print();
+    await printLayout.print();
   };
   const clip = {
     cut: () => document.execCommand("cut"),
@@ -1376,7 +1376,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
       const view = h("div.ed-doc-thumb-view", { style: { width: `${sheet.w}px`, height: `${n * (sheet.h + GAP)}px`, transform: `scale(${s}) translateY(${-k * (sheet.h + GAP)}px)` } });
       // the preview's page as it prints (its print rules apply again: they don't come with the HTML)
       if (inPreview) view.appendChild(h("iframe", { srcdoc: html, sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true", title: "", style: { width: `${sheet.w}px`, height: `${n * (sheet.h + GAP)}px` },
-        onload: (e) => { try { emulatePrint(e.target.contentDocument); } catch { /* not readable */ } } }));
+        onload: (e) => { try { emulatePrint(e.target.contentDocument, sheet.w); } catch { /* not readable */ } } }));
       else view.appendChild(k === n - 1 ? source : source.cloneNode(true));
       return h("button.ed-doc-thumb", { type: "button", dataset: { k: String(k) }, "aria-label": `Page ${k + 1}`, onclick: () => goToSheet(k) },
         h("span.ed-doc-thumb-paper", { style: { width: `${THUMB_W}px`, height: `${Math.round(sheet.h * s)}px` } }, view),
@@ -1538,7 +1538,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     e.preventDefault();
     if (id === "undo") undo();
     else if (id === "redo") redo();
-    else if (id === "print") mode === "preview" ? frame.contentWindow?.print() : setMode("preview"); // again in the preview, it prints
+    else if (id === "print") mode === "preview" ? printLayout.print() : setMode("preview"); // again in the preview, it prints
     else if (id === "save") onSaveDraft?.();
     else if (id === "publish") onPublish?.();
   });

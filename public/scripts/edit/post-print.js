@@ -158,9 +158,7 @@ ${markdownToHtml(p.body || "")}
     shows.push(show);
     return menu;
   };
-  const printNow = () => {
-    try { frame.contentWindow.print(); } catch { window.print(); }
-  };
+  const printNow = () => pl.print();
   const [pageSetup, fit, breaks, headFoot] = pl.groups;
   const groups = [
     rbGroup("Print", rbButton("print", "Print / PDF", printNow, { big: true, keep: false, title: "Print, or save as a PDF from the print dialog" })),

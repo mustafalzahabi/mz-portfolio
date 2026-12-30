@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeConfig, cleanPrintFlags } from "../public/scripts/config.js";
+import { printMedia } from "../public/scripts/edit/print-layout.js";
 
 const layoutOf = (layout) => normalizeConfig({ "mz-portfolio-config": { resume: { layout } } });
 
@@ -37,4 +38,16 @@ test("cleanPrintFlags ignores anything that isn't an object of flags", () => {
 test("at most 400 blocks per theme are kept", () => {
   const many = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`k${i}`, { b: 1 }]));
   assert.equal(Object.keys(cleanPrintFlags(many)).length, 400);
+});
+
+test("printMedia: print rules apply, screen-only ones don't, and widths are the paper's", () => {
+  assert.equal(printMedia("print"), "all");
+  assert.equal(printMedia("only print and (color)"), "all and (color)");
+  assert.equal(printMedia("screen and (max-width: 600px)"), "not all");
+  assert.equal(printMedia("(max-width: 640px)", 816), "not all");
+  assert.equal(printMedia("(max-width: 640px)", 559), "all");
+  assert.equal(printMedia("(min-width: 48em)", 816), "all");
+  assert.equal(printMedia("(width >= 48em)", 559), "not all");
+  assert.equal(printMedia("print, (min-width: 9999px)", 816), "all, not all");
+  assert.equal(printMedia("(prefers-color-scheme: dark) and (min-width: 400px)", 816), "(prefers-color-scheme: dark)");
 });
