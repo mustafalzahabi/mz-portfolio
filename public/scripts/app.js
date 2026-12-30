@@ -13,7 +13,7 @@ import { repairSession } from "./github.js";
 import { initTheme, setOwnerDefault } from "./theme.js";
 import { normalizeConfig, applyStyleConfig, resetStyleConfig, AI_ENABLED } from "./config.js";
 import { collectPortfolioData, localDevPosts } from "./data.js";
-import { postPath, seriesSlug } from "./posts.js";
+import { postPath, seriesSlug, listQuery } from "./posts.js";
 import { checkOnVisit } from "./subscriptions.js";
 import { syncFollows } from "./follow-sync.js";
 import { buildViewModel } from "./merge.js";
@@ -341,7 +341,7 @@ function ensureShell(kind, active) {
     kind === "profile"
       ? [buildHeader(vm, config, c), buildTabs(vm, config, c, active)]
       : kind === "post"
-        ? [buildPageBar(vm, config, c, { backHref: `${state.base}/blog`, backLabel: config.text.tabs.blog || "Blog" })]
+        ? [buildPageBar(vm, config, c, { backHref: `${state.base}/blog${listQuery("", state.blogState)}`, backLabel: config.text.tabs.blog || "Blog" })]
         : [buildPageBar(vm, config, c, { backHref: `${state.base}#projects`, backLabel: "Projects" })];
 
   app.replaceChildren(
@@ -441,7 +441,11 @@ function renderSub(sub) {
 
   if (sub.name === "blog" && blogOn) {
     const fresh = state.page !== "blog";
-    showView("blog", buildBlogList(vm, config, ctx(), state.blogState), `${config.text.tabs.blog || "Blog"} — ${vm.basics.name}`);
+    const { tag, page } = state.blogState;
+    const list = buildBlogList(vm, config, ctx(), state.blogState); // reads the tag and the page from the address
+    if (state.blogState.tag !== tag) state.blogScroll = 0; // another list, from its top
+    if (state.blogState.tag !== tag || state.blogState.page !== page) state.page = null; // a tag on a card: the same page, another list
+    showView("blog", list, `${config.text.tabs.blog || "Blog"} — ${vm.basics.name}`);
     restoreBlogScroll(fresh);
   } else if (sub.name === "tab") {
     // Link tabs have no page, except while editing (where they're set up)

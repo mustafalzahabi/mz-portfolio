@@ -12,7 +12,7 @@ import { h, svgIcon, formatDate, formatDateRange, copyText, downloadFile, toast,
 import { markdownToHtml, markdownToText } from "./markdown.js";
 import { resolveEmbed } from "./embed.js";
 import { highlightBlocks, tokenizeCode, languageOf } from "./highlight.js";
-import { postPath, seriesSlug } from "./posts.js";
+import { postPath, seriesSlug, seriesOf, listQuery } from "./posts.js";
 import * as subs from "./subscriptions.js";
 import { ICONS, networkIcon, logoImg } from "./icons.js";
 import { findProfile, isRepoHidden } from "./merge.js";
@@ -52,8 +52,13 @@ function tagList(items, className = "tag", field = null, { languageColors = true
   }));
 }
 
-/** Blog tags are topics, not tech stacks: never language-colored. */
-const postTags = (tags) => tagList(tags, "tag", null, { languageColors: false });
+/** Blog tags are topics, not tech stacks: never language-colored. Each opens the posts that share it. */
+function postTags(tags, base) {
+  const list = tags.filter(Boolean);
+  if (!list.length) return null;
+  return h("ul.tags", { role: "list" }, list.map((t) =>
+    h("li.tag.is-link", h("a", { href: `${base}/blog${listQuery("", { tag: t })}`, title: `Posts tagged ${t}` }, t))));
+}
 
 /** Generic timeline/card entry used by work, volunteer, education, awards, … */
 function entryCard({ title, subtitle, subtitleUrl, when, location, summary, highlights, tags, link, linkLabel, extra, fields = {} }) {
@@ -917,15 +922,6 @@ export function buildFooter(vm, cfg, ctx) {
 const seriesHref = (base, series) => `${base}/blog/${encodeURIComponent(seriesSlug(series))}`;
 const postUrl = (base, post) => `${base}/blog/${postPath(post).split("/").map(encodeURIComponent).join("/")}`;
 
-/** The current address with ?page=N (page 1 drops it), other parameters kept. */
-function withPage(n) {
-  const params = new URLSearchParams(location.search);
-  if (n > 1) params.set("page", String(n));
-  else params.delete("page");
-  const qs = params.toString().replace(/=(?=&|$)/g, "");
-  return `${location.pathname}${qs ? `?${qs}` : ""}`;
-}
-
 /**
  * One "Follow" button, no account needed. It turns on notifications, which
  * read the blog's RSS feed in this browser (see subscriptions.js); where that
@@ -1026,44 +1022,62 @@ function postThumb(post, seed) {
 export function buildBlogList(vm, cfg, ctx, state = { query: "", tag: "", page: 1 }) {
   const wrap = h("section.blog", { "aria-labelledby": "blog-title" });
   wrap.appendChild(h("div.blog-head", h("h2.section-title", { id: "blog-title" }, cfg.text.tabs.blog || "Blog"), followButton(vm, ctx, { compact: true })));
+  const allSeries = state.series ? [] : seriesOf(vm.posts);
+  if (!state.series) {
+    wrap.appendChild(h("p.post-meta.blog-count", [plural(vm.posts.length, "post"), allSeries.length && plural(allSeries.length, "series", "series")].filter(Boolean).join(" · ")));
+  }
 
   // Most-used tags first, so the useful filters come before the long tail
+  const pool = state.series ? vm.posts.filter((p) => p.series === state.series) : vm.posts;
   const tagCount = new Map();
-  for (const t of vm.posts.flatMap((p) => p.tags)) tagCount.set(t, (tagCount.get(t) || 0) + 1);
+  for (const t of pool.flatMap((p) => [...new Set(p.tags)])) tagCount.set(t, (tagCount.get(t) || 0) + 1);
   const allTags = [...tagCount.keys()].sort((a, b) => tagCount.get(b) - tagCount.get(a) || a.localeCompare(b));
   const controls = h("div.blog-controls");
   const results = h("div.blog-results", { "aria-live": "polite" });
 
-  if (cfg.blog.search) {
-    const input = h("input.input", { type: "search", placeholder: "Search posts", "aria-label": "Search posts", value: state.query });
+  // The tag and the page live in the address (?tag=essays&page=2), so refresh, share and Back keep them
+  const asked = new URLSearchParams(location.search);
+  const askedTag = (asked.get("tag") || "").toLowerCase();
+  const tagBefore = state.tag;
+  state.tag = (cfg.blog.showTags && askedTag && allTags.find((t) => t.toLowerCase() === askedTag)) || "";
+  if (state.tag !== tagBefore) state.query = ""; // a tag's link shows all of its posts
+  const saveAddress = () => history.replaceState(history.state, "", `${location.pathname}${listQuery(location.search, state)}`);
+  const chips = h("div.tag-filter", { role: "group", "aria-label": "Filter by tag" });
+  const pickTag = (tag) => {
+    state.tag = tag;
+    state.page = 1;
+    saveAddress();
+    chips.querySelectorAll(".chip[data-tag]").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.tag === tag)));
+    renderResults();
+  };
+
+  // A few parts of one series need no search or filter
+  const useControls = !state.series || pool.length > 5;
+  let input = null;
+  if (cfg.blog.search && useControls) {
+    input = h("input.input", { type: "search", placeholder: "Search posts", "aria-label": "Search posts", value: state.query });
     input.addEventListener("input", () => {
       state.query = input.value;
       state.page = 1;
-      history.replaceState(history.state, "", withPage(1));
+      saveAddress();
       renderResults(false); // no entrance motion while typing
     });
     controls.appendChild(h("label.search", svgIcon(ICONS.search), input));
   }
-  if (cfg.blog.showTags && allTags.length) {
-    const chips = h("div.tag-filter", { role: "group", "aria-label": "Filter by tag" });
-    const chip = (tag, label) =>
+  if (cfg.blog.showTags && allTags.length && useControls) {
+    const chip = (tag, label, n) =>
       h("button.chip", {
         type: "button",
         "aria-pressed": String(state.tag === tag),
-        onclick: () => {
-          state.tag = tag;
-          state.page = 1;
-          history.replaceState(history.state, "", withPage(1));
-          chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.tag === tag)));
-          renderResults();
-        },
+        "aria-label": n ? `${tag}, ${plural(n, "post")}` : null,
+        onclick: () => pickTag(tag),
         dataset: { tag },
-      }, label);
+      }, label, n ? h("span.chip-count", String(n)) : null);
     chips.appendChild(chip("", "All"));
     // Past a dozen tags, the rest wait behind "More" (always shown if one of them is selected)
     const SHOWN = 12;
     allTags.forEach((t, i) => {
-      const c = chip(t, t);
+      const c = chip(t, t, tagCount.get(t));
       if (i >= SHOWN && t !== state.tag) c.hidden = true;
       chips.appendChild(c);
     });
@@ -1082,17 +1096,21 @@ export function buildBlogList(vm, cfg, ctx, state = { query: "", tag: "", page: 
     controls.appendChild(chips);
   }
   if (controls.children.length) wrap.appendChild(controls);
-  // The page number lives in the address (?page=N), so refresh, share and Back keep it
-  state.page = Math.max(1, Number.parseInt(new URLSearchParams(location.search).get("page"), 10) || 1);
+  const seriesRow = allSeries.length
+    ? h("nav.series-list", { "aria-label": "Series" },
+        h("span.series-list-label", svgIcon(ICONS.layers), "Series"),
+        allSeries.map((s) => h("a.chip", { href: seriesHref(ctx.base, s.name), "aria-label": `${s.name}, ${plural(s.count, "part")}` }, s.name, h("span.chip-count", plural(s.count, "part")))))
+    : null;
+  if (seriesRow) wrap.appendChild(seriesRow);
+  state.page = Math.max(1, Number.parseInt(asked.get("page"), 10) || 1);
   wrap.appendChild(results);
 
   function renderResults(animate = true) {
     results.dataset.anim = animate ? "1" : "0";
     const q = state.query.trim().toLowerCase();
-    const filtered = vm.posts.filter(
+    const filtered = pool.filter(
       (p) =>
         (!state.tag || p.tags.includes(state.tag)) &&
-        (!state.series || p.series === state.series) &&
         (!q || `${p.title} ${p.description} ${p.tags.join(" ")} ${p.body}`.toLowerCase().includes(q)),
     );
     // Every post is its own row (already newest first, series parts in order)
@@ -1106,18 +1124,27 @@ export function buildBlogList(vm, cfg, ctx, state = { query: "", tag: "", page: 
 
     results.replaceChildren();
     if (state.series) {
-      const all = vm.posts.filter((p) => p.series === state.series);
       results.appendChild(h("div.series-head",
         h("div",
           h("p.post-series", "Series"),
           h("h3.series-name", state.series),
-          h("p.post-meta", `${all.length} parts · ${all.reduce((n, p) => n + readingTime(p.body), 0)} min read`)),
+          h("p.post-meta", `${plural(pool.length, "part")} · ${pool.reduce((n, p) => n + readingTime(p.body), 0)} min read`)),
         h("a.btn.btn-ghost", { href: `${ctx.base}/blog` }, "All posts")));
     }
-    if (!slice.length) {
-      results.appendChild(h("p.empty", "No posts match."));
-      return;
+    const filtering = Boolean(q || state.tag);
+    if (seriesRow) seriesRow.hidden = filtering;
+    if (filtering) {
+      const what = [state.tag && `tagged “${state.tag}”`, q && `matching “${state.query.trim()}”`].filter(Boolean).join(" and ");
+      results.appendChild(h("div.blog-found",
+        h("p", `${items.length ? plural(items.length, "post") : "No posts"} ${what}`),
+        h("button.link-btn", { type: "button", onclick: () => {
+          state.query = "";
+          if (input) input.value = "";
+          pickTag("");
+          (input || chips.querySelector(".chip"))?.focus({ preventScroll: true });
+        } }, "Clear")));
     }
+    if (!slice.length) return;
     const href = (p) => postUrl(ctx.base, p);
     const list = h("div.post-list");
     // Archive: month headings, once the posts span more than one month
@@ -1155,7 +1182,7 @@ export function buildBlogList(vm, cfg, ctx, state = { query: "", tag: "", page: 
       }
       if (excerpt) bodyEl.appendChild(h("p.post-excerpt", markMatches(excerpt, q)));
       if (cfg.blog.showTags) {
-        const tl = postTags(post.tags);
+        const tl = postTags(post.tags, ctx.base);
         if (tl) bodyEl.appendChild(tl);
       }
       card.appendChild(bodyEl);
@@ -1171,7 +1198,7 @@ export function buildBlogList(vm, cfg, ctx, state = { query: "", tag: "", page: 
         pager.appendChild(
           h("button.chip", { type: "button", "aria-current": i === state.page ? "page" : null, onclick: () => {
             state.page = i;
-            history.replaceState(history.state, "", withPage(i));
+            saveAddress();
             renderResults();
             wrap.scrollIntoView({ behavior: "smooth", block: "start" });
           } }, String(i)),
@@ -1204,7 +1231,7 @@ export function buildBlogPost(post, vm, cfg, ctx) {
       h("button.icon-btn.post-copy", { type: "button", "aria-label": "Copy link to this post", title: "Copy link", onclick: async () => toast((await copyText(location.href)) ? "Link copied" : "Couldn't copy") }, svgIcon(ICONS.link)),
       post.url ? h("a.icon-btn.post-copy", { href: post.url, "aria-label": "View the source of this post", title: "Source" }, svgIcon(ICONS.external)) : null),
   );
-  const tl = cfg.blog.showTags ? postTags(post.tags) : null;
+  const tl = cfg.blog.showTags ? postTags(post.tags, ctx.base) : null;
   if (tl) head.appendChild(tl);
   // Everything in the reading column; the contents (if any) sit beside it
   const main = h("div.post-main", head);
