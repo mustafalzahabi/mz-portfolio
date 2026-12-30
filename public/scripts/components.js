@@ -471,12 +471,13 @@ export function buildPageBar(vm, cfg, ctx, { backHref, backLabel }) {
   return bar;
 }
 
-/** Your avatar menu (or "Sign in"), in the page's own top row (never floating over content). */
+/** Your avatar menu (an empty avatar when signed out), in the page's own top row (never floating over content). */
 function signedInMenu(vm, ctx) {
   const user = session()?.user;
   if (ctx.embedded) return null;
-  // on your own portfolio, the page has its own Edit button (edit/mode.js)
-  return accountMenu({ user, edit: !storage()?.owns(vm.source), items: [{ label: "mz-portfolio home", icon: "globe", href: ctx.homeHref }] });
+  // on your own portfolio, or one you're trying out, the page has its own Edit button (edit/mode.js)
+  const edit = user ? !storage()?.owns(vm.source) : vm.source.type !== "preview";
+  return accountMenu({ user, quiet: true, edit, items: [{ label: "mz-portfolio home", icon: "globe", href: ctx.homeHref }] });
 }
 
 function factRow(label, value) {

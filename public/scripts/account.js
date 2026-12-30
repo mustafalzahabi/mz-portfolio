@@ -313,11 +313,27 @@ export function signInOptions(returnPath = location.pathname + location.search) 
 }
 
 /**
- * Signed out: "Sign in", opening the choice of GitHub or Google.
+ * Signed out: "Sign in", opening the choice of GitHub or Google. On a portfolio
+ * (`quiet`), an empty avatar with the same choice in its menu: most people there
+ * are reading someone's page, not signing in.
  * Signed in: the avatar, opening a menu. `items` adds page-specific entries;
  * `edit: false` leaves out the way to the editor, where the page has its own.
  */
-export function accountMenu({ user = session()?.user, items = [], returnPath, edit = true } = {}) {
+export function accountMenu({ user = session()?.user, items = [], returnPath, edit = true, quiet = false } = {}) {
+  if (!user && quiet) {
+    // the address is read when clicked: the same header stays while moving between tabs
+    const signIn = (icon) => () => location.assign(signInOptions(returnPath).find((o) => o.icon === icon).href);
+    return dropdown({
+      button: h("button.account-button", { type: "button" }, h("span.avatar.avatar-empty", { "aria-hidden": "true" }, svgIcon(ICONS.user))),
+      label: "Account: not signed in",
+      items: [
+        ...signInOptions(returnPath).map((o) => ({ label: o.label, icon: o.icon, onclick: signIn(o.icon) })),
+        "sep",
+        edit ? { label: "Create my portfolio", icon: "pencil", href: `${BASE_PATH}edit` } : null,
+        ...items,
+      ],
+    });
+  }
   if (!user) {
     return h("button.btn.btn-ghost.account-signin", { type: "button", onclick: () => openSignIn(returnPath) },
       svgIcon(ICONS.user), h("span", "Sign in"));

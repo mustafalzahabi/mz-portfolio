@@ -20,6 +20,16 @@
   font-weight: 700;
 }
 
+.avatar-empty {
+  background: var(--card);
+  color: var(--color-c);
+}
+
+.avatar-empty .icon svg {
+  width: 18px;
+  height: 18px;
+}
+
 .account {
   position: relative;
 }
