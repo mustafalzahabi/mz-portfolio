@@ -1,6 +1,6 @@
 // ============================================================================
 // FILE NAMES — every file this app keeps in someone's GitHub or Google Drive.
-// private/docs/DATA.md has the whole map: read it before adding, renaming or moving
+// AGENTS.md (Data rules) has the whole map: read it before adding, renaming or moving
 // anything here. Nothing else in the code may invent a file name.
 //
 // PUBLIC, together in one place (the resume gist, or the Drive folder

@@ -1,6 +1,6 @@
 // resume.json belongs to the JSON Resume standard (jsonresume.org), not to us.
 // If one of these fails, the fix is almost never to change the test: read
-// private/docs/DATA.md first.
+// AGENTS.md (Data rules) first.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

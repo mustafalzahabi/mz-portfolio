@@ -1,4 +1,4 @@
-// Which files the app keeps in someone's GitHub and Drive (private/docs/DATA.md).
+// Which files the app keeps in someone's GitHub and Drive (AGENTS.md, Data rules).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 

@@ -1,6 +1,6 @@
 // ============================================================================
 // THE SAVED FORM OF A PORTFOLIO — the only place that turns resume.json into
-// what the app works with, and back. See private/docs/DATA.md.
+// what the app works with, and back. See AGENTS.md, Data rules.
 //
 // resume.json is NOT our format. It is the open JSON Resume standard
 // (https://jsonresume.org/schema), many people had theirs before this app, and
