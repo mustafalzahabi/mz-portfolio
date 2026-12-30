@@ -124,6 +124,8 @@ There is nothing to install or build.
 | When opened | The resume window and its themes, the docs, account settings |
 | Only with AI on | `scripts/ai/`, `ai.css` |
 
+**Offline:** `sw.js` keeps what a visitor needs after one visit. The app asks it to keep the rest (editor, resume window, docs) for people who are signed in or installed it, again after each update, so the installed app's shortcuts work without a connection. Never save a redirected answer as it is: browsers refuse to show one as a page, and Cloudflare Pages redirects every `.html` address.
+
 Use `import()` for anything a visitor may not need. `check.mjs` fails when visitors would load the editor, the AI or the resume themes.
 
 ### GitHub's request limit
@@ -139,7 +141,7 @@ A visitor who isn't signed in gets 60 GitHub API requests an hour, for all portf
 `node private/tools/check.mjs --fix` writes both of these:
 
 - the preload list in `public/index.html`, between `preload:start` and `preload:end`
-- `urlsToCache` in `public/sw.js`
+- the two lists of files kept for offline use in `public/sw.js`: `urlsToCache` (everyone) and `restOfApp` (people who are signed in or installed the app)
 
 **After changing something in `public/`:**
 

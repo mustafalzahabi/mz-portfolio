@@ -131,9 +131,10 @@ export function checkPreloads() {
   return found?.[2] === preloadLinks() ? [] : ["index.html: the preload list is out of date; run node private/tools/check.mjs --fix"];
 }
 
-const CACHE_RE = /(const urlsToCache = \[\n)([\s\S]*?)(\n\];)/;
+const CACHE_RE = /(const urlsToCache = \[\n)([\s\S]*?)(\];)/;
+const REST_RE = /(const restOfApp = \[\n)([\s\S]*?)(\];)/;
 
-/** sw.js pre-caches what a visitor needs offline. The rest is cached when first used. */
+/** sw.js pre-caches what a visitor needs offline. */
 function cacheList() {
   const html = readFileSync(join(PUBLIC, "index.html"), "utf8");
   const versioned = (u) => html.match(new RegExp(`"(${u.replace(/\./g, "\\.")}\\?v=\\d+)"`))?.[1] || u;
@@ -141,19 +142,30 @@ function cacheList() {
   return [...fixed, ...loadedStyles().map(url).map(versioned), ...visitorScripts().map(url).map(versioned)];
 }
 
+/** And the rest of the app, for people who are signed in or installed it. Not the AI: it's switched off, and needs a connection. */
+function restList() {
+  const visitors = new Set(visitorScripts());
+  const scripts = walk(join(PUBLIC, "scripts")).filter((f) => extname(f) === ".js" && !visitors.has(f)).map(url).filter((u) => !u.startsWith("/scripts/ai/")).sort();
+  const editCss = readFileSync(join(PUBLIC, "scripts", "styles.js"), "utf8").match(/edit\.css\?v=\d+/)[0];
+  return [`/styles/${editCss}`, ...walk(join(PUBLIC, "assets", "images", "themes")).map(url), ...scripts];
+}
+
 export function checkSwCache() {
   const sw = readFileSync(join(PUBLIC, "sw.js"), "utf8").replace(/\r\n/g, "\n");
-  const listed = [...sw.match(CACHE_RE)[2].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  const wanted = cacheList();
+  return [...compareList(sw, CACHE_RE, cacheList()), ...compareList(sw, REST_RE, restList())];
+}
+
+function compareList(sw, re, wanted) {
+  const listed = [...sw.match(re)[2].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const fix = "; run node private/tools/check.mjs --fix";
   return [
     ...listed.filter((u) => !existsSync(join(PUBLIC, u.split("?")[0]))).map((u) => `sw.js: cached "${u}" does not exist${fix}`),
     ...wanted.filter((u) => !listed.includes(u)).map((u) => `sw.js: "${u}" is not pre-cached${fix}`),
-    ...listed.filter((u) => !wanted.includes(u)).map((u) => `sw.js: "${u}" is pre-cached but visitors don't load it${fix}`),
+    ...listed.filter((u) => !wanted.includes(u)).map((u) => `sw.js: "${u}" is pre-cached but not part of that list${fix}`),
   ];
 }
 
-/** --fix: writes both generated lists (index.html's preloads, sw.js's cache). */
+/** --fix: writes the generated lists (index.html's preloads, sw.js's two). */
 function fixLists() {
   const write = (name, re, body) => {
     const file = join(PUBLIC, name);
@@ -162,7 +174,9 @@ function fixLists() {
     writeFileSync(file, src.includes("\r\n") ? next.replace(/\n/g, "\r\n") : next);
   };
   write("index.html", PRELOAD_RE, preloadLinks());
-  write("sw.js", CACHE_RE, cacheList().map((u) => `  "${u}",`).join("\n"));
+  const lines = (list) => list.map((u) => `  "${u}",\n`).join("");
+  write("sw.js", CACHE_RE, lines(cacheList()));
+  write("sw.js", REST_RE, lines(restList()));
 }
 
 /** Every script parses (a module that fails to parse blanks the whole page). */
