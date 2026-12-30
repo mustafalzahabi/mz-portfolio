@@ -169,21 +169,25 @@ export function clearPages(root) {
   root.querySelectorAll("[data-pg]").forEach((x) => {
     delete x.dataset.pg;
     x.style.removeProperty("--mz-push");
+    x.style.removeProperty("--mz-top");
   });
   root.querySelectorAll("[data-mz-top]").forEach((x) => delete x.dataset.mzTop);
   root.querySelectorAll("[data-mz-end]").forEach((x) => delete x.dataset.mzEnd);
 }
 
 /** Moves a block down to `target` (page pixels): marked, so paper breaks there. */
-function push(el, target, topOf, zoom) {
+function push(el, target, topOf, zoom, marginTop) {
+  // the sheet's top margin on paper, in the block's own (zoomed) pixels
+  const room = `${marginTop / (el.currentCSSZoom || zoom)}px`;
   if (css(el).display === "table-row") {
-    // a row takes no margin: an empty row before it makes the space (on screen only)
+    // a row takes no margin: an empty row before it makes the space (on paper: the top margin)
     const gap = el.ownerDocument.createElement("tr");
     gap.dataset.mzGap = "";
     gap.setAttribute("aria-hidden", "true");
     const cell = el.ownerDocument.createElement("td");
     cell.colSpan = 100;
     gap.append(cell);
+    gap.style.setProperty("--mz-top", room);
     el.before(gap);
     let height = 0;
     for (let i = 0; i < 3 && Math.abs(target - topOf(el)) > 0.5; i++) {
@@ -200,6 +204,7 @@ function push(el, target, topOf, zoom) {
     }
   }
   el.dataset.pg = "1";
+  el.style.setProperty("--mz-top", el.previousElementSibling?.dataset.mzGap === "" ? "0px" : room);
   // on paper a margin at the top of a sheet stays: the ones that show through the block's top edge go too
   for (let e = el; ;) {
     const s = css(e);
@@ -303,7 +308,7 @@ export function layPages(root, blocks, { pageH, marginTop, marginBottom, zoom = 
         for (let e = prev; e && e !== root && !e.contains(el); e = e.parentElement) {
           if (e.getBoundingClientRect().bottom + win.scrollY > Math.floor(topOf(prev) / period) * period + pageH - below) e.dataset.mzEnd = "";
         }
-        for (const x of rowOf(el)) push(x, target, topOf, zoom);
+        for (const x of rowOf(el)) push(x, target, topOf, zoom, marginTop);
       }
       placed = whole === u ? null : whole;
     }

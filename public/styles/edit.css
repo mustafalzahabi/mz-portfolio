@@ -2785,6 +2785,7 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
 .ed-pl-hover[hidden], .ed-pl-sel[hidden] { display: none; }
 .ed-pl-hover { outline: 1.5px solid color-mix(in oklab, var(--color-a) 55%, transparent); background: color-mix(in oklab, var(--color-a) 6%, transparent); }
 .ed-pl-sel { outline: 2px solid var(--color-a); background: color-mix(in oklab, var(--color-a) 10%, transparent); }
+.ed-pl-blank { position: absolute; left: 0; right: 0; z-index: 1; background: white; pointer-events: none; }
 .ed-pl-mark { position: absolute; left: 0; right: 0; z-index: 2; box-sizing: border-box; text-align: center; font-family: system-ui, sans-serif; line-height: 1; color: dimgray; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-pl-mark.is-right { text-align: end; }
 .ed-pl-bar {

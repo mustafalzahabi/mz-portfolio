@@ -4,8 +4,10 @@
 //
 // The preview is the printed page: the document's print rules apply on screen
 // and its screen-only rules don't; paper, orientation, margins and scale are
-// the ones print uses (@page and zoom); and print breaks where the sheets do,
-// because each block that starts a sheet is a page break on paper (print-pages.js).
+// the ones print uses; and print breaks where the sheets do, because each block
+// that starts a sheet is a page break on paper (print-pages.js). The margins,
+// numbers and title are drawn as part of each sheet, so what the browser's own
+// print window remembers from last time (margins, headers) can't change them.
 //
 // Click a block on the page to start it on a new page, keep it with the next
 // block, hide it on paper, or pull it back onto the page before (everything is
@@ -51,6 +53,7 @@ export const NUMBERS = {
 const SCALES = [100, 95, 90, 85, 80, 75, 70];
 const MIN_SCALE = 50;
 const MARK_ROOM = 24; // a margin smaller than this (px) has no room for numbers or a title
+const SIM_LESS = 1; // the preview's text is this much (px) narrower than the sheet allows
 const SIDES = ["top", "right", "bottom", "left"];
 
 const clampIn = (v, def) => {
@@ -153,38 +156,83 @@ export function blockKeys(units) {
 /** Flags per block: b = starts a new page, k = keeps with the next block, x = hidden on paper. */
 export const cleanFlags = cleanPrintFlags;
 
-/** On paper only: the sheet, its numbers and running title, and a page break before each marked block. */
-function printCss(l, { header = "", font = "9pt system-ui, sans-serif" } = {}) {
+/** Where a sheet's number and title go, and how far its last line may run into the bottom margin. */
+function marksOf(l, sheet, m) {
+  const numbers = l.numbers !== "none" && m.b >= MARK_ROOM;
+  return {
+    top: l.header && m.t >= MARK_ROOM ? m.t / 2 - 6 : null,
+    bottom: numbers ? sheet.h - m.b / 2 - 6 : null,
+    // the preview fills the sheet down to its margin; paper lets a line run into it (not over the numbers)
+    spare: Math.max(0, Math.min(SLACK, numbers ? m.b / 2 - 7 : m.b)),
+  };
+}
+const numberText = (l, k, pages) => ({ center: `${k + 1} / ${pages}`, of: `Page ${k + 1} of ${pages}`, right: String(k + 1) }[l.numbers] || "");
+
+/**
+ * On paper only. The page has no margins of its own: they are part of the sheet, like its numbers and title
+ * (see drawSheets). Margins given to @page are replaced by whatever the browser's print window was last
+ * set to, and leave room for the browser's own date and address.
+ */
+function printCss(l, { font = "9pt system-ui, sans-serif" } = {}) {
   const s = sheetOf(l);
   const m = marginsPx(l);
-  const box = (where, content, at = "") => `@${where} { content: ${content}; font: ${font}; color: dimgray; ${at} }`;
-  const low = `vertical-align: bottom; padding-bottom: ${Math.max(0, m.b / 2 - 7)}px;`; // the middle of the margin, as in the preview
-  const numbers = (m.b >= MARK_ROOM && {
-    center: box("bottom-center", 'counter(page) " / " counter(pages)', low),
-    of: box("bottom-center", '"Page " counter(page) " of " counter(pages)', low),
-    right: box("bottom-right", "counter(page)", low),
-  }[l.numbers]) || "";
-  const top = l.header && header && m.t >= MARK_ROOM ? box("top-center", JSON.stringify(header)) : "";
-  // the preview fills the sheet down to its margin; paper lets a line run into it (not over the numbers)
-  const spare = Math.max(0, Math.min(SLACK, numbers ? m.b / 2 - 7 : m.b));
-  return `@page { size: ${s.css} ${l.orient}; margin: ${m.t}px ${m.r}px ${m.b - spare}px ${m.l}px; ${numbers} ${top} }
-${top ? "@page :first { @top-center { content: none; } }" : ""}
-html { width: ${s.w - m.l - m.r}px !important; padding: 0 !important; } /* 1 px more than the preview: a line may only get shorter on paper */
-html, body { overflow-x: clip !important; } /* or Chrome shrinks every page to fit what sticks out unseen */
+  // a hair more room than the preview has: a line may only get shorter on paper (a whole pixel can make a theme add a column)
+  const right = m.r + SIM_LESS - 0.25 - (s.w - Math.floor(s.w));
+  return `@page { size: ${s.css} ${l.orient}; margin: 0; }
+html { width: ${Math.floor(s.w)}px !important; padding: ${m.t}px ${right}px 0 ${m.l}px !important; overflow: visible !important; contain: style !important; }
+body { overflow-x: clip !important; } /* or Chrome shrinks every page to fit what sticks out unseen */
 * { break-before: auto !important; break-after: auto !important; break-inside: auto !important; }
-[data-pg] { break-before: page !important; margin-top: 0 !important; }
+[data-pg] { break-before: page !important; margin-top: var(--mz-top, 0px) !important; }
 [data-mz-top] { margin-top: 0 !important; }
 [data-mz-end] { margin-bottom: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; }
-[data-mz-gap] { display: none !important; }`;
+[data-mz-gap] { break-before: page !important; }
+[data-mz-gap] td { height: var(--mz-top, 0px) !important; }
+[data-mz-gap] + [data-pg] { break-before: auto !important; }
+mz-sheets { display: block !important; position: absolute; top: 0; left: 0; width: ${Math.floor(s.w)}px; z-index: 2147483647; }
+mz-room { position: absolute; top: 0; left: 0; height: 1px; width: calc(${Math.floor(s.h) - 2}px * tan(atan2(100vw, 100vh))); }
+mz-sheet { display: block; position: relative; height: 1px; }
+mz-sheet + mz-sheet { break-before: page !important; }
+mz-sheet > * { display: block; position: absolute; left: 0; right: 0; box-sizing: border-box; }
+mz-blank { background: white; }
+mz-mark { padding: 0 ${m.r}px 0 ${m.l}px; font: ${font}; line-height: 1; color: dimgray; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }`;
+}
+
+/** On paper: a layer with one part per sheet, holding its blank margins, its number and its title. */
+function drawSheets(doc, l, pages, header) {
+  const sheet = sheetOf(l);
+  const m = marginsPx(l);
+  const at = marksOf(l, sheet, m);
+  const el = (tag, style, text = "") => {
+    const x = doc.createElement(tag);
+    Object.assign(x.style, style);
+    x.textContent = text;
+    return x;
+  };
+  const layer = el("mz-sheets", {});
+  for (let k = 0; k < pages; k++) {
+    const one = el("mz-sheet", {});
+    const foot = sheet.h - m.b + at.spare;
+    if (m.t) one.append(el("mz-blank", { top: "0", height: `${m.t}px` }));
+    // nothing reaches the end of the last sheet, and a strip that did could add a page
+    if (k < pages - 1 && m.b > at.spare) one.append(el("mz-blank", { top: `${foot}px`, height: `${sheet.h - foot}px` }));
+    if (at.top !== null && k && header) one.append(el("mz-mark", { top: `${at.top}px` }, header));
+    if (at.bottom !== null) one.append(el("mz-mark", { top: `${at.bottom}px`, textAlign: l.numbers === "right" ? "end" : "" }, numberText(l, k, pages)));
+    layer.append(one);
+  }
+  // Chrome makes a page smaller until its width fits. With larger margins chosen in its print window the height
+  // may not fit yet: this is as wide as the sheet's height needs.
+  layer.append(el("mz-room", {}));
+  doc.querySelector("mz-sheets")?.remove();
+  doc.documentElement.append(layer);
 }
 
 /** On screen only: the sheet's width and margins, and each marked block pushed onto its sheet. */
 function simCss(l) {
   const s = sheetOf(l);
   const m = marginsPx(l);
-  return `html { width: ${s.w}px !important; padding: ${m.t}px ${m.r + 1}px 0 ${m.l}px !important; overflow: hidden !important; }
+  return `html { width: ${s.w}px !important; padding: ${m.t}px ${m.r + SIM_LESS}px 0 ${m.l}px !important; overflow: hidden !important; }
 [data-pg] { margin-top: var(--mz-push, 0px) !important; }
-[data-mz-gap], [data-mz-gap] td { border: 0 !important; padding: 0 !important; background: none !important; }`;
+mz-sheets { display: none !important; }`;
 }
 
 /** On both: letters measured the same way on screen and on paper, so lines wrap at the same words. */
@@ -196,6 +244,7 @@ thead { display: table-row-group; }
 [data-mz-cols] { display: flex !important; flex-wrap: nowrap !important; align-items: flex-start !important; }
 [data-mz-cols]::before, [data-mz-cols]::after { display: none !important; }
 [data-mz-col] { flex: 0 0 auto !important; box-sizing: border-box !important; width: var(--mz-w) !important; }
+[data-mz-gap], [data-mz-gap] td { border: 0 !important; padding: 0 !important; background: none !important; }
 [data-mz-hide] { display: none !important; }`;
 }
 
@@ -278,7 +327,7 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
       emulatePrint(doc, sheet.w);
       style("mz-print-both", bothCss(l));
       style("mz-print-sim", simCss(l), "screen");
-      style("mz-print-paper", printCss(l, { header: header(), font }), "print");
+      style("mz-print-paper", printCss(l, { font }), "print");
       const fl = F();
       for (const u of units) {
         const f = fl[u.dataset.mzUnit] || {};
@@ -288,12 +337,13 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
       clearPages(doc.body);
       const root = doc.documentElement;
       root.style.removeProperty("--mz-wide");
-      const wide = fitWide(doc.body, shown, sheet.w - m.r - 1);
+      const wide = fitWide(doc.body, shown, sheet.w - m.r - SIM_LESS);
       if (wide < 1) root.style.setProperty("--mz-wide", String(wide));
       steadyColumns(doc.body, (l.scale / 100) * wide);
       const has = (which) => (u) => !!fl[u.dataset.mzUnit]?.[which];
       const laid = layPages(doc.body, shown, { pageH: sheet.h, marginTop: m.t, marginBottom: m.b, zoom: (l.scale / 100) * wide, forced: has("b"), keep: has("k") });
       pages = laid.pages;
+      if (!measure) drawSheets(doc, l, pages, header());
       // a sheet that goes on with a block begun on the one before has nothing to pull back
       starts = laid.starts.map((u, k) => {
         const block = u?.closest("[data-mz-unit]");
@@ -312,21 +362,26 @@ export function createPrintLayout({ frame, paper, layout: getL, save = null, fla
   const sel = h("div.ed-pl-sel", { hidden: true });
   function draw(l, sheet, m, period) {
     const total = pages * period - GAP;
-    paper.querySelectorAll(".ed-re-gap, .ed-pl-mark, .ed-pl-bar").forEach((x) => x.remove());
+    paper.querySelectorAll(".ed-re-gap, .ed-pl-blank, .ed-pl-mark, .ed-pl-bar").forEach((x) => x.remove());
     let bg = "";
     for (let x = paper.parentElement; x && !bg; x = x.parentElement) {
       const c = getComputedStyle(x).backgroundColor;
       if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) bg = c;
     }
     paper.style.setProperty("--ed-canvas-bg", bg || "transparent");
+    const at = marksOf(l, sheet, m);
     const markFont = `${9 * 1.333 * scale}px`;
     for (let k = 0; k < pages; k++) {
       const top = k * period;
       if (k) paper.appendChild(h("div.ed-re-gap", { style: { top: `${(top - GAP) * scale}px`, height: `${GAP * scale}px` } }));
       const mark = (y, text, cls = "") => paper.appendChild(h(`div.ed-pl-mark${cls}`, { style: { top: `${(top + y) * scale}px`, fontSize: markFont, paddingInline: `${m.l * scale}px ${m.r * scale}px` } }, text));
-      const num = { center: `${k + 1} / ${pages}`, of: `Page ${k + 1} of ${pages}`, right: String(k + 1) }[l.numbers];
-      if (num && m.b >= MARK_ROOM) mark(sheet.h - m.b / 2 - 6, num, l.numbers === "right" ? ".is-right" : "");
-      if (l.header && k && header() && m.t >= MARK_ROOM) mark(m.t / 2 - 6, header());
+      const blank = (y, height) => height > 0 && paper.appendChild(h("div.ed-pl-blank", { style: { top: `${(top + y) * scale}px`, height: `${height * scale}px` } }));
+      if (doc) {
+        blank(0, m.t);
+        if (k < pages - 1) blank(sheet.h - m.b + at.spare, m.b - at.spare);
+      }
+      if (at.bottom !== null) mark(at.bottom, numberText(l, k, pages), l.numbers === "right" ? ".is-right" : "");
+      if (at.top !== null && k && header()) mark(at.top, header());
       if (k && editable && doc) paper.appendChild(breakBar(k, top));
     }
     Object.assign(frame.style, { width: `${sheet.w}px`, height: `${total}px`, transform: `scale(${scale})` });
