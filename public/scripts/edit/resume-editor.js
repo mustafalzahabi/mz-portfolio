@@ -718,7 +718,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   const labelOf = (n) => (n === OWN_THEME.name ? OWN_THEME.label : CURATED_THEMES.find((t) => t.name === n)?.label || themeLabel(n));
   const themeNow = h("span.ed-theme-now-name");
   const themePic = h("span.ed-theme-pick-pic");
-  const picOf = (n) => (n === OWN_THEME.name ? "/assets/themes/mz-portfolio-default.webp" : OFFICIAL_THEMES.includes(n) ? themeThumbnail(n) : "");
+  const picOf = (n) => (n === OWN_THEME.name ? "/assets/images/themes/mz-portfolio-default.webp" : OFFICIAL_THEMES.includes(n) ? themeThumbnail(n) : "");
   function showPic(n) {
     const src = picOf(n);
     themePic.replaceChildren(src
@@ -789,7 +789,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     });
     const odd = [...new Set([current, defaultTheme()])].filter((n) => n && n !== OWN_THEME.name && !OFFICIAL_THEMES.includes(n));
     const extra = odd.map((n) => card(n, labelOf(n), h("span.ed-theme-noimg", svgIcon(ICONS.doc))));
-    const ownPic = h("img", { src: "/assets/themes/mz-portfolio-default.webp", alt: "", decoding: "async" });
+    const ownPic = h("img", { src: "/assets/images/themes/mz-portfolio-default.webp", alt: "", decoding: "async" });
     const ownGrid = h("div.ed-theme-grid.is-own", { role: "list" }, card(OWN_THEME.name, OWN_THEME.label, ownPic));
     const grid = h("div.ed-theme-grid", { role: "list" },
       ...extra,

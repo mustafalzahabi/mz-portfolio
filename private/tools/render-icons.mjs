@@ -1,9 +1,9 @@
 // Draws the installed app's icons into public/assets/images/ with a local
 // Chrome: the bolt from logo.svg on the banner's colors. Run it after
 // changing the logo, the colors below or a shortcut's icon, then look at them.
-//   icon-*           rounded, for desktops
-//   icon-maskable-*  to the edges: Android and iOS cut their own shape out of it
-//   shortcut-*       the menu on a long press of the app's icon (manifest.json)
+//   icons/icon-*           rounded, for desktops
+//   icons/icon-maskable-*  to the edges: Android and iOS cut their own shape out of it
+//   shortcuts/*            the menu on a long press of the app's icon (manifest.json)
 // usage: node private/tools/render-icons.mjs     (CHROME_PATH if it isn't found)
 
 import { execFileSync } from "node:child_process";
@@ -52,13 +52,13 @@ const glyph = (svg) => ({
 });
 
 const FILES = [
-  ["icon-192", 192, icon({ ...bolt, radius: 112 })],
-  ["icon-512", 512, icon({ ...bolt, radius: 112 })],
-  ["icon-maskable-192", 192, icon(bolt)],
-  ["icon-maskable-512", 512, icon(bolt)],
-  ["shortcut-portfolio", 192, icon(glyph(ICONS.pencil))],
-  ["shortcut-resume", 192, icon(glyph(ICONS.file))],
-  ["shortcut-post", 192, icon(glyph(ICONS.plus))],
+  ["icons/icon-192", 192, icon({ ...bolt, radius: 112 })],
+  ["icons/icon-512", 512, icon({ ...bolt, radius: 112 })],
+  ["icons/icon-maskable-192", 192, icon(bolt)],
+  ["icons/icon-maskable-512", 512, icon(bolt)],
+  ["shortcuts/portfolio", 192, icon(glyph(ICONS.pencil))],
+  ["shortcuts/resume", 192, icon(glyph(ICONS.file))],
+  ["shortcuts/post", 192, icon(glyph(ICONS.plus))],
 ];
 
 // The page draws each one at its exact size and leaves the PNGs as text for

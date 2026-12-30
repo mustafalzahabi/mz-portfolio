@@ -42,6 +42,7 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `public/scripts/animations/`, `ai/` | Intro animations; the AI chat (switched off) | |
 | `public/styles/` | `style.css` (tokens, imports the rest). `edit.css` and `ai.css` load on demand | Colors outside the tokens |
 | `public/markup/` | `sandbox.html` runs people's HTML demos, isolated; `error.html` | |
+| `public/assets/images/` | `logo.svg`, and by use: `icons/` (installed app), `shortcuts/` (its long-press menu), `themes/` (previews of our own resume themes), `screenshots/` (README only) | Images people upload: those are in their own files |
 | `public/_worker.js` | One line that starts `private/app.js`. Cloudflare Pages needs it here and never serves it | Any logic |
 | `private/app.js` | Backend entry point: which route answers a request | |
 | `private/routes/` | Read the request, return the answer | Logic: it goes in `services/` |

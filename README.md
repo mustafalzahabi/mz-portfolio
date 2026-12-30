@@ -112,7 +112,7 @@ public/       The website. Every file in it is online
 ├── markup/   Other pages: error, the sandbox for HTML demos
 ├── scripts/  The app (edit/ is the editor, loaded only when needed)
 ├── styles/   style.css holds the color tokens and imports the rest
-└── assets/   Images and theme previews
+└── assets/   Images: the logo, app icons, theme previews, and the pictures above
 private/      The backend, and what only developers need. Never served
 ├── app.js    Backend entry point: which route answers a request
 ├── routes/   GitHub sign-in, embed lookups, and every page

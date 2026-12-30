@@ -5,7 +5,7 @@
 // revalidate. GitHub API calls are not cached here (the app uses ETags).
 // ============================================================================
 
-const CACHE_NAME = "mz-portfolio-v129";
+const CACHE_NAME = "mz-portfolio-v130";
 const SHELL = "/index.html";
 // What a visitor needs, so a portfolio opens offline after one visit; the
 // editor, the resume window and the docs are cached when first used.
@@ -189,7 +189,7 @@ async function checkSubscriptions() {
       const one = fresh.length === 1;
       await self.registration.showNotification(one ? `New post · ${blog.name}` : `${fresh.length} new posts · ${blog.name}`, {
         body: one ? fresh[0].title : fresh.slice(0, 3).map((i) => i.title).join("\n"),
-        icon: "/assets/images/icon-192.png",
+        icon: "/assets/images/icons/icon-192.png",
         tag: blog.feed,
         data: { url: one ? fresh[0].link : blog.blogUrl },
       });
