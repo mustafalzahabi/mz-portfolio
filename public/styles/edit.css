@@ -1598,6 +1598,8 @@
 .ed-pop-field { display: grid; gap: 0.25rem; }
 .ed-pop-field .ed-strip-input { width: 100%; min-height: 42px; font-size: max(16px, 1rem); }
 .ed-pop-row { display: grid; grid-template-columns: 1.6fr 1.3fr 0.9fr; gap: 0.5rem; }
+.ed-pop-row + .ed-pop-row, .ed-pop-row:has(> :nth-child(2):last-child) { grid-template-columns: 1.6fr 1fr; }
+.ed-pop .ed-seg-btn .icon { margin-inline-end: 0.35em; }
 .ed-pop-note { margin: 0; font-size: 0.82rem; color: var(--ink-muted); }
 .ed-pop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding-top: 0.25rem; }
 .ed-pop-done { margin-inline-start: auto; min-height: 40px; }
@@ -1616,6 +1618,7 @@
     animation-name: menu-up;
   }
   .ed-pop-row { grid-template-columns: 1fr 1fr; }
+  .ed-pop .ed-seg-field .ed-seg-btn { min-height: 44px; }
   .ed-pop-row > :first-child { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .ed-pop { animation: none; } }
@@ -1820,6 +1823,9 @@ body.ed-dragging .profile-links { outline: 1px dashed var(--line-strong); outlin
 .ed-doc-entry-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .ed-doc-strong { font-weight: 700; }
 .ed-doc-dash { color: var(--doc-muted); }
+/* a contact detail kept out of the public file */
+.ed-doc-asked { margin-inline-start: 0.4em; color: var(--doc-muted); font-size: 0.85em; user-select: none; }
+.ed-doc-asked .icon { margin-inline-end: 0.2em; vertical-align: -0.1em; }
 .ed-doc-dates { font-family: system-ui, sans-serif; font-size: 0.84rem; color: var(--doc-muted); white-space: nowrap; }
 .ed-doc-meta { font-family: system-ui, sans-serif; font-size: 0.84rem; color: var(--doc-muted); }
 .ed-doc-bullets { margin: 0.35rem 0 0; padding-left: 1.25rem; }
@@ -2849,7 +2855,7 @@ body.is-editing { padding-top: var(--ed-top, 0px); padding-bottom: var(--ed-bott
    The ribbon works on what you clicked (edit/page-tools.js): a soft outline
    shows the entry, section or project image it is.
    ============================================================================ */
-.ed-doc .ed-doc-btn[hidden] { display: none; }
+.ed-doc .ed-doc-btn[hidden], .ed-doc .ed-rb-group[hidden] { display: none; }
 .is-editing #view .is-picked { outline: 1.5px solid color-mix(in oklab, var(--color-a) 55%, transparent); outline-offset: 6px; border-radius: 8px; }
 .is-editing #view .ed-slide.is-picked { outline-width: 2.5px; outline-offset: -3px; }
 .is-editing #view .ed-slide .slide-open { cursor: pointer; }

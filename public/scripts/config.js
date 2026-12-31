@@ -97,6 +97,10 @@ export const CONFIG_SCHEMA = {
     lines: list("Contact details shown as text lines under your name, in order (same names as links).", ["location", "url"]),
     menu: list("Contact details listed in the ⋯ menu, in order (same names as links, plus \"share\" and \"vcard\" for Save contact).", ["vcard", "share"]),
   },
+  contact: {
+    _desc: "Who can see your contact details.",
+    onRequest: list("Details kept out of the public resume.json: email, phone, address (street and postal code). Visitors see that they're available on request. Set it in the editor, which also moves the value to your private file.", [], ["email", "phone", "address"]),
+  },
   sections: {
     _desc: "Which sections appear, and in what order.",
     order: list("Section order. Sections you leave out are added at the end.", SECTION_KEYS, SECTION_KEYS),

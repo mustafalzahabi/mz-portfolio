@@ -67,6 +67,7 @@ index.js → app.js            routing, loading, putting a page together
   router.js                  address → view, and GitHub or Drive
   data.js → api.js           loads resume.json, repos and posts
   resume-file.js             the saved file ⇄ what the app works with
+  contact.js                 contact details that aren't public
   merge.js                   resume + GitHub → the view model (pure)
   components.js              view model → page
   config.js                  every setting: default, checks, docs
@@ -165,7 +166,7 @@ Read this before touching `resume-file.js`, `files.js`, `storage.js`, `data.js`,
 2. **Everything of ours goes in `meta["mz-portfolio-config"]`.** Never add a field anywhere else, even where the standard allows it.
 3. **Standard fields keep their standard meaning and type.** `meta.theme` is the registry's theme, `meta.version` the standard's version, `basics.image` the resume's photo. A setting that only changes this site goes in our block (`profile.photo`, `text.tagline`, `resume.theme`).
 4. **Publishing changes only what the person edited.** Unknown fields, empty fields and the order of the file stay as they were.
-5. **Hiding never removes anything.** Hide changes this site only; Delete takes the data out. The file is public, so hidden isn't private, and the app says so wherever something is hidden.
+5. **Hiding never removes anything.** Hide changes this site only; Delete takes the data out. The file is public, so hidden isn't private, and the app says so wherever something is hidden. For contact details, "On request" is private.
 6. **Large text of ours goes in files beside it.** Other tools download the whole file.
 
 `private/tests/resume-file.test.mjs` checks these against the official schema. If one fails, change the code, not the test.
@@ -180,9 +181,10 @@ Names come from `public/scripts/files.js` (images: `IMAGE_FILES` in `images.js`)
 | `portfolio-photo.txt`, `portfolio-banner.txt`, `portfolio-project…` | Uploaded images | Same gist, as text (gists hold only text) | Same folder, as real images |
 | `portfolio-tab-<name>.txt` | A custom tab's text | Same gist | Same folder |
 | `<slug>.md` | A blog post | One gist each | Same folder |
-| `portfolio-private-draft.json` | A draft saved to the account | One secret gist, shared by these three | Hidden app folder |
+| `portfolio-private-draft.json` | A draft saved to the account | One secret gist, shared by these four | Hidden app folder |
 | `portfolio-private-account.json` | The GitHub and Google link | ″ | ″ |
 | `portfolio-private-follows.json` | Followed blogs, when synced | ″ | ″ |
+| `portfolio-private-contact.json` | Contact details that are "on request" | ″ | ″ |
 
 - **A tab is `.txt` even when it holds Markdown.** Any `.md` in the Drive folder is a blog post.
 - **A secret gist is unlisted, not locked.** Never put a password or token in one.
@@ -191,6 +193,17 @@ Names come from `public/scripts/files.js` (images: `IMAGE_FILES` in `images.js`)
 - **Older names are still read** (`mz-portfolio-draft.json`, `mz-portfolio-account.json`, `mz-follows.json`, each in its own gist) and replaced on the next save.
 
 In the browser's `localStorage`: `mz-editor-draft` is the draft of a published portfolio, `mz-editor-draft-local` one that isn't published yet, and `mz-editor-post-drafts` the unsaved posts, one draft each (the older `mz-editor-post-draft` is still read). `mz-portfolio-data-*` are cached portfolios, for a week.
+
+### Contact details on request
+
+An email, phone number or street address can be "on request" instead of public. `public/scripts/contact.js` has the rules, `storage.js` applies them.
+
+- **The value is never in `resume.json`,** only the fact: `contact.onRequest: ["phone"]` in our block. The value is in the owner's private file.
+- **The private file is saved first,** so a detail is never lost between the two. If it can't be saved, nothing is published.
+- **If it can't be read, the editor stops.** Marked with no value found means "unknown", not "deleted": what's stored stays.
+- **The editor has the real values, everything else doesn't.** `app.js` takes them out before drawing a page outside the editor. The owner's own print keeps them, unless switched off in the Print tab.
+- **No list means the owner was never asked,** which happens once, at the publish that would put a phone number or street address in the file. An empty list means "everyone".
+- **Older gist versions keep what was published.** `replaceGist()` moves the portfolio to a new gist and deletes the old one. It's only done when the owner says so.
 
 ### Saved form and app form
 

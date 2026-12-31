@@ -11,6 +11,8 @@
 //   backend.readResume(src)   → { text, updatedAt }
 //   backend.writeResume(src|null, content, file) → source
 //   (both in the app's own form; resume-file.js turns it into the saved one)
+//   (contact details "on request" are in what these read and take; they're kept
+//   in a private file, and never written to the public one)
 //   backend.uploadImage(src, name, dataUrl) → public image URL
 //   backend.listPosts / readPost / writePost / deletePost
 //   backend.saveDraft / loadDraft / clearDraft   (private, never public)
@@ -31,7 +33,8 @@ import {
   readCachedAccount, writeCachedAccount, normalizeRecord, mergeRecords, makeLinkedRecord, isLinked, recordMatches, publicSourcesOf,
 } from "./account-link.js";
 import { combineResumes, STORES, STORE_LABEL } from "./combine.js";
-import { DRAFT_FILE, ACCOUNT_FILE, FOLLOWS_FILE, OLD_NAMES, PRIVATE_FILES, TAB_FILE } from "./files.js";
+import { DRAFT_FILE, ACCOUNT_FILE, FOLLOWS_FILE, CONTACT_FILE, OLD_NAMES, PRIVATE_FILES, TAB_FILE } from "./files.js";
+import { splitContact, joinContact, contactValues, onRequestOf } from "./contact.js";
 import { pack, unpack, tabFilesOf, configOf, CONFIG_KEY } from "./resume-file.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -98,8 +101,8 @@ export function myPortfolioPath() {
 }
 
 // ============================================================================
-// PRIVATE FILES — the draft, the account link and the followed blogs. The
-// names and where they live: files.js. Older versions used other names (each
+// PRIVATE FILES — the draft, the account link, the followed blogs and the
+// contact details that aren't public. The names and where they live: files.js. Older versions used other names (each
 // in its own gist): those are still read, and replaced on the next save.
 // ============================================================================
 
@@ -115,6 +118,50 @@ function newestCopy(texts) {
   };
   const [text] = texts.filter(Boolean).sort((a, b) => at(b).localeCompare(at(a)));
   return text ? { text } : null;
+}
+
+/** The private contact details saved in one store: contactValues(), {} when there are none. */
+async function readContact(backend) {
+  try {
+    const found = await backend.readPrivate(CONTACT_FILE);
+    return (found?.text && JSON.parse(found.text)?.values) || {};
+  } catch (e) {
+    // opening or publishing without them would lose them
+    throw new Error(`Your private contact details couldn't be read from ${backend.label}: ${e.message}`);
+  }
+}
+
+/** What the editor opens: the public resume with the owner's private details back in it. */
+const withContact = async (backend, resume) => (onRequestOf(resume).length ? joinContact(resume, await readContact(backend)) : resume);
+
+/**
+ * Before publishing: the private details go to the private file first, so they
+ * are never only in a public file that is about to lose them.
+ * @param {object} full the editor's resume  @param {object|null} before the public file as last saved
+ * @returns {{ resume: object, tidy: () => Promise<void> }} resume: the public
+ *   one. tidy(): once that's saved, drops private copies no longer needed
+ */
+async function keepContact(backend, full, before) {
+  const { resume, values } = splitContact(full);
+  const marked = onRequestOf(resume);
+  if (!marked.length && !onRequestOf(before).length) return { resume, tidy: async () => {} };
+  const stored = await readContact(backend);
+  const save = (v) => backend.writePrivate(CONTACT_FILE, json({ updatedAt: new Date().toISOString(), values: v }));
+  const text = (v) => JSON.stringify(Object.keys(v).sort().map((k) => [k, v[k]]));
+  // marked, but with no value here: the editor never had it (see save() in
+  // edit/core.js, which unmarks what the owner cleared), so what's stored stays
+  const wanted = { ...values };
+  for (const k of marked) if (!wanted[k] && stored[k]) wanted[k] = stored[k];
+  const first = { ...stored, ...wanted };
+  if (text(first) !== text(stored)) await save(first);
+  return {
+    resume,
+    tidy: async () => {
+      if (text(wanted) === text(first)) return;
+      // a private copy left behind does no harm: the portfolio is published
+      await (Object.keys(wanted).length ? save(wanted) : backend.deletePrivate(CONTACT_FILE)).catch(() => null);
+    },
+  };
 }
 
 // ============================================================================
@@ -148,7 +195,7 @@ const gistBackend = {
     const gist = mine.find((g) => g.public) || mine[0];
     if (!gist) return null;
     const full = await getGist(gist.id);
-    const resume = await openResumeGist(full, filename);
+    const resume = await withContact(this, await openResumeGist(full, filename));
     return {
       linked: Boolean(configOf(resume)?.sources),
       resume: withoutPublicSources(resume),
@@ -161,7 +208,7 @@ const gistBackend = {
     const opened = openResumeGist(gist, source.filename);
     opened.catch(() => null); // reported by read(), if it's needed
     await opened.catch((e) => { if (e.name !== "ResumeParseError") throw e; });
-    return { updatedAt: gist.updated_at, read: async () => json(withoutPublicSources(await opened)) };
+    return { updatedAt: gist.updated_at, read: async () => json(withoutPublicSources(await withContact(this, await opened))) };
   },
 
   async writeResume(source, content, filename) {
@@ -170,19 +217,68 @@ const gistBackend = {
     if (source) {
       if (!lastSaved.has(source.id)) await openResumeGist(await getGist(source.id), source.filename);
       const { saved: before, names } = lastSaved.get(source.id);
-      const packed = pack(JSON.parse(content), { before: before || {}, now });
+      const { resume, tidy } = await keepContact(this, JSON.parse(content), before);
+      const packed = pack(resume, { before: before || {}, now });
       const files = write(packed, source.filename);
       // Files this publish leaves unused: a deleted or renamed tab's, a removed image's
       const images = droppedImages(before, packed.resume, /\/(portfolio-[\w-]+\.txt)/g);
       for (const old of names) if (!files[old] && (TAB_FILE.test(old) || images.includes(old))) files[old] = null;
       const saved = await updateGist(source.id, { files });
       lastSaved.set(source.id, { saved: packed.resume, names: Object.keys(saved.files || files) });
+      await tidy();
       return { ...source, updatedAt: saved.updated_at };
     }
-    const packed = pack(JSON.parse(content), { now });
+    const { resume, tidy } = await keepContact(this, JSON.parse(content), null);
+    const packed = pack(resume, { now });
     const gist = await createGist({ description: "My resume", files: write(packed, filename), isPublic: true });
     lastSaved.set(gist.id, { saved: packed.resume, names: Object.keys(gist.files || {}) });
+    await tidy();
     return { type: "gist", id: gist.id, filename, updatedAt: gist.updated_at, url: gist.html_url };
+  },
+
+  /**
+   * GitHub keeps every version of a gist, for anyone to read. This moves the
+   * portfolio, as it is now, to a new gist and deletes the old one with its
+   * history. Links to its own files (images) follow.
+   * @param {object} source  @param {string} content what the editor has, as JSON
+   * @returns {{ source, relink: (text: string) => string }} relink: points links in a text to the new gist
+   */
+  async replaceGist(source, content) {
+    const old = await getGist(source.id);
+    const texts = {};
+    for (const name of Object.keys(old.files)) {
+      texts[name] = await gistFileText(old, name);
+      if (texts[name] === null) throw new Error(`"${name}" couldn't be read from GitHub. Nothing was changed.`);
+    }
+    const saved = parseResumeJson(texts[source.filename]);
+    if (Object.keys(contactValues(saved, onRequestOf(saved))).length) throw new Error("Publish first: the current version still has the detail in it.");
+    // a link names the version of the file it shows, which may not be the last one
+    const LINK = new RegExp(`https://gist\\.githubusercontent\\.com/[^/"\\s]+/${source.id}/raw/(?:[0-9a-f]+/)?([^"?#\\s\\\\)]+)`, "g");
+    const names = new Map();
+    for (const [url, file] of `${texts[source.filename]}\n${content}`.matchAll(LINK)) {
+      if (names.has(url) || !(file in texts)) continue;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`"${file}" couldn't be read from GitHub. Nothing was changed.`);
+      const text = await res.text();
+      let name = file;
+      const taken = [...names.values()];
+      for (let n = 2; taken.includes(name) && texts[name] !== text; n++) name = file.replace(/(\.\w+)?$/, `-${n}$1`);
+      texts[name] = text;
+      names.set(url, name);
+    }
+    const made = await createGist({ description: old.description || "My resume", files: Object.fromEntries(Object.entries(texts).map(([n, text]) => [n, { content: text }])), isPublic: old.public });
+    const missing = Object.keys(texts).filter((n) => !made.files?.[n]?.raw_url);
+    if (missing.length) {
+      await deleteGist(made.id).catch(() => null);
+      throw new Error("GitHub didn't copy every file. Nothing was changed.");
+    }
+    const relink = (text) => text.replace(LINK, (url) => (names.has(url) ? made.files[names.get(url)].raw_url : url));
+    const now = relink(texts[source.filename]);
+    const done = now === texts[source.filename] ? made : await updateGist(made.id, { files: { [source.filename]: { content: now } } });
+    await deleteGist(old.id);
+    lastSaved.delete(old.id);
+    lastSaved.set(made.id, { saved: parseResumeJson(now), names: Object.keys(texts) });
+    return { source: { ...source, id: made.id, updatedAt: done.updated_at, url: made.html_url }, relink };
   },
 
   /** Gists only hold text: the image is stored as a data: URL in a .txt file. */
@@ -372,7 +468,7 @@ const driveBackend = {
     if (!file) return null;
     const folderId = file.parents?.[0] || "";
     setGoogleHome(folderId);
-    const resume = await openResumeFile(file.id, folderId);
+    const resume = await withContact(this, await openResumeFile(file.id, folderId));
     return {
       linked: Boolean(configOf(resume)?.sources),
       resume: withoutPublicSources(resume),
@@ -382,7 +478,7 @@ const driveBackend = {
 
   async readResume(source) {
     const meta = await driveRequest(`/files/${source.id}?fields=modifiedTime`);
-    return { updatedAt: meta.modifiedTime, read: async () => json(withoutPublicSources(await openResumeFile(source.id, source.folderId))) };
+    return { updatedAt: meta.modifiedTime, read: async () => json(withoutPublicSources(await withContact(this, await openResumeFile(source.id, source.folderId)))) };
   },
 
   async writeResume(source, content, filename) {
@@ -390,10 +486,12 @@ const driveBackend = {
     if (source) {
       if (!lastSaved.has(source.id)) await openResumeFile(source.id, source.folderId);
       const before = lastSaved.get(source.id).saved || {};
-      const packed = pack(JSON.parse(content), { before, now, inlineTabs: !source.folderId });
+      const { resume, tidy } = await keepContact(this, JSON.parse(content), before);
+      const packed = pack(resume, { before, now, inlineTabs: !source.folderId });
       const unused = await writeDriveTabs(source.folderId, packed.files, before);
       const saved = await driveUpdate(source.id, json(packed.resume));
       lastSaved.set(source.id, { saved: packed.resume });
+      await tidy();
       await Promise.all(unused.map((id) => driveRequest(`/files/${id}`, { method: "DELETE" }).catch(() => null)));
       // Images no longer used go to the Drive trash, where they can still be brought back
       await Promise.all(droppedImages(before, packed.resume, /lh3\.googleusercontent\.com\/d\/([\w-]+)/g).map((id) =>
@@ -407,10 +505,12 @@ const driveBackend = {
       headers: { "Content-Type": "application/json" },
     });
     await makeFolderPublic(folder.id);
-    const packed = pack(JSON.parse(content), { now });
+    const { resume, tidy } = await keepContact(this, JSON.parse(content), null);
+    const packed = pack(resume, { now });
     await writeDriveTabs(folder.id, packed.files, null);
     const file = await driveCreate({ name: filename, parents: [folder.id], mimeType: "application/json", appProperties: { mzPortfolio: "resume" } }, json(packed.resume));
     lastSaved.set(file.id, { saved: packed.resume });
+    await tidy();
     setGoogleHome(folder.id);
     return { type: "drive", id: file.id, folderId: folder.id, filename, updatedAt: file.modifiedTime, url: file.webViewLink };
   },
@@ -464,7 +564,7 @@ const driveBackend = {
   },
 
   async readPrivate(name) {
-    const found = await driveFind(`(name = '${name}' or name = '${OLD_NAMES[name]}')`, { space: "appDataFolder", fields: "id" });
+    const found = await driveFind([name, OLD_NAMES[name]].filter(Boolean).map((n) => `name = '${n}'`).join(" or ").replace(/^(.* or .*)$/, "($1)"), { space: "appDataFolder", fields: "id" });
     return newestCopy(await Promise.all(found.map((f) => download(f.id))));
   },
 
@@ -474,6 +574,7 @@ const driveBackend = {
   },
 
   async dropPrivate(name) {
+    if (!name) return;
     const files = await driveFind(`name = '${name}'`, { space: "appDataFolder", fields: "id" });
     await Promise.all(files.map((f) => driveRequest(`/files/${f.id}`, { method: "DELETE" })));
   },
@@ -581,6 +682,8 @@ const accountStore = {
       return null;
     }
     const { resume, origins } = combineResumes(parts, account.prefs.sources);
+    // private details may be in only one of the accounts, or not readable from this device in the other
+    for (const p of [...parts].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))) if (p.resume) joinContact(resume, contactValues(p.resume));
     const stamps = Object.fromEntries(parts.map((p) => [p.store, p.updatedAt]));
     return {
       resume: withoutPublicSources(resume),
@@ -629,6 +732,27 @@ const accountStore = {
     }
     if (skipped.length) toast(`Not published to ${skipped.map((s) => STORE_LABEL[s]).join(" or ")} from this device: sign in with it again (Account settings) to keep it up to date.`);
     return { type: "account", filename, parts, stamps, updatedAt: stamp(stamps) };
+  },
+
+  /** The copies that weren't just published to, and may still have these details in public. */
+  copiesWith(source, keys) {
+    if (!keys.length) return [];
+    const p = prefs();
+    return STORES.filter((s) => source.stamps?.[s] && (p.publishTo !== "both" && p.publishTo !== s || !hasToken(s)))
+      .filter((s) => {
+        const saved = lastSaved.get(source.parts?.[s]?.id)?.saved;
+        return !saved || Object.keys(contactValues(saved, keys)).length;
+      }).map((s) => STORE_LABEL[s]);
+  },
+
+  /** The Drive copy shows images from the gist too: it gets the new links. */
+  async replaceGist(source, content) {
+    const made = await gistBackend.replaceGist(source.parts.github, content);
+    const parts = { ...source.parts, github: made.source };
+    const now = made.relink(content);
+    if (parts.google && hasToken("google") && now !== content) parts.google = await driveBackend.writeResume(parts.google, withPublicSources(now, linkedAccount()), source.filename);
+    const stamps = { ...source.stamps, github: parts.github.updatedAt, ...(parts.google ? { google: parts.google.updatedAt } : {}) };
+    return { source: { ...source, parts, stamps, updatedAt: stamp(stamps) }, relink: made.relink };
   },
 
   async uploadImage(source, name, dataUrl) {

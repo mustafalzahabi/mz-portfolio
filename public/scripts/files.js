@@ -23,6 +23,8 @@ export const tabFileName = (slug) => `portfolio-tab-${slug}.txt`;
 export const DRAFT_FILE = "portfolio-private-draft.json";
 export const ACCOUNT_FILE = "portfolio-private-account.json";
 export const FOLLOWS_FILE = "portfolio-private-follows.json";
+/** Contact details that are "on request" (contact.js): { updatedAt, values }. */
+export const CONTACT_FILE = "portfolio-private-contact.json";
 
 /** What earlier versions called them, each in a gist of its own. Still read; replaced on the next save. */
 export const OLD_NAMES = {
@@ -30,7 +32,7 @@ export const OLD_NAMES = {
   [ACCOUNT_FILE]: "mz-portfolio-account.json",
   [FOLLOWS_FILE]: "mz-follows.json",
 };
-export const PRIVATE_FILES = Object.keys(OLD_NAMES);
+export const PRIVATE_FILES = [...Object.keys(OLD_NAMES), CONTACT_FILE];
 
 /** Tells the app that a file in someone's GitHub or Drive is being saved, or just was. */
 export const announceWrite = () => globalThis.dispatchEvent?.(new Event("mz-write"));

@@ -13,6 +13,7 @@ Plain HTML, CSS and JavaScript: no framework, no build step, no dependencies.
 - **Portfolio at `/<github-username>`** or `/<google-drive-id>`, from a public `resume.json` and your GitHub repos.
 - **Editing on the page**, with drafts, undo and publishing. `/preview` lets anyone try it without an account.
 - **Blog** at `/<id>/blog`, written on the site or in any Markdown editor: each post is a public gist or a Drive file. With series, tags, search and RSS.
+- **Contact details on request:** an email, phone number or street address can stay out of the public file. Visitors see that it's available and how to ask.
 - **Resume** in 9 built-in themes, or any jsonresume.org theme, with a print preview that matches the PDF.
 - **Custom tabs:** text, HTML demos (sandboxed) and other websites.
 - **Light and dark mode** generated from ten colors, offline support, and link previews.

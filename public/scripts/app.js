@@ -36,6 +36,7 @@ import { loadLanguageColors } from "./languages.js";
 import { setupAnimations, teardownAnimations } from "./animations/index.js";
 import { renderLanding } from "./views/landing.js";
 import { setupEditing, afterRender, routeEdit, leaveEditing, setResumeTheme, isEditing, canEditResume, editResume, loadResumeViewer } from "./editing.js";
+import { splitContact } from "./contact.js";
 import { renderPreviewEditor, getPreviewJson, analyzeResume } from "./views/preview.js";
 import {
   showLoading,
@@ -269,6 +270,8 @@ function resetPortfolio() {
 
 /** Prepares a portfolio; returns false if the visitor navigated away meanwhile. */
 async function showPortfolio(data, key, base, loadId = state.loadId) {
+  // details "on request" show in the editor only: outside it, the owner sees what visitors see
+  if (data.resume && !isEditing()) data = { ...data, resume: splitContact(data.resume).resume };
   const { config, warnings } = normalizeConfig(data.resume?.meta || {});
   if (warnings.length) debug("config warnings", warnings);
 
@@ -303,7 +306,7 @@ async function showPortfolio(data, key, base, loadId = state.loadId) {
   state.page = null;
   state.introPlayed = false;
   // Visitors' AI chat (runs on their device; nothing loads until they open it)
-  setChatSource(AI_ENABLED && config.chat.enabled && data.resume && !EMBEDDED ? () => state.data?.resume || data.resume : null);
+  setChatSource(AI_ENABLED && config.chat.enabled && data.resume && !EMBEDDED ? () => splitContact(state.data?.resume || data.resume).resume : null);
   return true;
 }
 

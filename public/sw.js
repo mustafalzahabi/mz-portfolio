@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "e8eeb2ed3e0d";
+const VERSION = "9f529c98120b";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -35,18 +35,18 @@ const urlsToCache = {
   "/styles/ui.css?v=6": "5df7da3341df",
   "/styles/landing.css?v=6": "8bf3bf9b5f60",
   "/scripts/index.js?v=5": "09af28e56f72",
-  "/scripts/app.js": "b01b8054733e",
+  "/scripts/app.js": "8ce09bd44412",
   "/scripts/images.js": "b34571826c66",
   "/scripts/utils.js": "bf7c9eb9bfdc",
   "/scripts/template.js": "735c092e300a",
   "/scripts/account.js": "b4157cd8c138",
-  "/scripts/styles.js": "1fa9e3af79a9",
-  "/scripts/icons.js": "0b5de69d4f1c",
+  "/scripts/styles.js": "faffcfe12247",
+  "/scripts/icons.js": "7703024a86ba",
   "/scripts/router.js": "9e94e1697900",
   "/scripts/github.js": "924bbae34fb3",
-  "/scripts/files.js": "ac4b3f9aca34",
+  "/scripts/files.js": "5b2b370c40b4",
   "/scripts/google.js": "52c12694f8cb",
-  "/scripts/storage.js": "9d4a4c88f2ac",
+  "/scripts/storage.js": "bd5bf44a2061",
   "/scripts/data.js": "e8e5c480c623",
   "/scripts/api.js": "78764aedb885",
   "/scripts/log.js": "d40fa6df89b1",
@@ -54,12 +54,13 @@ const urlsToCache = {
   "/scripts/resume-file.js": "40774648c794",
   "/scripts/combine.js": "21ce3921cacc",
   "/scripts/account-link.js": "ef5f170a2f8a",
+  "/scripts/contact.js": "71ecf2e1173d",
   "/scripts/theme.js": "fdffa163fa80",
-  "/scripts/config.js": "361c8497aa2e",
+  "/scripts/config.js": "bbb3e94f2de1",
   "/scripts/subscriptions.js": "27ab33bb91b1",
   "/scripts/follow-sync.js": "fc5bfbd9ac6e",
-  "/scripts/merge.js": "8bd70442667a",
-  "/scripts/components.js": "4b49f63d5ce2",
+  "/scripts/merge.js": "c5e4f93316a0",
+  "/scripts/components.js": "954ab27c91ea",
   "/scripts/markdown.js": "497df8aa9bed",
   "/scripts/latex.js": "6b05ede82e6c",
   "/scripts/embed.js": "f05043e0b024",
@@ -79,14 +80,14 @@ const urlsToCache = {
 // who are signed in or installed the app (it asks, see app.js); for others, each
 // file is kept when first used
 const restOfApp = {
-  "/styles/edit.css?v=78": "3faa458a5851",
+  "/styles/edit.css?v=79": "78aa55899480",
   "/assets/images/themes/mz-portfolio-default.webp": "18034c0a900c",
-  "/scripts/edit/core.js": "491de05be822",
+  "/scripts/edit/core.js": "11c86dc1f90a",
   "/scripts/edit/datepicker.js": "eb7f01e053dd",
   "/scripts/edit/direct.js": "920847128950",
   "/scripts/edit/inline.js": "4b8f8f5e9382",
   "/scripts/edit/markdown-editor.js": "e5629d89737a",
-  "/scripts/edit/mode.js": "acc46a508009",
+  "/scripts/edit/mode.js": "3c79b08b0fb1",
   "/scripts/edit/page-tools.js": "0ac865609e32",
   "/scripts/edit/paginate.js": "291c7e64ae21",
   "/scripts/edit/popover.js": "e934e68fa337",
@@ -96,7 +97,7 @@ const restOfApp = {
   "/scripts/edit/print-layout.js": "dc61f6a4c71b",
   "/scripts/edit/print-pages.js": "3930aacb6dbd",
   "/scripts/edit/readme.js": "d11406663fa0",
-  "/scripts/edit/resume-editor.js": "f067250f2fd9",
+  "/scripts/edit/resume-editor.js": "19abc748806f",
   "/scripts/edit/ribbon.js": "e13d4bc6479a",
   "/scripts/edit/settings-ui.js": "c47d3585f5ea",
   "/scripts/edit/shortcuts.js": "ff564c4b7e44",
@@ -114,12 +115,12 @@ const restOfApp = {
   "/scripts/resume/themes/kendall.js": "578c673edb0e",
   "/scripts/resume/themes/macchiato.js": "c3fe0d3f3201",
   "/scripts/resume/themes/onepage.js": "6a25b6ef73d8",
-  "/scripts/resume/themes/portfolio.js": "88d38fc1bd64",
+  "/scripts/resume/themes/portfolio.js": "184ba4105af2",
   "/scripts/resume/themes/professional.js": "78fca02bbe46",
   "/scripts/resume/themes/stackoverflow.js": "95f3847da9d9",
   "/scripts/ui.js": "700f4bcc462a",
-  "/scripts/views/account-settings.js": "4cf1b7a7b923",
-  "/scripts/views/docs.js": "f4cbc92bad07",
+  "/scripts/views/account-settings.js": "f62eae469fd4",
+  "/scripts/views/docs.js": "575ef3def067",
 };
 // End of the generated part
 

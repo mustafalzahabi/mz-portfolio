@@ -14,6 +14,7 @@ import { resolveEmbed } from "./embed.js";
 import { highlightBlocks, tokenizeCode, languageOf } from "./highlight.js";
 import { postPath, seriesSlug, seriesOf, listQuery } from "./posts.js";
 import * as subs from "./subscriptions.js";
+import { askLink } from "./contact.js";
 import { ICONS, networkIcon, logoImg } from "./icons.js";
 import { findProfile, isRepoHidden } from "./merge.js";
 import { buildThemeToggle } from "./theme.js";
@@ -140,7 +141,7 @@ export function buildHeader(vm, cfg, ctx) {
     const it = item(key);
     if (!it) continue;
     const inner = it.action ? h("button.link-btn", { type: "button", onclick: it.action }, iconLabel(it.icon, it.text))
-      : key === "location" ? iconLabel(it.icon, it.text) : h("a", { href: it.href }, iconLabel(it.icon, it.text));
+      : key === "location" || !it.href ? iconLabel(it.icon, it.text) : h("a", { href: it.href }, iconLabel(it.icon, it.text));
     facts.appendChild(h("li", { dataset: { contact: it.key } }, inner));
   }
   if (facts.children.length) details.appendChild(facts);
@@ -153,11 +154,11 @@ export function buildHeader(vm, cfg, ctx) {
   const links = h("nav.profile-links", { "aria-label": "Profiles" });
   for (const key of cfg.header.links) {
     const it = item(key);
-    if (!it) continue;
+    if (!it || (!it.action && !it.href)) continue;
     const attrs = { "aria-label": it.label, title: it.label, dataset: { contact: it.key } };
     links.appendChild(it.action ? h("button.profile-link", { ...attrs, type: "button", onclick: it.action }, svgIcon(it.icon)) : h("a.profile-link", { ...attrs, href: it.href }, svgIcon(it.icon)));
   }
-  const inMenu = cfg.header.menu.map(item).filter(Boolean)
+  const inMenu = cfg.header.menu.map(item).filter((it) => it?.action || it?.href)
     .map((it) => (it.action ? { label: it.menuLabel, svg: it.icon, onclick: it.action, contact: it.key } : { label: it.menuLabel, svg: it.icon, href: it.href, newTab: /^https?:/.test(it.href), contact: it.key }));
   if (inMenu.length) {
     links.appendChild(dropdown({
@@ -176,6 +177,18 @@ export function buildHeader(vm, cfg, ctx) {
 }
 
 /**
+ * An email or phone number that isn't in the public resume (contact.js):
+ * visitors see that it's available, and how to ask for it.
+ */
+function onRequestItem(b, key, ctx) {
+  if (!b.onRequest?.includes(key)) return null;
+  const text = key === "email" ? "Email on request" : "Phone on request";
+  const ask = askLink(b, key, ctx.editing ? "" : new URL(ctx.base || "/", location.origin).href);
+  const label = ask ? `${text}: ask ${ask.by === "email" ? "by email" : `on ${ask.by}`}` : text;
+  return { key, label, text, menuLabel: text, href: ask?.href || "", icon: key === "email" ? ICONS.mail : ICONS.phone, asks: true };
+}
+
+/**
  * One contact detail, ready to show: "email", "phone", "url" (website),
  * "location" or a profile network ("github", "linkedin"…). null when empty.
  */
@@ -184,8 +197,10 @@ export function contactItem(b, key, ctx = {}, actions = {}) {
   if (k === "share") return { key: k, label: "Share", text: "Share", menuLabel: "Share", icon: ICONS.share, action: actions.share || (() => {}) };
   if (k === "vcard") return { key: k, label: "Save contact", text: "Save contact", menuLabel: "Save contact", icon: ICONS.contact, action: actions.vcard || (() => {}) };
   const strip = (u) => String(u).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
-  if (k === "email") return b.email ? { key: k, label: "Email", text: b.email, menuLabel: b.email, href: `mailto:${b.email}`, icon: ICONS.mail } : null;
-  if (k === "phone") return b.phone ? { key: k, label: "Phone", text: b.phone, menuLabel: b.phone, href: `tel:${b.phone.replace(/[^\d+]/g, "")}`, icon: ICONS.phone } : null;
+  // only its owner, while editing, has the value of one that's on request
+  const own = (v) => (b.onRequest?.includes(k) ? `${v} (on request)` : v);
+  if (k === "email") return b.email ? { key: k, label: own("Email"), text: own(b.email), menuLabel: own(b.email), href: `mailto:${b.email}`, icon: ICONS.mail } : onRequestItem(b, k, ctx);
+  if (k === "phone") return b.phone ? { key: k, label: own("Phone"), text: own(b.phone), menuLabel: own(b.phone), href: `tel:${b.phone.replace(/[^\d+]/g, "")}`, icon: ICONS.phone } : onRequestItem(b, k, ctx);
   if (k === "url") return b.url && !isThisPortfolio(b.url, ctx.base) ? { key: k, label: "Website", text: strip(b.url), menuLabel: strip(b.url), href: b.url, icon: ICONS.globe } : null;
   if (k === "location") {
     const text = typeof b.location === "string" ? b.location : [b.location?.city, b.location?.region, b.location?.countryCode].filter(Boolean).join(", ");
@@ -882,8 +897,11 @@ export function buildContact(vm, cfg, ctx) {
   // Links back to this very portfolio (e.g. basics.url) are left out
   const ownUrl = { test: (u) => isThisPortfolio(u, ctx.base) };
   const links = [];
-  if (b.email) links.push({ href: `mailto:${b.email}`, label: b.email, icon: ICONS.mail });
-  if (b.phone && [...cfg.header.links, ...cfg.header.lines, ...cfg.header.menu].includes("phone")) links.push({ href: `tel:${b.phone.replace(/[^\d+]/g, "")}`, label: b.phone, icon: ICONS.phone });
+  for (const key of ["email", "phone"]) {
+    if (key === "phone" && ![...cfg.header.links, ...cfg.header.lines, ...cfg.header.menu].includes(key)) continue;
+    const it = contactItem(b, key, ctx);
+    if (it?.href) links.push({ href: it.href, label: it.text, title: it.asks ? it.label : null, icon: it.icon });
+  }
   if (b.url && !ownUrl.test(b.url)) links.push({ href: b.url, label: b.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), icon: ICONS.globe });
   for (const p of b.profiles) if (!ownUrl.test(p.url)) links.push({ href: p.url, label: p.network, icon: networkIcon(p.network) });
   const message = cfg.text.contact_message;
@@ -891,7 +909,7 @@ export function buildContact(vm, cfg, ctx) {
 
   const section = createSection("contact", "Get in touch", cfg);
   if (message) section.appendChild(h("p.contact-message", { dataset: { path: "@text.contact_message" } }, message));
-  section.appendChild(h("ul.contact-links", { role: "list" }, links.map((l) => h("li", h("a.contact-link.card", { href: l.href }, svgIcon(l.icon), h("span", l.label))))));
+  section.appendChild(h("ul.contact-links", { role: "list" }, links.map((l) => h("li", h("a.contact-link.card", { href: l.href, title: l.title }, svgIcon(l.icon), h("span", l.label))))));
   return section;
 }
 
