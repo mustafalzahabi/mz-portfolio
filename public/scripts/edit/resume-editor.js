@@ -20,6 +20,7 @@ import { paginate, withNext, GAP } from "./paginate.js";
 import { createPrintLayout, fullLayout, sheetOf, emulatePrint, PAPER as PRINT_PAPER } from "./print-layout.js";
 import { normalizeConfig } from "../config.js";
 import { exportFile } from "../resume-file.js";
+import { onRequestOf, contactValues, splitContact } from "../contact.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
 let open = null;
@@ -75,6 +76,13 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     history.replaceState(history.state, "", url.pathname + search + url.hash);
   };
   const prevChange = hooks.onChange;
+  // the owner's own prints have the details visitors must ask for, unless left out (Print tab)
+  let withPrivate = true;
+  const asked = () => (readOnly ? [] : Object.keys(contactValues(doc(), onRequestOf(doc()))));
+  const toDraw = () => {
+    const copy = prune(structuredClone(doc()));
+    return withPrivate ? copy : splitContact(copy).resume;
+  };
   const themeOf = () => (readOnly && viewTheme) || normalizeConfig(doc().meta || {}).config.resume.theme;
   let typing = false;
   let mode = readOnly ? "preview" : "edit";
@@ -175,6 +183,8 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
       const [, label, kind, ph] = BASICS_FIELDS.find(([x]) => x === k);
       return text(["basics", k], ph || label, { kind: ["email", "url"].includes(kind) ? kind : "text", ...opts });
     };
+    // kept out of the public file (contact.js): said beside it, chosen on the portfolio
+    const seen = (k) => (b[k] && onRequestOf(doc()).includes(k) ? h("span.ed-doc-loc", basic(k), fixed("span.ed-doc-asked", { title: "Visitors don't see it: they can ask you for it. Change that on your portfolio, by tapping it." }, svgIcon(ICONS.lock), "on request")) : basic(k));
     const plist = b.profiles?.length ? b.profiles : [{}];
     const profiles = plist.map((p, i) => h(`span.ed-doc-profile${b.profiles?.length ? "" : ".is-opt.is-empty"}`, { dataset: { index: String(i) } },
       text(["basics", "profiles", i, "network"], "Network", { optional: false }), fixed("span.ed-doc-dash", ": "),
@@ -183,7 +193,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     const header = h("header.ed-doc-head", { id: "doc-basics" },
       text(["basics", "name"], "Your name", { tag: "h1", cls: ".ed-doc-name", optional: false }),
       basic("label", { tag: "p", cls: ".ed-doc-title", optional: false }),
-      h("p.ed-doc-contact", [basic("email"), basic("phone"), basic("url", { cls: ".ed-doc-link" }), h("span.ed-doc-loc", loc("city"), fixed("span.ed-doc-dash", ", "), loc("region"), fixed("span.ed-doc-dash", ", "), loc("countryCode"))].flatMap((m, j) => (j ? [sep(), m] : [m]))),
+      h("p.ed-doc-contact", [seen("email"), seen("phone"), basic("url", { cls: ".ed-doc-link" }), h("span.ed-doc-loc", loc("city"), fixed("span.ed-doc-dash", ", "), loc("region"), fixed("span.ed-doc-dash", ", "), loc("countryCode"))].flatMap((m, j) => (j ? [sep(), m] : [m]))),
       h("p.ed-doc-contact.ed-doc-profiles", ...profiles),
       basic("summary", { tag: "p", cls: ".ed-doc-para.ed-doc-summary", multiline: true, optional: false }));
 
@@ -661,7 +671,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     showStats();
     clearTimeout(measureTimer);
     measureTimer = setTimeout(() => {
-      renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => {
+      renderResume(toDraw(), themeOf(), { login: readOnly ? login : "" }).then((r) => {
         measure.onload = () => {
           pages = measurer.prepare() ? measurer.measureOnly(1) : null;
           showStats();
@@ -1238,6 +1248,17 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
       requestAnimationFrame(markThumb);
     },
   });
+  const privateBtn = btn("lock", "Private details", () => {
+    withPrivate = !withPrivate;
+    showPrivate();
+    if (mode === "preview") renderPreview();
+  }, { big: true, keep: false, title: "Print the contact details visitors only get on request" });
+  const privateGroup = group("Contact", privateBtn);
+  function showPrivate() {
+    privateGroup.hidden = !asked().length;
+    privateBtn.setAttribute("aria-pressed", String(withPrivate));
+  }
+  showPrivate();
   const TABS = [
     ["home", "Home", [
       group("Clipboard", btn("paste", "Paste", clip.paste, big), btn("cut", "Cut", clip.cut), btn("copy", "Copy", clip.copy)),
@@ -1256,6 +1277,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     ]],
     ["print", "Print", [
       group("Print", btn("print", "Print / PDF", printNow, { big: true, keep: false, keys: "print" })),
+      privateGroup,
       ...printLayout.groups,
       group("Export", btn("download", "resume.json", () => download(), { big: true, keep: false, title: "Download your resume as resume.json" })),
     ]],
@@ -1284,6 +1306,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     // the Print tab shows the page as it prints
     onSelect: (k) => {
       if (readOnly) return;
+      if (k === "print") showPrivate();
       if (mode === "preview" && (k === "home" || k === "insert")) setMode("edit");
       else if (k === "print" && mode !== "preview") setMode("preview");
     },
@@ -1423,7 +1446,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   function renderPreview() {
     const mine = ++token;
     status.textContent = "Updating…";
-    return renderResume(prune(structuredClone(doc())), themeOf(), { login: readOnly ? login : "" }).then((r) => new Promise((done) => {
+    return renderResume(toDraw(), themeOf(), { login: readOnly ? login : "" }).then((r) => new Promise((done) => {
       if (mine !== token) return done();
       // scripts never run in the preview (no allow-scripts); same-origin only lets this page read it to split it into sheets
       frame.setAttribute("sandbox", "allow-same-origin allow-modals");

@@ -18,8 +18,9 @@ import { showShortcuts as showKeys, shortcutFor, singleKeysOn, inText, tip } fro
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS, templateResume, blankScaffold } from "../template.js";
 import { session, storage, myPortfolioPath } from "../storage.js";
 import { exportFile } from "../resume-file.js";
+import { onRequestOf, contactValues, CONTACT_NAMES } from "../contact.js";
 import { getGoogleToken, renewGoogleToken, googleSessionExpired, googleHome } from "../google.js";
-import { dropdown } from "../account.js";
+import { dropdown, openAccountSettings } from "../account.js";
 import { normalizeConfig, AI_ENABLED } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
@@ -75,7 +76,7 @@ import { photoEditor, imageItems, imageMenu, stripInput, fieldStrip, editIcon, i
 import {
   ed, hooks, ago, begin, changed, undo, redo, save, saveDraft, readDraft, bindControls,
   renderPanel, focusSetting, loadPosts, openSignIn, showChanges,
-  choiceDialog, fetchOwnResume, beforeUnload, setCfg,
+  choiceDialog, fetchOwnResume, beforeUnload, setCfg, setOnRequest,
   cfgRoot, liveStorage,
 } from "./core.js";
 
@@ -1153,6 +1154,48 @@ function itemValue(key) {
 }
 /** Hiding only changes this site: said wherever something from the resume is hidden. */
 const STILL_PUBLIC = "It stays in your public resume.json, which other sites can read; delete it to take it out.";
+const afterHiding = (key) => (onRequestOf(ed.resume).includes(key) ? "Only you have it: it's in your private file." : STILL_PUBLIC);
+/** Visitors can't ask for anything once every way to reach the owner is private. */
+const unreachable = () => {
+  const b = ed.resume.basics || {};
+  return (!b.email || onRequestOf(ed.resume).includes("email")) && !profiles().some((p) => p.url && !/github|gitlab/i.test(p.network || ""));
+};
+
+/** Who can see one detail (contact.js). Off the public file or in it from the next publish. */
+function whoSees(key, { label = "Who can see it" } = {}) {
+  const wrap = h("div.ed-seg.ed-seg-field", { role: "radiogroup", "aria-label": label });
+  const note = h("p.ed-pop-note", { "aria-live": "polite" });
+  const isAsked = () => onRequestOf(ed.resume).includes(key);
+  const options = [[false, "Everyone"], [true, "On request"]];
+  const paint = () => {
+    [...wrap.children].forEach((b, i) => {
+      const on = options[i][0] === isAsked();
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    note.textContent = !isAsked() ? "In your public resume.json: anyone can download it, not only recruiters."
+      : `Kept in your private file. ${key === "address" ? "It isn't shown on this site." : `Visitors see “${BASIC_NAMES[key]} on request”`}${key === "address" ? "" : unreachable() ? ", but have no way to ask: keep your email or a profile link public." : " and can ask you for it."}`;
+  };
+  const choose = (asked) => {
+    if (asked === isAsked()) return;
+    const keys = onRequestOf(ed.resume).filter((k) => k !== key);
+    setOnRequest(asked ? [...keys, key] : keys);
+    paint();
+    changed();
+  };
+  wrap.append(...options.map(([asked, text]) => h("button.ed-seg-btn", { type: "button", role: "radio", onclick: () => choose(asked) }, asked ? svgIcon(ICONS.lock) : null, text)));
+  wrap.addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    choose(!isAsked());
+    wrap.querySelector('[aria-checked="true"]').focus();
+  });
+  paint();
+  // a first phone number starts "on request" (changed() in core.js): the open box follows
+  const follow = () => setTimeout(paint);
+  const access = ed.user ? h("button.link-btn.ed-pop-link", { type: "button", onclick: () => openAccountSettings("contact") }, "Requests and private links") : null;
+  return Object.assign(h("div.ed-pop-field", h("span.ed-strip-label", label), wrap, note, access), { follow });
+}
 const itemName = (key) => BASIC_NAMES[key] || ACTION_KEYS[key] || profiles().find((p) => lower(p.network) === key)?.network || key;
 const filledKeys = () => [...BASIC_KEYS.filter((k) => itemValue(k)), ...profiles().filter((p) => p.url && p.network).map((p) => lower(p.network)), ...Object.keys(ACTION_KEYS)];
 const boxField = (path, k, list, onCommit) => {
@@ -1189,10 +1232,16 @@ function itemBox(anchor, key) {
     fields = [];
   } else if (key === "location") {
     const loc = (k) => boxField(["basics", "location", k], k, LOCATION_FIELDS, () => placeIfNew("location"));
-    fields = h("div.ed-pop-row", loc("city"), loc("region"), loc("countryCode"));
+    const street = contactValues(ed.resume, ["address"]).address;
+    fields = [h("div.ed-pop-row", loc("city"), loc("region"), loc("countryCode")),
+      // this site never shows it, but other sites and some resume themes do
+      street ? [h("div.ed-pop-row", loc("address"), loc("postalCode")), whoSees("address", { label: `Who can see your ${CONTACT_NAMES.address}` })] : null].flat().filter(Boolean);
     remove = () => { if (ed.resume.basics) delete ed.resume.basics.location; };
   } else if (BASIC_KEYS.includes(key)) {
-    fields = boxField(["basics", key], key, BASICS_FIELDS, () => placeIfNew(key));
+    const value = boxField(["basics", key], key, BASICS_FIELDS, () => placeIfNew(key));
+    const seen = key === "email" || key === "phone" ? whoSees(key) : null;
+    if (seen) value.addEventListener("change", seen.follow);
+    fields = [value, seen].filter(Boolean);
     remove = () => setPath(ed.resume, ["basics", key], "");
   } else {
     const i = profiles().findIndex((p) => lower(p.network) === key);
@@ -1238,9 +1287,9 @@ function itemBox(anchor, key) {
   return editPopover(anchor, {
     title: itemName(key),
     fields,
-    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it to move it.` : filled ? `Hidden. ${STILL_PUBLIC} View → Hidden shows it again.` : "",
+    note: place ? `Shown as ${PLACE_NAMES[place]}. Drag it to move it.` : filled ? `Hidden. ${afterHiding(key)} View → Hidden shows it again.` : "",
     actions: [
-      place ? { label: "Hide", icon: "eyeOff", onclick: () => { setPlace(key, ""); changed(); toast(`${itemName(key)} hidden. ${STILL_PUBLIC}`); } } : null,
+      place ? { label: "Hide", icon: "eyeOff", onclick: () => { setPlace(key, ""); changed(); toast(`${itemName(key)} hidden. ${afterHiding(key)}`); } } : null,
       filled && remove ? { label: "Delete", icon: "trash", danger: true, onclick: () => { remove(); setPlace(key, ""); changed(); } } : null,
     ],
   });

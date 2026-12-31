@@ -25,7 +25,11 @@ function cacheStorage() {
       const bare = (p) => (ignoreSearch ? p.split("?")[0] : p);
       return [...saved].find(([p]) => bare(p) === bare(pathOf(r)))?.[1].clone();
     },
-    put: async (r, res) => void saved.set(pathOf(r), res),
+    put: async (r, res) => {
+      if (saved.has(pathOf(r))) throw Object.assign(new Error("Entry already exists."), { name: "InvalidAccessError" }); // as Chrome 159 does
+      saved.set(pathOf(r), res);
+    },
+    delete: async (r) => saved.delete(pathOf(r)),
   });
   return {
     all,
@@ -47,7 +51,7 @@ function worker({ src = SRC, caches = cacheStorage() } = {}) {
       const path = typeof r === "string" ? r : r.url.replace(ORIGIN, "");
       net.asked.push(path);
       if (!net.up) throw new TypeError("Failed to fetch");
-      const res = new Response(net.old.has(path) ? "from the version before" : served(path));
+      const res = new Response(net.answer?.(path) ?? (net.old.has(path) ? "from the version before" : served(path)));
       if (/\.html$/.test(path)) Object.defineProperty(res, "redirected", { value: true });
       return res;
     },
@@ -131,4 +135,31 @@ test("pages that aren't the app come from the network, not as the app", async ()
     assert.ok(SRC.match(/OTHER_PAGES = \[(.*)\]/)[1].includes(`"${path}"`), `add ${path} to OTHER_PAGES in sw.js`);
   }
   assert.ok(existsSync(new URL(`${PUBLIC}/privacy.html`)));
+});
+
+test("an install that was interrupted is finished by the next one", async () => {
+  const w = worker();
+  const late = "/scripts/app.js";
+  w.net.old.add(late);
+  await assert.rejects(w.run("install"));
+  w.net.old.clear();
+  w.net.asked.length = 0;
+  await w.run("install");
+  assert.ok(w.saved().has(late));
+  assert.ok(w.net.asked.length < 5, "what was already saved isn't asked again");
+});
+
+test("raw GitHub files: the saved copy first, refreshed behind it; never one that must be current", async () => {
+  const w = worker();
+  const raw = "https://gist.githubusercontent.com/someone/1/raw/a.txt";
+  const net = { text: "one" };
+  const get = (more) => w.run("fetch", { request: { method: "GET", mode: "cors", destination: "", url: raw, ...more } });
+  w.net.answer = () => net.text;
+  assert.equal(await (await get()).text(), "one");
+  await new Promise((r) => setTimeout(r, 5));
+  net.text = "two";
+  assert.equal(await (await get()).text(), "one");
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await (await get()).text(), "two");
+  assert.equal(await get({ cache: "no-store" }), undefined, "left to the browser");
 });

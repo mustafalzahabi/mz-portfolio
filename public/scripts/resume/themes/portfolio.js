@@ -8,6 +8,7 @@
 
 import { escapeHtml as esc, safeUrl } from "../helpers.js";
 import { SECTIONS } from "../../template.js";
+import { onRequestOf } from "../../contact.js";
 
 const INLINE = new Set(["keywords", "roles", "courses"]);
 
@@ -57,7 +58,8 @@ function render(resume = {}) {
   const accent = color(resume, "accent", "#2f5d62");
   const ink = color(resume, "core", "#1f1d1a");
   const loc = [b.location?.city, b.location?.region, b.location?.countryCode].filter(Boolean).map(esc).join(", ");
-  const contact = [b.email ? `<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : "", b.phone ? esc(b.phone) : "", b.url ? link(b.url) : "", loc].filter(Boolean);
+  const asked = onRequestOf(resume);
+  const contact = [b.email ? `<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : asked.includes("email") ? "Email on request" : "", b.phone ? esc(b.phone) : asked.includes("phone") ? "Phone on request" : "", b.url ? link(b.url) : "", loc].filter(Boolean);
   const profiles = (b.profiles || []).filter((p) => p?.url || p?.username).map((p) => `${p.network ? `${esc(p.network)}: ` : ""}${p.url ? link(p.url) : esc(p.username)}`);
   const sections = SECTIONS.filter((s) => Array.isArray(resume[s.key]) && resume[s.key].length)
     .map((s) => `<section><h2>${esc(s.label)}</h2>${resume[s.key].map((i) => entry(s, i)).join("")}</section>`).join("");

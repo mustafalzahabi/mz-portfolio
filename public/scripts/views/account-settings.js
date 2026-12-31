@@ -9,13 +9,14 @@
 //                where new posts and images go, where publishing writes
 //   Addresses    both public addresses of the portfolio
 //   Editing      README push permission, drafts on this device / in your account
+//   Contact      who may see contact details on request (contact-access.js)
 //   Following    blogs followed here; sync them through this account (optional)
 //   Data         download resume.json, sign out everywhere, forget this device
 // ============================================================================
 
 import { h, svgIcon, toast, copyText, downloadFile, ask } from "../utils.js";
 import { ICONS } from "../icons.js";
-import { BASE_PATH } from "../router.js";
+import { BASE_PATH, isEditUrl } from "../router.js";
 import { SECTIONS } from "../template.js";
 import { STORE_LABEL } from "../combine.js";
 import { googleClientId, googleSessionExpired, getGoogleToken, renewGoogleToken } from "../google.js";
@@ -25,6 +26,7 @@ import { exportFile } from "../resume-file.js";
 import { session, storage, signOutOf, signOutAll, linkNow, unlinkAccount, updateAccountPrefs, createCopyIn } from "../storage.js";
 import { connectProvider, signOut } from "../account.js";
 import { settingsLayout, openOverlay, settingRow, segmented } from "../edit/settings-ui.js";
+import { contactGroup, newAccessState } from "./contact-access.js";
 import * as subs from "../subscriptions.js";
 import { syncEnabled, setSync, syncFollows } from "../follow-sync.js";
 
@@ -32,21 +34,31 @@ let dialog = null;
 let query = "";
 // Following: loaded when the overlay opens (both live outside the account record)
 let follows = { loaded: false, sync: null, list: [] };
+let access = newAccessState();
 
-/** Opens the overlay (scrolled to `group`, e.g. "accounts"). */
+/** Opens the overlay (on `group`, e.g. "accounts"). */
 export function openAccountSettings(group = "") {
   follows = { loaded: false, sync: null, list: [] };
+  access = newAccessState();
   if (dialog) return;
   const s = session();
   if (!s) return toast("Sign in first.", "error");
   const slot = h("div.ed-account-settings");
-  dialog = openOverlay({ title: "Account settings", content: slot, onClose: () => (dialog = null) });
+  const arrived = (e) => {
+    if (e.data?.type !== "mz-ask") return;
+    access = { ...access, data: null, error: "" };
+    draw();
+  };
+  navigator.serviceWorker?.addEventListener("message", arrived);
+  dialog = openOverlay({ title: "Account settings", content: slot, onClose: () => {
+    dialog = null;
+    navigator.serviceWorker?.removeEventListener("message", arrived);
+  } });
   const draw = () => {
     slot.replaceChildren(settingsLayout({ groups: groups(draw), query, onQuery: (q) => (query = q), group, onGroup: (id) => (group = id), placeholder: "Search settings" }));
   };
   draw();
   dialog.querySelector(".ed-search")?.focus();
-  if (group) queueMicrotask(() => slot.querySelector(`#setg-${group}`)?.scrollIntoView({ block: "start" }));
 }
 
 const button = (label, onclick, kind = "ghost", icon = "") =>
@@ -65,6 +77,26 @@ const busy = (fn, redraw) => async (e) => {
   redraw();
   dispatchEvent(new CustomEvent("mz-auth", { detail: { user: session()?.user || null } }));
 };
+
+/** Moves the portfolio to a new gist, without the older versions GitHub keeps of the current one. */
+async function replaceOldVersions() {
+  if (isEditUrl()) throw new Error("Close the editor first, then try again.");
+  const backend = storage();
+  const found = await backend.findResume(getResumeFilename());
+  if (!found || !(found.source.type === "gist" || found.source.parts?.github)) throw new Error("There's no portfolio on GitHub to replace.");
+  // a draft names the gist it belongs to, and may show images from it
+  let draft = null;
+  try {
+    draft = JSON.parse(localStorage.getItem("mz-editor-draft") || "null");
+  } catch {
+    /* none */
+  }
+  if (draft?.dirty || (await backend.loadDraft())) throw new Error("You have unpublished changes. Publish or discard them first, then try again.");
+  if (!await ask("Replace the gist?", "Your portfolio, as it is now, moves to a new gist, and the old one is deleted with its history. Your portfolio's address stays the same. Links to the gist itself, its stars and its comments are lost, and copies other people already made can't be taken back.", "Replace the gist")) return;
+  await backend.replaceGist(found.source, JSON.stringify(found.resume));
+  backend.forgetCache();
+  toast("Replaced. The older versions are gone from GitHub.");
+}
 
 /** "Create a copy in …" for a store that has no copy of the portfolio yet. */
 function copyRows(account, redraw) {
@@ -292,6 +324,8 @@ function groups(redraw) {
         if (!found) throw new Error("Nothing published yet.");
         downloadFile("resume.json", `${JSON.stringify(exportFile(found.resume), null, 2)}\n`, "application/json");
       }, () => {}), "ghost", "download")),
+      storage()?.replaceGist && s.providers.github ? settingRow("Older versions of your resume", button("Replace the gist", busy(replaceOldVersions, () => {}), "ghost", "trash"),
+        "GitHub keeps every version you published, for anyone to read. Replacing the gist leaves only the current one.") : null,
       settingRow("Sign out of everything on this device", button("Sign out everywhere", () => {
         dialog?.close();
         signOut();
@@ -310,5 +344,7 @@ function groups(redraw) {
       }, "ghost", "trash"), "Drafts on this device that you haven't published or saved are lost.")),
   }] };
 
-  return [accounts, sources, addressCard, editing, following, data].filter(Boolean);
+  const contact = contactGroup({ state: access, button, busy, redraw });
+
+  return [accounts, sources, addressCard, contact, editing, following, data].filter(Boolean);
 }

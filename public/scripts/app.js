@@ -4,7 +4,7 @@
 
 import { resolveImage, isGistImage } from "./images.js";
 import { templateResume } from "./template.js";
-import { completeSignIn, isSignInReturn } from "./account.js";
+import { completeSignIn, isSignInReturn, openAccountSettings } from "./account.js";
 import { h, svgIcon, safeUrl, traceSources, prefersReducedMotion, toast, showWorking, nextPaint } from "./utils.js";
 import { ICONS } from "./icons.js";
 import { debug } from "./log.js";
@@ -36,6 +36,7 @@ import { loadLanguageColors } from "./languages.js";
 import { setupAnimations, teardownAnimations } from "./animations/index.js";
 import { renderLanding } from "./views/landing.js";
 import { setupEditing, afterRender, routeEdit, leaveEditing, setResumeTheme, isEditing, canEditResume, editResume, loadResumeViewer } from "./editing.js";
+import { splitContact, joinContact } from "./contact.js";
 import { renderPreviewEditor, getPreviewJson, analyzeResume } from "./views/preview.js";
 import {
   showLoading,
@@ -133,7 +134,7 @@ async function route() {
   }
 
   const key = path.preview ? "preview" : `${path.source}:${path.id.toLowerCase()}`;
-  if (state.key === key && state.vm) {
+  if (state.key === key && state.vm && !location.hash.startsWith("#see=")) {
     const swap = () => {
       renderSub(path.sub);
       afterRender();
@@ -172,7 +173,7 @@ async function route() {
     }
   } else {
     showLoading();
-    result = await collectPortfolioData(path.source, path.id);
+    result = await collectPortfolioData(path.source, path.id, { force: location.hash.startsWith("#see=") }); // a private link needs what's there now
     if (loadId !== state.loadId) return; // navigated elsewhere while loading
   }
 
@@ -199,7 +200,7 @@ async function route() {
 }
 
 /** What visitors see, as a comparable string (resume, posts and their versions, repos). */
-const fingerprint = (d) => JSON.stringify([d.resume, (d.posts || []).map((p) => [p.slug, p.updatedAt]), (d.repos || []).map((r) => [r.name, r.pushed_at || r.updated_at])]);
+const fingerprint = (d) => JSON.stringify([d.resume, (d.posts || []).map((p) => [p.slug, p.updatedAt]), (d.repos || []).map((r) => [r.name, r.pushed_at || r.updated_at]), d.contact]);
 
 async function refreshInBackground(path, key, loadId, shown) {
   const fresh = await collectPortfolioData(path.source, path.id, { force: true }).catch(() => null);
@@ -267,8 +268,35 @@ function resetPortfolio() {
 // PORTFOLIO DATA → STATE
 // ============================================================================
 
+/** Keeps a contact request that came as a link, until it's answered. */
+async function keepAsk(hash) {
+  const [{ readAskHash }, { addAsk }] = await Promise.all([import("./passes.js"), import("./asks-store.js")]);
+  await addAsk(readAskHash(hash)); // throws for a link that isn't whole
+}
+
+/** The resume without its private details, or with those this visitor was let see (ask.js). */
+async function withPasses(data) {
+  const { resume } = splitContact(data.resume);
+  let kept = null;
+  try {
+    kept = localStorage.getItem("mz-passes");
+  } catch {
+    /* storage blocked */
+  }
+  if (!data.source?.id || data.source.type === "preview" || !(kept || location.hash.startsWith("#see="))) return resume;
+  try {
+    const { mayHavePass, passValues } = await import("./ask.js");
+    if (!mayHavePass(data)) return resume;
+    return joinContact(structuredClone(resume), await passValues(data));
+  } catch {
+    return resume; // the page itself must not wait for this to work
+  }
+}
+
 /** Prepares a portfolio; returns false if the visitor navigated away meanwhile. */
 async function showPortfolio(data, key, base, loadId = state.loadId) {
+  // details "on request" show in the editor only: outside it, the owner sees what visitors see
+  if (data.resume && !isEditing()) data = { ...data, resume: await withPasses(data) };
   const { config, warnings } = normalizeConfig(data.resume?.meta || {});
   if (warnings.length) debug("config warnings", warnings);
 
@@ -303,7 +331,7 @@ async function showPortfolio(data, key, base, loadId = state.loadId) {
   state.page = null;
   state.introPlayed = false;
   // Visitors' AI chat (runs on their device; nothing loads until they open it)
-  setChatSource(AI_ENABLED && config.chat.enabled && data.resume && !EMBEDDED ? () => state.data?.resume || data.resume : null);
+  setChatSource(AI_ENABLED && config.chat.enabled && data.resume && !EMBEDDED ? () => splitContact(state.data?.resume || data.resume).resume : null);
   return true;
 }
 
@@ -328,6 +356,9 @@ function ctx() {
     feedHref: /^(gh|auto):/.test(state.key || "") ? `${state.base}/feed.xml` : "",
     embedded: EMBEDDED,
     preloadResume: () => loadResumeViewer().catch(() => {}), // about to be opened: pointed at or focused
+    // asking for a detail that's on request: straight to the owner's devices, or by email
+    ask: !isEditing() && state.data?.source?.type !== "preview" && (state.data?.contact?.inbox?.length || state.vm?.basics.email)
+      ? (key) => showWorking(import("./ask.js")).then((m) => m.openAsk(state.data, state.vm.basics, key)).catch(() => toast("The form couldn't be loaded. Check your connection and try again.", "error")) : null,
     openResume: () => navigate(`${state.base}/resume${isEditing() ? "/edit" : ""}`),
   };
 }
@@ -695,6 +726,16 @@ export function init() {
     if (path.view === "docs" && document.querySelector(".docs-page") && location.hash) return; // in-page anchors
     route();
   };
+  // from a contact request's notification, or the link in its email
+  const fromRequest = new URLSearchParams(location.search).has("requests");
+  if (fromRequest) {
+    const { hash } = location; // from an email, the request itself
+    history.replaceState(history.state, "", location.pathname);
+    (hash ? keepAsk(hash) : Promise.resolve()).then(() => {
+      if (session()) openAccountSettings("contact");
+      else toast(hash ? "Sign in, then open Account settings → Contact details to answer this request." : "Sign in to answer your contact requests.");
+    }).catch(() => toast("This request couldn't be opened. Open the link from the email again, or reply to the email.", "error"));
+  }
   addEventListener("popstate", onNavigate);
   addEventListener("hashchange", onNavigate);
   // Signing in/out redraws pages that show the account (landing, editor)
@@ -725,7 +766,7 @@ export function init() {
     navigator.serviceWorker.register(new URL("../sw.js", import.meta.url), { scope: BASE_PATH }).then(() => checkOnVisit()).catch(() => {});
     // Signed in, or installed: the editor and the rest work offline too. Asked again when an update takes over
     // Opened from the version before, and a new one is ready: show it, unless the page is already in use
-    let inUse = !navigator.serviceWorker.controller || signInReturn;
+    let inUse = !navigator.serviceWorker.controller || signInReturn || fromRequest;
     for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, () => (inUse = true), { once: true, passive: true });
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!inUse && !isEditing() && performance.now() < 20_000) location.reload();
@@ -737,6 +778,9 @@ export function init() {
       }
     };
     keepApp();
+    try {
+      if (localStorage.getItem("mz-push-device")) import("./contact-access.js").then((m) => m.keepReachable()).catch(() => {});
+    } catch { /* storage blocked */ }
     navigator.serviceWorker.addEventListener("controllerchange", keepApp);
     // Signed in with "Sync followed blogs" on: follow what this account follows (at most hourly)
     try {

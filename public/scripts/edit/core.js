@@ -6,12 +6,13 @@
 // saved to a secret gist to continue on another device.
 // ============================================================================
 
-import { h, svgIcon, toast, downloadFile, parseFrontmatter, choiceDialog } from "../utils.js";
+import { h, svgIcon, toast, downloadFile, parseFrontmatter, choiceDialog, showWorking } from "../utils.js";
 import { ICONS, logoImg } from "../icons.js";
 import { BASE_PATH } from "../router.js";
 import { CONFIG_SCHEMA, DEFAULT_CONFIG, COLOR_TOKENS, normalizeConfig, migrateLegacy, isValidColor, AI_ENABLED } from "../config.js";
 import { parseResumeJson, getResumeFilename } from "../data.js";
 import { unpack } from "../resume-file.js";
+import { onRequestOf, contactChosen, contactValues, contactList, CONTACT_KEYS } from "../contact.js";
 import { checkPalette, darkHex, fixPalette, CHECK_TOKEN } from "../palette.js";
 import { CURATED_THEMES } from "../resume/index.js";
 import { SECTIONS } from "../template.js";
@@ -52,6 +53,8 @@ const ed = {
   posts: null, // [{ gistId, filename, title, … }] once loaded
   root: null, // the Site settings window, while open
   query: { settings: "", settingsGroup: "" },
+  unknown: [], // contact details marked "on request" whose value wasn't found: never taken for deleted
+  phoneSeen: false, // had a phone number, or its owner chose who sees it
 };
 
 const store = {
@@ -102,6 +105,9 @@ function begin(resume, source, { base = null, savedAt = null, draft = true } = {
   ed.savedAt = savedAt;
   ed.history = new History(resume);
   ed.dirty = computeDirty();
+  const known = contactValues(resume);
+  ed.unknown = onRequestOf(resume).filter((k) => !known[k]);
+  ed.phoneSeen = Boolean(known.phone);
   if (draft) saveDraft();
 }
 
@@ -119,6 +125,12 @@ function computeDirty() {
 
 /** Call after every edit. key = the field path, so typing merges into one undo step. */
 function changed({ rerender = false, key = null } = {}) {
+  // a phone number typed for the first time starts out of the public file
+  if (!ed.phoneSeen && /(^|:)basics\.phone$/.test(key || "") && contactValues(ed.resume, ["phone"]).phone) {
+    ed.phoneSeen = true;
+    setOnRequest([...onRequestOf(ed.resume), "phone"]);
+    toast("Visitors will see “Phone on request”, not the number. To change that, tap it on your portfolio.");
+  }
   ed.history?.push(ed.resume, key);
   afterChange();
   if (rerender) renderPanel();
@@ -227,6 +239,12 @@ function setCfg(path, value) {
   if (isEmpty(ed.resume.meta)) delete ed.resume.meta;
 }
 
+/** Who sees the contact details. Always written, even when empty: it says the owner has chosen (contact.js). */
+function setOnRequest(keys) {
+  ed.phoneSeen = true;
+  setConfigValue(cfgRoot(true), ["contact", "onRequest"], CONTACT_KEYS.filter((k) => keys.includes(k)));
+}
+
 const isLeaf = (n) => n && typeof n === "object" && "type" in n && "desc" in n;
 // ---------- how each setting reads and looks (the schema stays technical) ----------
 // label, hint: plain words. options: names for enum values. control: "chips"
@@ -252,6 +270,7 @@ const SETTING_UI = {
   "banner.overlay": { label: "Darken the image", hint: "Keeps your name readable on busy photos." },
   "header.resume": { label: "Show your resume", hint: "A Resume button under your name opens the printable version.", redraw: true },
   "header.links": { hidden: true }, "header.lines": { hidden: true }, "header.menu": { hidden: true },
+  "contact.onRequest": { hidden: true }, // set on each detail (edit/mode.js)
   "navbar.enabled": { redraw: true, label: "Section menu", hint: "Dots at the side on computers, a bar at the bottom on phones." },
   "navbar.labels": { label: "Names beside the dots", options: { hover: "On hover", always: "Always" }, when: (c) => c.navbar.enabled },
   "projects.layout": { label: "Layout", options: { grid: "Grid", list: "List", horizontal: "Row" } },
@@ -993,11 +1012,63 @@ function updateStatus(note) {
 
 setInterval(() => statusEl?.isConnected && !ed.dirty && updateStatus(), 30_000);
 
+/**
+ * Asked once, before a phone number or street address goes (or stays) in a
+ * file anyone can download. False: closed without an answer, so don't publish.
+ */
+async function askWhoSees() {
+  if (contactChosen(ed.resume)) return true;
+  const keys = Object.keys(contactValues(ed.resume, ["phone", "address"]));
+  if (!keys.length) return true;
+  const what = contactList(keys);
+  const choice = await choiceDialog(`Who can see your ${what}?`, [
+    h("p", `Your portfolio is saved in resume.json, a file anyone can download: not only recruiters, also programs that collect contact details.`),
+    h("p", h("strong", "On request"), ` keeps your ${what} out of it, in your own private file. Visitors see that it's available and can ask you for it. Your own prints and PDFs still have it.`),
+  ], [["public", "Everyone"], ["request", "On request", "primary"]]);
+  if (!choice) return false;
+  setOnRequest(choice === "request" ? keys : []);
+  changed();
+  return true;
+}
+
+/** Just taken out of the public file, but still in the older versions GitHub keeps. */
+async function offerCleanHistory(backend, keys) {
+  if (!keys.length || !backend.replaceGist || !(ed.source.type === "gist" || ed.source.parts?.github)) return;
+  const what = contactList(keys);
+  const choice = await choiceDialog("Take it out of the older versions too?", [
+    h("p", `Your ${what} ${keys.length > 1 ? "are" : "is"} no longer in your resume.json. GitHub keeps every earlier version of a gist, though, and those still have ${keys.length > 1 ? "them" : "it"}, for anyone who looks.`),
+    h("p", "Replacing the gist moves your portfolio, as it is now, to a new one and deletes the old one with its history. Your portfolio's address stays the same. Links to the gist itself, its stars and its comments are lost, and copies other people already made can't be taken back."),
+  ], [["later", "Not now"], ["replace", "Replace the gist", "primary"]]);
+  if (choice !== "replace") return choice === "later" && toast("You can still do it in Account settings → Data.");
+  try {
+    const made = await showWorking(backend.replaceGist(ed.source, `${JSON.stringify(ed.base, null, 2)}\n`));
+    const moved = (r) => JSON.parse(made.relink(JSON.stringify(r)));
+    begin(moved(ed.resume), made.source, { base: moved(ed.base), savedAt: ed.savedAt }); // with what was edited meanwhile
+    updateStatus();
+    backend.forgetCache();
+    if (!ed.dirty) hooks.onSaved();
+    hooks.onChange();
+    toast("Replaced. The older versions are gone from GitHub.");
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
 async function save() {
   if (!ed.resume || ed.saving) return;
   if (!ed.user) return openSignIn();
+  ed.saving = true; // also while asking: a second press doesn't ask twice
+  const go = await askWhoSees().finally(() => (ed.saving = false));
+  if (!go) return;
+  // a detail the owner cleared isn't "available on request" any more
+  const has = contactValues(ed.resume);
+  const marked = onRequestOf(ed.resume);
+  const still = marked.filter((k) => has[k] || ed.unknown.includes(k));
+  if (still.length !== marked.length) setOnRequest(still);
   const clean = prune(ed.resume);
   const content = `${JSON.stringify(clean, null, 2)}\n`;
+  let leaving = [];
+  let offer = null;
   ed.saving = true;
   updateStatus();
   try {
@@ -1030,11 +1101,21 @@ async function save() {
       store.remove(LOCAL_DRAFT_KEY); // it's published: from now on its draft is the portfolio's
     }
     const changes = diffSummary(ed.base || {}, clean);
+    const before = ed.base;
+    const wasPublic = contactValues(ed.base, onRequestOf(clean).filter((k) => !onRequestOf(ed.base).includes(k)));
+    leaving = Object.keys(wasPublic);
     ed.base = clean;
     ed.savedAt = new Date().toISOString();
     backend.forgetCache();
     ed.ownResume = null;
-    toast(changes.length ? `Published: ${changes.slice(0, 3).join(" · ")}${changes.length > 3 ? " …" : ""}` : "Published.");
+    const others = backend.copiesWith?.(ed.source, onRequestOf(clean)) || [];
+    if (others.length) toast(`Published. Your ${others.join(" and ")} copy may still show your ${contactList(onRequestOf(clean))}: publish to it too (Account settings).`, "error");
+    else toast(changes.length ? `Published: ${changes.slice(0, 3).join(" · ")}${changes.length > 3 ? " …" : ""}` : "Published.");
+    offer = () => offerCleanHistory(backend, leaving);
+    // people who may see a detail (private links, approved requests) see its new value
+    if (JSON.stringify(contactValues(before)) !== JSON.stringify(contactValues(clean))) {
+      import("../contact-access.js").then((m) => m.refreshPasses(clean)).catch(() => toast("Published, but people with a private link still see your earlier contact details. End those links and make new ones.", "error"));
+    }
   } catch (e) {
     toast(e.message, "error");
   }
@@ -1042,7 +1123,9 @@ async function save() {
   ed.dirty = computeDirty();
   saveDraft();
   updateStatus();
-  if (!ed.dirty) hooks.onSaved();
+  if (ed.dirty) return;
+  hooks.onSaved();
+  await offer?.();
 }
 
 // ============================================================================
@@ -1075,7 +1158,7 @@ export {
   ed, store, ago, begin, changed, undo, redo, save, saveDraft, readDraft, computeDirty, updateStatus,
   renderPanel, focusSetting, loadPost, loadPosts, savePostDraft, dropPostDraft,
   githubForPreview, openSignIn, showChanges, choiceDialog,
-  fetchOwnResume, liveStorage, beforeUnload, iconButton, field, setCfg, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
+  fetchOwnResume, liveStorage, beforeUnload, iconButton, field, setCfg, setOnRequest, DRAFT_KEY, LOGIN_URL, MD_ACTIONS,
 };
 
 export { cfgRoot, humanize, uploadImage };

@@ -16,7 +16,8 @@ function normalizeUrl(url) {
   return String(url || "").replace(/\/+$/, "").replace(/^https?:\/\/(www\.)?/i, "").toLowerCase();
 }
 
-export function buildBasics(resumeBasics = {}, github = null, fallbackId = "") {
+/** onRequest: details kept out of the public resume (contact.js), so GitHub's don't fill in for them. */
+export function buildBasics(resumeBasics = {}, github = null, fallbackId = "", onRequest = []) {
   const b = resumeBasics && typeof resumeBasics === "object" ? resumeBasics : {};
   const profiles = [];
   const add = (network, url, username = "") => {
@@ -44,13 +45,14 @@ export function buildBasics(resumeBasics = {}, github = null, fallbackId = "") {
     name: str(b.name) || str(github?.name) || str(github?.login) || fallbackId,
     label: str(b.label) || "",
     summary: str(b.summary) || str(github?.bio) || "",
-    email: str(b.email) || str(github?.email) || "",
+    email: str(b.email) || (onRequest.includes("email") ? "" : str(github?.email)),
     phone: str(b.phone),
     url: safeUrl(str(b.url)),
     image: str(b.image) || "",
     location: locationText,
     locationParts: location,
     profiles,
+    onRequest,
     githubUser: github?.login || "",
     githubAvatar: github?.avatar_url || "",
   };
@@ -367,7 +369,7 @@ export function validateResume(resume) {
 
 export function buildViewModel(data, config) {
   const resume = data.resume && typeof data.resume === "object" ? data.resume : {};
-  const basics = buildBasics(resume.basics, data.github, data.source?.id || "");
+  const basics = buildBasics(resume.basics, data.github, data.source?.id || "", config.contact?.onRequest);
   const projects = mergeProjects(resume.projects, data.repos, config.projects);
   const skills = mergeSkills(resume.skills, data.repos, config.skills);
 

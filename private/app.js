@@ -6,22 +6,25 @@
 // returns a Response, and its path below. The work itself goes in services/.
 // ============================================================================
 
+import { ask } from "./routes/ask.js";
 import { login, callback } from "./routes/auth.js";
 import { embed } from "./routes/embed.js";
 import { page } from "./routes/page.js";
 
-/** GET only. Any other request gets what a file would answer. */
+/** By method. Any other request gets what a file would answer. */
 const ROUTES = {
-  "/api/auth/login": login,
-  "/api/auth/callback": callback,
-  "/api/embed": embed,
+  "GET /api/auth/login": login,
+  "GET /api/auth/callback": callback,
+  "GET /api/embed": embed,
+  "POST /api/ask": ask,
 };
 
 export default {
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname.replace(/(.)\/$/, "$1");
     const waitUntil = (promise) => ctx.waitUntil(promise);
-    if (request.method === "GET" && Object.hasOwn(ROUTES, path)) return ROUTES[path]({ request, env, waitUntil });
+    const route = `${request.method} ${path}`;
+    if (Object.hasOwn(ROUTES, route)) return ROUTES[route]({ request, env, waitUntil });
     return page({ request, env, waitUntil, asset: () => env.ASSETS.fetch(request) });
   },
 };

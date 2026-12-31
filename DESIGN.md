@@ -126,6 +126,7 @@ The portfolio, resume, blog post and tab editors share one window, laid out like
 - Writing modes (Write, Markdown, HTML, Website) are switched in the title bar only.
 - Print controls live in the *Print* tab. The preview decides the page breaks, and paper follows it.
 - **Hide and Delete are different.** Hide only affects this site and says so; Delete takes the data out.
+- **Who can see a contact detail** (*Everyone* or *On request*) is chosen in the small box that opens when you tap the detail, beside its value. Who was given access (private links and requests) is in *Account settings → Contact details* only: approving a request and making a link are the same thing, and look the same in the list.
 
 ## Behavior
 

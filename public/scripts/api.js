@@ -128,9 +128,9 @@ export async function cachedFetch(url, cacheKey, { as = "json", headers = {}, ma
 }
 
 /** Plain fetch for raw hosts (no rate limit). Returns text or null. */
-export async function fetchText(url) {
+export async function fetchText(url, options) {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, options);
     return res.ok ? await res.text() : null;
   } catch {
     return null;

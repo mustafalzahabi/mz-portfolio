@@ -4,13 +4,15 @@
 // instead of committed:
 //   GOOGLE_API_KEY    → <meta name="mz-google-api-key">    (visitors read Drive portfolios)
 //   GOOGLE_CLIENT_ID  → <meta name="mz-google-client-id">  ("Sign in with Google")
-// Neither is a secret (both end up in the page), but keeping them out of the
+//   CONTACT_REQUESTS_KEY          → <meta name="mz-push-key">          (its public half only, for contact requests)
+// None of these is a secret (they end up in the page), but keeping them out of the
 // repo lets forks and environments use their own. Link previews and RSS:
 // services/post-meta.js. What search engines read of our own pages: site-meta.js.
 // ============================================================================
 
 import { withLinkPreview, withFeedLink, feedResponse } from "../services/post-meta.js";
 import { withSiteMeta } from "../services/site-meta.js";
+import { pushPublicKey } from "../services/push.js";
 
 /** `asset()` is the file, or index.html for a path that isn't one. */
 export async function page({ request, asset, env, waitUntil }) {
@@ -24,6 +26,7 @@ export async function page({ request, asset, env, waitUntil }) {
   const values = {
     "mz-google-api-key": env.GOOGLE_API_KEY,
     "mz-google-client-id": env.GOOGLE_CLIENT_ID,
+    "mz-push-key": pushPublicKey(env),
   };
   if (!Object.values(values).some(Boolean)) return response;
   return new HTMLRewriter()

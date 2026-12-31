@@ -13,6 +13,7 @@ Plain HTML, CSS and JavaScript: no framework, no build step, no dependencies.
 - **Portfolio at `/<github-username>`** or `/<google-drive-id>`, from a public `resume.json` and your GitHub repos.
 - **Editing on the page**, with drafts, undo and publishing. `/preview` lets anyone try it without an account.
 - **Blog** at `/<id>/blog`, written on the site or in any Markdown editor: each post is a public gist or a Drive file. With series, tags, search and RSS.
+- **Contact details on request:** an email, phone number or street address can stay out of the public file. You give them to someone with a private link that ends when you choose, or visitors ask on the page and you approve in the app. Everything is encrypted, and nothing is kept on our side.
 - **Resume** in 9 built-in themes, or any jsonresume.org theme, with a print preview that matches the PDF.
 - **Custom tabs:** text, HTML demos (sandboxed) and other websites.
 - **Light and dark mode** generated from ten colors, offline support, and link previews.
@@ -62,6 +63,7 @@ GITHUB_CLIENT_ID=your-oauth-app-id
 GITHUB_CLIENT_SECRET=your-oauth-app-secret
 GOOGLE_API_KEY=your-browser-key
 GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+CONTACT_REQUESTS_KEY={"kty":"EC",…}
 ```
 
 | Variable | Turns on | Secret? |
@@ -69,6 +71,7 @@ GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | "Sign in with GitHub", and a higher GitHub limit for link previews and RSS | The secret is: encrypt it |
 | `GOOGLE_API_KEY` | Portfolios stored in Google Drive | No, it ends up in the page: restrict it (below) |
 | `GOOGLE_CLIENT_ID` | "Sign in with Google" (needs the API key too) | No |
+| `CONTACT_REQUESTS_KEY` | Contact requests as notifications. Without it they come by email, and private links still work | Yes: encrypt it |
 
 <details>
 <summary>Creating the GitHub app</summary>
@@ -87,6 +90,22 @@ Without it, people can still sign in with a personal access token.
 1. In Google Cloud Console, enable the **Google Drive API** and create an **API key**. Restrict it to your domain (HTTP referrers) and to the Drive API.
 2. Configure the **OAuth consent screen** with the scopes `.../auth/drive.file` and `.../auth/drive.appdata`.
 3. Create an **OAuth client ID** of type *Web application*. Add each site root, e.g. `https://your-domain` and `http://localhost:8000`, to both *Authorized JavaScript origins* and *Authorized redirect URIs* (there with a final `/` as well).
+
+</details>
+
+<details>
+<summary>Making the key for contact requests</summary>
+
+This makes a key and stores it in Cloudflare Pages without showing it. Production and Preview get the same key, because both read the same portfolios. Then redeploy.
+
+```bash
+KEY=$(node private/tools/new-contact-requests-key.mjs)
+printf %s "$KEY" | npx wrangler pages secret put CONTACT_REQUESTS_KEY --project-name mz-portfolio
+printf %s "$KEY" | npx wrangler pages secret put CONTACT_REQUESTS_KEY --project-name mz-portfolio --env preview
+unset KEY
+```
+
+Keep it afterwards: with a new key, everyone who takes requests has to switch them on again.
 
 </details>
 
@@ -115,8 +134,8 @@ public/       The website. Every file in it is online
 └── assets/   Images: the logo, app icons, theme previews, and the pictures above
 private/      The backend, and what only developers need. Never served
 ├── app.js    Backend entry point: which route answers a request
-├── routes/   GitHub sign-in, embed lookups, and every page
-├── services/ What the routes do: GitHub, other sites, link previews and RSS
+├── routes/   GitHub sign-in, embed lookups, contact requests, and every page
+├── services/ What the routes do: GitHub, other sites, push, link previews and RSS
 ├── helpers/  What the routes share
 ├── tools/    Dev server and static checks
 ├── tests/    Unit tests
