@@ -10,8 +10,8 @@ import { settingRow, segmented } from "../edit/settings-ui.js";
 import { CONTACT_KEYS, CONTACT_NAMES, contactList } from "../contact.js";
 import { loadAccess, requestsHere, switchOn, switchOff, givePass, endPass, approve, decline, passLink } from "../contact-access.js";
 
-const DAYS = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["", "No end"]];
-const NO_END = "No end isn't recommended: a link nobody remembers keeps working.";
+const DAYS = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["", "Forever"]];
+const FOREVER = "Forever isn't recommended: a link nobody remembers keeps working.";
 const cap = (s) => s.replace(/^./, (c) => c.toUpperCase());
 const day = (iso) => formatDate(iso.slice(0, 10), undefined, { long: true });
 
@@ -59,7 +59,7 @@ export function contactGroup({ state, button, busy, redraw }) {
       h("p.muted", `Asks for your ${contactList(a.want)}.`, a.email ? ` Email: ${a.email}` : ""),
       a.note ? h("p.access-note", a.note) : null,
       h("p.ed-hint", "Anyone can fill in this form with any name. If you aren't sure, check with them first."),
-      settingRow("For", segmented(DAYS, days, (v) => (state.days[a.id] = v), "How long they can see it"), NO_END),
+      settingRow("For", segmented(DAYS, days, (v) => (state.days[a.id] = v), "How long they can see it"), FOREVER),
       a.elsewhere ? h("p.ed-hint", "This was sent to another portfolio than the one you're signed in to. Sign in to that one to approve it.") : null,
       h("div.ed-set-actions",
         a.elsewhere ? null : button("Approve", run(async () => {
@@ -104,7 +104,7 @@ export function contactGroup({ state, button, busy, redraw }) {
   })) : null;
   const passItem = (p) => h("li.access-item",
     h("div.access-who", h("strong", p.name), h("span.muted", ` · ${p.asked ? "asked, approved" : "link made"} ${day(p.created)}`)),
-    h("p.muted", `Sees your ${contactList(p.want)}${p.until ? ` until ${day(p.until)}` : ", with no end date"}.`),
+    h("p.muted", `Sees your ${contactList(p.want)}${p.until ? ` until ${day(p.until)}` : " forever"}.`),
     h("div.ed-set-actions",
       button("Copy link", async () => toast((await copyText(passLink(p))) ? "Copied. Whoever has this link can see it." : "Couldn't copy"), "ghost", "copy"),
       p.email ? h("a.btn.btn-ghost.ed-small", { href: `mailto:${p.email}?subject=${encodeURIComponent("The contact details you asked for")}&body=${encodeURIComponent(`Hello ${p.name},\n\nYou can see them here:\n${passLink(p)}\n`)}` }, svgIcon(ICONS.mail), "Email it") : null,
@@ -121,7 +121,7 @@ export function contactGroup({ state, button, busy, redraw }) {
       !data ? wait : nothing || h("div.access-new",
         settingRow("Who it's for", nameInput, "Only you see this name."),
         picks ? settingRow("What they see", picks) : null,
-        settingRow("For", segmented(DAYS, link.days, (v) => (link.days = v), "How long the link works"), NO_END),
+        settingRow("For", segmented(DAYS, link.days, (v) => (link.days = v), "How long the link works"), FOREVER),
         h("div.ed-set-actions", button("Make a link", run(async () => {
           if (!link.name.trim()) throw new Error("Say who it's for, so you can tell your links apart.");
           if (!link.want?.length) throw new Error("Choose what they see.");

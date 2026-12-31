@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "54f139433223";
+const VERSION = "0b12706aaeb9";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -124,8 +124,8 @@ const restOfApp = {
   "/scripts/resume/themes/stackoverflow.js": "95f3847da9d9",
   "/scripts/ui.js": "700f4bcc462a",
   "/scripts/views/account-settings.js": "d9682bfd36ad",
-  "/scripts/views/contact-access.js": "ddfd1b62292c",
-  "/scripts/views/docs.js": "b4a57b2a6181",
+  "/scripts/views/contact-access.js": "2ff02c52f979",
+  "/scripts/views/docs.js": "aeede7d01339",
 };
 // End of the generated part
 
