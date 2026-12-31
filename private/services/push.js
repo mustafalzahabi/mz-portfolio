@@ -4,8 +4,8 @@
 // The visitor's browser encrypted it for the owner's device
 // (public/scripts/passes.js): nothing here can read it, and nothing is kept.
 //
-// PUSH_KEY, a secret in Cloudflare's settings: a P-256 private key as JWK, made
-// by private/tools/new-push-key.mjs. The public half is worked out from it and
+// CONTACT_REQUESTS_KEY, a secret in Cloudflare's settings: a P-256 private key as JWK, made
+// by private/tools/new-contact-requests-key.mjs. The public half is worked out from it and
 // goes into the page. A new key ends every device's subscription.
 // ============================================================================
 
@@ -21,7 +21,7 @@ const json64 = (v) => toBase64Url(new TextEncoder().encode(JSON.stringify(v)));
 
 function readKey(env) {
   try {
-    const { kty, crv, x, y, d } = JSON.parse(env?.PUSH_KEY || "null") || {};
+    const { kty, crv, x, y, d } = JSON.parse(env?.CONTACT_REQUESTS_KEY || "null") || {};
     return kty === "EC" && crv === "P-256" && x && y && d ? { kty, crv, x, y, d } : null;
   } catch {
     return null;

@@ -207,9 +207,9 @@ Write the post in **Markdown** here.`, "post.md"),
         p(h("strong", "Giving someone your details."), " Account settings → Contact details has two ways, and lists everyone who can see them:"),
         ul(
           [h("strong", "Private links."), " Make a link for a person or company and send it to them. Whoever opens it sees the details you chose, on your portfolio and in your resume there."],
-          [h("strong", "Requests."), " Switch them on for a device, and visitors get a short form instead of your email. Each request arrives as a notification, even when the site is closed. When you approve, the visitor sees the details in the browser they asked from. On iPhone and iPad, add this site to your Home Screen first."],
+          [h("strong", "Requests."), " Visitors fill in a short form. It comes to your email, with a link that opens the request here to approve, on any device. Or switch on ", h("strong", "Notifications on this device"), " to get requests directly, even when the site is closed (on an iPhone or iPad, add this site to your Home Screen first). When you approve, the visitor sees the details in the browser they asked from."],
         ),
-        p("Either ends after 7, 30 or 90 days, or when you choose End, which works within a few minutes. What someone already saw or saved can't be taken back. The details are encrypted in a public file in your own account, and only the link or that visitor's browser can open it. A request waits up to 28 days for a device that's off, and is lost if you clear this site's data in your browser."),
+        p("Either ends after 7, 30 or 90 days, or when you choose End, which works within a few minutes. No end is possible but not recommended: a link nobody remembers keeps working. What someone already saw or saved can't be taken back. The details are encrypted in a public file in your own account, and only the link or that visitor's browser can open it. Without an email that's public, requests need a device with notifications on. A notification waits up to 28 days for a device that's off, and a request is lost if you clear this site's data in your browser."),
         p("You can copy or download the whole file from the File tab while editing."),
       ] },
       { id: "tabs", title: "Tabs in resume.json", body: () => [

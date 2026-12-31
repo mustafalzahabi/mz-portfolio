@@ -11,7 +11,7 @@
 //              the page in their browser finds it.
 // ============================================================================
 
-import { storage, myPortfolioPath, readPasses, writePasses, writeContactFiles, readInbox } from "./storage.js";
+import { storage, isMine, myPortfolioPath, readPasses, writePasses, writeContactFiles, readInbox } from "./storage.js";
 import { getResumeFilename } from "./data.js";
 import { contactValues, onRequestOf } from "./contact.js";
 import { INBOX_FILE, passFileName } from "./files.js";
@@ -30,9 +30,13 @@ const readDevice = () => {
   }
 };
 
-/** Contact requests on this device: "on", "off", "blocked", "install" (iPhone: from the Home Screen only) or "unsupported". */
+/**
+ * Contact requests as notifications on this device: "on", "off", "blocked", "install" (iPhone: from the
+ * Home Screen only), "unsupported" by this browser, or "unset" on this site. Except for "on", they come by email.
+ */
 export function requestsHere() {
-  if (!pushKey() || !("serviceWorker" in navigator)) return "unsupported";
+  if (!pushKey()) return "unset";
+  if (!("serviceWorker" in navigator)) return "unsupported";
   if (!("PushManager" in window) || !("Notification" in window)) return /iPhone|iPad|iPod/.test(navigator.userAgent) ? "install" : "unsupported";
   if (Notification.permission === "denied") return "blocked";
   return readDevice() && Notification.permission === "granted" ? "on" : "off";
@@ -40,7 +44,7 @@ export function requestsHere() {
 
 /** Everything the window shows. Also drops passes that have ended. */
 export async function loadAccess() {
-  const [found, stored, asks] = await Promise.all([storage().findResume(getResumeFilename()), readPasses(), listAsks()]);
+  const [found, stored, asks, devices] = await Promise.all([storage().findResume(getResumeFilename()), readPasses(), listAsks(), readInbox().catch(() => [])]);
   const over = stored.passes.filter((p) => isOver(p.until));
   if (over.length) {
     stored.passes = stored.passes.filter((p) => !isOver(p.until));
@@ -50,8 +54,16 @@ export async function loadAccess() {
   // answered on another device
   const answered = new Set([...stored.passes.map((p) => p.id), ...stored.declined]);
   await Promise.all(asks.filter((a) => answered.has(a.id)).map((a) => removeAsk(a.id)));
-  const values = found ? contactValues(found.resume, onRequestOf(found.resume)) : {};
-  return { published: Boolean(found), values, passes: stored.passes, asks: asks.filter((a) => !answered.has(a.id)) };
+  const hidden = found ? onRequestOf(found.resume) || [] : [];
+  const values = found ? contactValues(found.resume, hidden) : {};
+  return {
+    published: Boolean(found),
+    values,
+    passes: stored.passes,
+    asks: asks.filter((a) => !answered.has(a.id)).map((a) => ({ ...a, elsewhere: !isMine(a.to) })),
+    emailPublic: Boolean(found?.resume.basics?.email) && !hidden.includes("email"),
+    otherDevice: devices.some((d) => d.id !== readDevice()?.id),
+  };
 }
 
 /** The link that opens a pass. */
@@ -126,7 +138,7 @@ async function registration() {
 async function subscribeHere() {
   const reg = await registration();
   const options = { userVisibleOnly: true, applicationServerKey: fromBase64Url(pushKey()) };
-  const noService = "Your browser couldn't connect to its notification service. Check your connection, then try again.";
+  const noService = "Your browser couldn't connect to its notification service. Check your connection, then try again. Some browsers, like Brave, have it switched off in their settings.";
   let sub;
   try {
     sub = await within(120, reg.pushManager.subscribe(options), noService); // a browser's first time takes half a minute or more

@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import vm from "node:vm";
-import { newPass, sealPass, openPass, isOver, passHash, readPassHash, sealMessage, MAX_MESSAGE, toBase64Url, fromBase64Url } from "../../public/scripts/passes.js";
+import { newPass, sealPass, openPass, isOver, passHash, readPassHash, askHash, readAskHash, sealMessage, MAX_MESSAGE, toBase64Url, fromBase64Url } from "../../public/scripts/passes.js";
 import { pushEndpoint, pushBody, pushPublicKey } from "../services/push.js";
 import { passFileName, passIdOf, isContactFile } from "../../public/scripts/files.js";
 import app from "../app.js";
 
-const PUSH_KEY = execFileSync(process.execPath, ["private/tools/new-push-key.mjs"], { encoding: "utf8" });
+const CONTACT_REQUESTS_KEY = execFileSync(process.execPath, ["private/tools/new-contact-requests-key.mjs"], { encoding: "utf8" });
 
 test("a pass opens with its key only, and the link has both parts", async () => {
   const pass = newPass();
@@ -66,7 +66,7 @@ test("only real push services are called", () => {
   assert.equal(pushBody("AAAA"), null);
   assert.equal(pushBody(toBase64Url(new Uint8Array(5000))), null);
   assert.equal(pushPublicKey({}), "");
-  assert.equal(pushPublicKey({ PUSH_KEY: "{}" }), "");
+  assert.equal(pushPublicKey({ CONTACT_REQUESTS_KEY: "{}" }), "");
 });
 
 test("/api/ask signs and forwards the message as it is, and refuses the rest", async (t) => {
@@ -75,7 +75,7 @@ test("/api/ask signs and forwards the message as it is, and refuses the rest", a
   const sent = [];
   let answer = 201;
   t.mock.method(globalThis, "fetch", async (url, o) => (sent.push({ url, ...o }), new Response(null, { status: answer })));
-  const ask = (data, headers = { "Sec-Fetch-Site": "same-origin" }, env = { PUSH_KEY }) =>
+  const ask = (data, headers = { "Sec-Fetch-Site": "same-origin" }, env = { CONTACT_REQUESTS_KEY }) =>
     app.fetch(new Request("https://site.example/api/ask", { method: "POST", headers, body: typeof data === "string" ? data : JSON.stringify(data) }), env, { waitUntil() {} });
   const good = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", body };
 
@@ -83,7 +83,7 @@ test("/api/ask signs and forwards the message as it is, and refuses the rest", a
   assert.equal(await readMessage(d.pair, d.auth, new Uint8Array(sent[0].body)), "hello");
   // the signature is this site's, for that service only, and short-lived
   const [, head, claims, signature, pub] = sent[0].headers.Authorization.match(/^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/);
-  assert.equal(pub, pushPublicKey({ PUSH_KEY }));
+  assert.equal(pub, pushPublicKey({ CONTACT_REQUESTS_KEY }));
   const key = await crypto.subtle.importKey("raw", fromBase64Url(pub), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   assert.ok(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, fromBase64Url(signature), new TextEncoder().encode(`${head}.${claims}`)));
   const said = JSON.parse(new TextDecoder().decode(fromBase64Url(claims)));
@@ -108,7 +108,7 @@ test("/api/ask: a flood is stopped, per visitor and per device", async (t) => {
   const had = globalThis.caches;
   globalThis.caches = { default: { match: async (r) => kept.get(r.url)?.clone(), put: async (r, res) => void kept.set(r.url, res) } };
   t.after(() => (globalThis.caches = had));
-  const ask = async (ip, device) => (await app.fetch(new Request("https://site.example/api/ask", { method: "POST", headers: { "Sec-Fetch-Site": "same-origin", "CF-Connecting-IP": ip }, body: JSON.stringify({ endpoint: `https://fcm.googleapis.com/${device}`, body }) }), { PUSH_KEY }, { waitUntil() {} })).status;
+  const ask = async (ip, device) => (await app.fetch(new Request("https://site.example/api/ask", { method: "POST", headers: { "Sec-Fetch-Site": "same-origin", "CF-Connecting-IP": ip }, body: JSON.stringify({ endpoint: `https://fcm.googleapis.com/${device}`, body }) }), { CONTACT_REQUESTS_KEY }, { waitUntil() {} })).status;
   for (let i = 0; i < 15; i++) assert.equal(await ask("192.0.2.1", `d${i}`), 200);
   assert.equal(await ask("192.0.2.1", "d99"), 429);
   for (let i = 0; i < 30; i++) assert.equal(await ask(`198.51.100.${i}`, "same"), 200);
@@ -128,4 +128,13 @@ test("service worker: keeps only a well-formed request, shortened", () => {
   assert.equal(ask.email, "");
   assert.ok(!("extra" in ask));
   for (const bad of ["{", { ...good, id: "../x" }, { ...good, key: "" }, { ...good, want: [] }, { ...good, t: "?" }, null]) assert.equal(read(event(bad)), null);
+});
+
+test("a request in an email: the link holds it whole, and a broken or made-up one opens nothing", () => {
+  const ask = { ...newPass(), want: ["phone", "address"], name: "Zoë Ünal", email: "z@example.com", company: "Agency", to: "octotest" };
+  const { at, note, ...read } = readAskHash(askHash(ask));
+  assert.deepEqual(read, ask);
+  assert.ok(Date.parse(at) && note === "");
+  assert.equal(readAskHash(askHash({ ...ask, name: "x".repeat(500) })).name.length, 80);
+  for (const bad of ["", "#ask=", "#ask=abc", askHash(ask).slice(0, -20), askHash({ ...ask, id: "../x" }), askHash({ ...ask, key: "short" }), askHash({ ...ask, want: ["password"] })]) assert.equal(readAskHash(bad), null, bad);
 });

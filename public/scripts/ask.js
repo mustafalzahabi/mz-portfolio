@@ -7,10 +7,10 @@
 //   { "<gh|gd>:<id>": [{ id, key, want?, asked? }] }   asked: when, for a request
 // ============================================================================
 
-import { h, toast, formatDate } from "./utils.js";
+import { h, toast, copyText, formatDate } from "./utils.js";
 import { readPublicFile } from "./data.js";
-import { askLink, CONTACT_NAMES, contactList } from "./contact.js";
-import { newPass, openPass, readPassHash, sealMessage, toBase64Url, isOver } from "./passes.js";
+import { askLink, askEmail, CONTACT_NAMES, contactList } from "./contact.js";
+import { newPass, askHash, openPass, readPassHash, sealMessage, toBase64Url, isOver } from "./passes.js";
 
 const KEY = "mz-passes";
 const whose = (source) => `${source.type}:${String(source.id).toLowerCase()}`;
@@ -77,19 +77,26 @@ export const mayHavePass = (data) => mine(data.source).length > 0 || Boolean(rea
 
 const field = (label, input, hint = "") => h("label.ask-field", h("span", label), input, hint ? h("small.muted", hint) : null);
 
-/** The form behind "Phone on request". */
+/**
+ * The form behind "Phone on request". The request goes to the owner's devices,
+ * or, when none takes them or they can't be reached, into an email to the owner.
+ */
 export function openAsk(data, basics, key) {
   const { source, contact } = data;
   const name = basics.name || "the owner";
   const waiting = mine(source).find((p) => p.asked && !p.seen && p.want?.includes(key));
-  const write = askLink(basics, key, location.href.split("#")[0]);
+  const page = location.href.split(/[?#]/)[0];
+  const write = askLink(basics, key, page);
+  let byEmail = !contact?.inbox?.length;
   const who = h("input.input", { type: "text", name: "name", autocomplete: "name", required: true, maxlength: 80 });
   const email = h("input.input", { type: "email", name: "email", autocomplete: "email", required: true, maxlength: 120 });
   const company = h("input.input", { type: "text", name: "organization", autocomplete: "organization", maxlength: 80 });
   const note = h("textarea.input", { name: "note", rows: "3", maxlength: 600 });
   const trap = h("input", { type: "text", name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" }); // people don't see it; programs fill it in
   const picks = basics.onRequest.map((k) => [k, h("input", { type: "checkbox", checked: k === key ? true : null })]);
-  const send = h("button.btn.btn-primary", { type: "submit" }, "Send request");
+  const send = h("button.btn.btn-primary", { type: "submit" });
+  const label = () => (send.textContent = byEmail ? "Write the email" : "Send request");
+  label();
   const error = h("p.ask-error", { role: "alert" });
   const dialog = h("dialog.ed-dialog.ask-dialog", { "aria-labelledby": "ask-title" },
     h("form", { method: "dialog", novalidate: true, onsubmit: (e) => { e.preventDefault(); submit(); } },
@@ -102,7 +109,8 @@ export function openAsk(data, basics, key) {
       field("What it's about (optional)", note),
       h("div.ask-trap", trap),
       error,
-      h("p.muted", `Only ${name} can read this. It goes encrypted to their device, and this site keeps nothing.`, write ? [" You can also ", h("a", { href: write.href }, write.by === "email" ? "write an email" : `ask on ${write.by}`), "."] : null),
+      byEmail ? h("p.muted", `This opens your email app with the request written for you. ${name} can approve it from the email, and this site keeps nothing.`)
+        : h("p.muted", `Only ${name} can read this. It goes encrypted to their device, and this site keeps nothing.`, write ? [" You can also ", h("a", { href: write.href }, write.by === "email" ? "write an email" : `ask on ${write.by}`), "."] : null),
       h("div.ed-row", h("button.btn.btn-ghost", { type: "button", onclick: () => dialog.close() }, "Cancel"), send)));
 
   const fail = (message, input = null) => {
@@ -118,20 +126,38 @@ export function openAsk(data, basics, key) {
     if (!who.value.trim()) return fail("Add your name, so they know who is asking.", who);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) return fail("That doesn't look like an email address.", email);
     if (trap.value) return dialog.close();
+    const pass = newPass();
+    const request = { ...pass, want, name: who.value.trim(), email: email.value.trim(), company: company.value.trim(), note: note.value.trim(), to: source.id };
+    const remember = () => keep(source, [...mine(source), { ...pass, want, asked: new Date().toISOString() }]);
+    if (byEmail) {
+      remember();
+      return showEmail(askEmail(basics, request, page, `${location.origin}/?requests${askHash(request)}`));
+    }
     send.disabled = true;
     send.textContent = "Sending…";
     try {
-      const pass = newPass();
-      const message = JSON.stringify({ t: "ask", ...pass, want, name: who.value.trim(), email: email.value.trim(), company: company.value.trim(), note: note.value.trim(), to: source.id });
-      await deliver(contact, message, name);
-      keep(source, [...mine(source), { ...pass, want, asked: new Date().toISOString() }]);
+      await deliver(contact, JSON.stringify({ t: "ask", ...request }), name);
+      remember();
       dialog.close();
       toast(`Sent to ${name}. If they say yes, it shows on this page, in this browser.`);
     } catch (e) {
-      fail(e.message);
+      byEmail = Boolean(basics.email);
+      fail(byEmail ? `Your request couldn't reach ${name}'s device. You can send it as an email instead.` : e.message);
     }
     send.disabled = false;
-    send.textContent = "Send request";
+    label();
+  }
+  /** Not every browser has an email app behind it, so the text can be copied too. */
+  function showEmail({ to, subject, body }) {
+    const href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    dialog.querySelector("form").replaceChildren(
+      h("h2", { id: "ask-title" }, "Now send the email"),
+      h("p", `Your email app opens with the request. Send it as it is. When ${name} approves, it shows on this page, in this browser.`),
+      h("p.muted", `Nothing opened? Copy the text and send it to ${to} yourself.`),
+      h("div.ed-row",
+        h("button.btn.btn-ghost", { type: "button", onclick: async () => toast((await copyText(`${to}\n${subject}\n\n${body}`)) ? "Copied, with the address on top." : "Couldn't copy") }, "Copy the text"),
+        h("button.btn.btn-primary", { type: "button", onclick: () => dialog.close() }, "Done")));
+    location.href = href;
   }
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
   dialog.addEventListener("close", () => dialog.remove());
@@ -162,5 +188,5 @@ async function deliver(contact, message, name) {
   }));
   if (results.includes("sent")) return;
   const limit = results.find((r) => /too many/i.test(r));
-  throw new Error(limit || `Your request couldn't reach ${name} right now. Try again later, or write to them.`);
+  throw new Error(limit || `Your request couldn't reach ${name} right now. Try again later.`);
 }

@@ -268,6 +268,12 @@ function resetPortfolio() {
 // PORTFOLIO DATA → STATE
 // ============================================================================
 
+/** Keeps a contact request that came as a link, until it's answered. */
+async function keepAsk(hash) {
+  const [{ readAskHash }, { addAsk }] = await Promise.all([import("./passes.js"), import("./asks-store.js")]);
+  await addAsk(readAskHash(hash)); // throws for a link that isn't whole
+}
+
 /** The resume without its private details, or with those this visitor was let see (ask.js). */
 async function withPasses(data) {
   const { resume } = splitContact(data.resume);
@@ -350,8 +356,8 @@ function ctx() {
     feedHref: /^(gh|auto):/.test(state.key || "") ? `${state.base}/feed.xml` : "",
     embedded: EMBEDDED,
     preloadResume: () => loadResumeViewer().catch(() => {}), // about to be opened: pointed at or focused
-    // its owner takes contact requests in the app
-    ask: state.data?.contact?.inbox?.length && !isEditing()
+    // asking for a detail that's on request: straight to the owner's devices, or by email
+    ask: !isEditing() && state.data?.source?.type !== "preview" && (state.data?.contact?.inbox?.length || state.vm?.basics.email)
       ? (key) => showWorking(import("./ask.js")).then((m) => m.openAsk(state.data, state.vm.basics, key)).catch(() => toast("The form couldn't be loaded. Check your connection and try again.", "error")) : null,
     openResume: () => navigate(`${state.base}/resume${isEditing() ? "/edit" : ""}`),
   };
@@ -720,12 +726,15 @@ export function init() {
     if (path.view === "docs" && document.querySelector(".docs-page") && location.hash) return; // in-page anchors
     route();
   };
-  // from a contact request's notification
+  // from a contact request's notification, or the link in its email
   const fromRequest = new URLSearchParams(location.search).has("requests");
   if (fromRequest) {
+    const { hash } = location; // from an email, the request itself
     history.replaceState(history.state, "", location.pathname);
-    if (session()) openAccountSettings("contact");
-    else toast("Sign in to answer your contact requests.");
+    (hash ? keepAsk(hash) : Promise.resolve()).then(() => {
+      if (session()) openAccountSettings("contact");
+      else toast(hash ? "Sign in, then open Account settings → Contact details to answer this request." : "Sign in to answer your contact requests.");
+    }).catch(() => toast("This request couldn't be opened. Open the link from the email again, or reply to the email.", "error"));
   }
   addEventListener("popstate", onNavigate);
   addEventListener("hashchange", onNavigate);

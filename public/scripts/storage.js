@@ -92,6 +92,13 @@ export function storage() {
 }
 
 /** "My portfolio" address for whoever is signed in ("" when not known yet). */
+/** Whether a portfolio, by its GitHub name or Drive folder, belongs to who's signed in. Without a name: yes. */
+export function isMine(id) {
+  const s = session();
+  const ids = [s?.user?.login, s?.providers?.github?.login, s?.account?.github?.login, s?.account?.google?.folderId, googleHome()];
+  return !id || ids.some((x) => x && String(x).toLowerCase() === String(id).toLowerCase());
+}
+
 export function myPortfolioPath() {
   const s = session();
   if (s?.account) return accountStore.homePath();

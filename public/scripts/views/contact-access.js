@@ -11,6 +11,7 @@ import { CONTACT_KEYS, CONTACT_NAMES, contactList } from "../contact.js";
 import { loadAccess, requestsHere, switchOn, switchOff, givePass, endPass, approve, decline, passLink } from "../contact-access.js";
 
 const DAYS = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["", "No end"]];
+const NO_END = "No end isn't recommended: a link nobody remembers keeps working.";
 const cap = (s) => s.replace(/^./, (c) => c.toUpperCase());
 const day = (iso) => formatDate(iso.slice(0, 10), undefined, { long: true });
 
@@ -47,6 +48,10 @@ export function contactGroup({ state, button, busy, redraw }) {
 
   // ---------- requests ----------
   const here = requestsHere();
+  // how a request arrives when this device doesn't get it: said plainly, not as something broken
+  const without = !data ? "" : data.otherDevice ? `Another device of yours gets them${here === "on" ? " too" : ""}.`
+    : data.emailPublic ? `${here === "on" ? "If you switch this off," : here === "off" ? "While this is off," : "On this device,"} requests come to your email, with a link that opens them here to approve.`
+      : "Your email isn't public, so without a device visitors can only write to you on your profiles.";
   const askItem = (a) => {
     const days = state.days[a.id] ?? "30";
     return h("li.access-item",
@@ -54,9 +59,10 @@ export function contactGroup({ state, button, busy, redraw }) {
       h("p.muted", `Asks for your ${contactList(a.want)}.`, a.email ? ` Email: ${a.email}` : ""),
       a.note ? h("p.access-note", a.note) : null,
       h("p.ed-hint", "Anyone can fill in this form with any name. If you aren't sure, check with them first."),
-      settingRow("For", segmented(DAYS, days, (v) => (state.days[a.id] = v), "How long they can see it")),
+      settingRow("For", segmented(DAYS, days, (v) => (state.days[a.id] = v), "How long they can see it"), NO_END),
+      a.elsewhere ? h("p.ed-hint", "This was sent to another portfolio than the one you're signed in to. Sign in to that one to approve it.") : null,
       h("div.ed-set-actions",
-        button("Approve", run(async () => {
+        a.elsewhere ? null : button("Approve", run(async () => {
           const pass = await approve(a, Number(state.days[a.id] ?? "30") || null, data.values);
           toast(`${pass.name} can now see it, on your portfolio in the browser they asked from.`);
         }), "primary", "check"),
@@ -68,22 +74,20 @@ export function contactGroup({ state, button, busy, redraw }) {
   const requests = {
     name: "contact-requests",
     title: "Requests",
-    desc: "Visitors ask on your portfolio, and you approve here. A request goes encrypted to your devices; this site can't read it and keeps nothing.",
+    desc: "Visitors ask on your portfolio, and you approve here. This site can't read a request and keeps nothing.",
     body: h("div.ed-set-body",
       here === "on" || here === "off"
-        ? settingRow("Take requests on this device", segmented([["off", "Off"], ["on", "On"]], here, run(async () => {
+        ? settingRow("Notifications on this device", segmented([["off", "Off"], ["on", "On"]], here, run(async () => {
             if (requestsHere() === "on") {
               await switchOff();
-              return toast("Off. This device gets no more requests.");
+              return toast("Off. This device gets no more notifications.");
             }
             toast("Connecting. The first time can take a minute.");
             await switchOn();
             toast("On. Requests arrive here as notifications, even when the site is closed.");
-          }), "Take requests on this device"), "With no device on, visitors write you an email instead. A request waits up to 28 days for a device that's off.")
-        : h("p.ed-set-status", { dataset: { tone: "warn" } }, svgIcon(ICONS.alert),
-            here === "blocked" ? "Notifications are blocked for this site in your browser settings, so requests can't reach this device."
-              : here === "install" ? "On iPhone and iPad, add this site to your Home Screen (Share → Add to Home Screen) and open it from there to take requests."
-              : "This browser can't take requests. Visitors write you an email instead, unless another device of yours takes them."),
+          }), "Notifications on this device"), `Requests arrive here, even when the site is closed. ${data ? without : ""}`)
+        : data ? h("p.muted", `${without}${here === "install" ? " To get notifications on an iPhone or iPad, add this site to your Home Screen (Share → Add to Home Screen) and open it from there."
+            : here === "blocked" ? " To get notifications here, allow them for this site in your browser's settings." : ""}`) : null,
       data ? (data.asks.length ? h("ul.access-list", data.asks.map(askItem)) : here === "on" ? h("p.muted", "No requests waiting on this device.") : null) : wait),
   };
 
@@ -117,7 +121,7 @@ export function contactGroup({ state, button, busy, redraw }) {
       !data ? wait : nothing || h("div.access-new",
         settingRow("Who it's for", nameInput, "Only you see this name."),
         picks ? settingRow("What they see", picks) : null,
-        settingRow("For", segmented(DAYS, link.days, (v) => (link.days = v), "How long the link works")),
+        settingRow("For", segmented(DAYS, link.days, (v) => (link.days = v), "How long the link works"), NO_END),
         h("div.ed-set-actions", button("Make a link", run(async () => {
           if (!link.name.trim()) throw new Error("Say who it's for, so you can tell your links apart.");
           if (!link.want?.length) throw new Error("Choose what they see.");

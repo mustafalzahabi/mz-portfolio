@@ -57,6 +57,26 @@ export function readPassHash(hash) {
   return m ? { id: m[1], key: m[2] } : null;
 }
 
+/**
+ * A request as a link, for when none of the owner's devices takes notifications:
+ * the visitor emails it, and it opens in the app, ready to approve.
+ * @param {{ id, key, want: string[], name, email, company, to }} ask
+ */
+export const askHash = ({ id, key, want, name, email, company, to }) =>
+  `#ask=${toBase64Url(new TextEncoder().encode(JSON.stringify({ id, key, want, name, email, company, to })))}`;
+/** The request in such a link, or null. The same checks as readAsk() in sw.js: anyone can write one. */
+export function readAskHash(hash) {
+  try {
+    const d = JSON.parse(new TextDecoder().decode(fromBase64Url(/^#ask=([\w-]+)$/.exec(hash || "")[1])));
+    if (!/^[0-9a-f]{24}$/.test(d.id) || !/^[\w-]{43}$/.test(d.key)) return null;
+    const clip = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+    const want = ["email", "phone", "address"].filter((k) => Array.isArray(d.want) && d.want.includes(k));
+    return want.length ? { id: d.id, key: d.key, name: clip(d.name, 80) || "Someone", email: clip(d.email, 120), company: clip(d.company, 80), note: "", to: clip(d.to, 100), want, at: new Date().toISOString() } : null;
+  } catch {
+    return null;
+  }
+}
+
 // ============================================================================
 // ENCRYPTING A PUSH MESSAGE for one browser (aes128gcm, RFC 8188 and 8291)
 // ============================================================================

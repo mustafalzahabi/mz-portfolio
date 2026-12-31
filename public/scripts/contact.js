@@ -104,3 +104,13 @@ export function askLink(b, key, page = "") {
   const p = profiles.find((x) => /linkedin/i.test(x.network)) || profiles.find((x) => x.url && !/github|gitlab|website/i.test(x.network));
   return p ? { href: p.url, by: p.network } : null;
 }
+
+/** The email a request is sent in when no device takes it: `link` opens it in the owner's app (askHash in passes.js). */
+export function askEmail(b, { want, name, company = "", note = "" }, page, link) {
+  const what = contactList(want);
+  return {
+    to: b.email,
+    subject: `Your ${what}`,
+    body: `Hello ${b.name},\n\nI saw your portfolio (${page}) and would like to have your ${what}.\n\nTo let me see it there, open this link and approve. Or just reply to this email.\n${link}\n\n${note ? `${note}\n\n` : ""}${name}${company ? `\n${company}` : ""}\n`,
+  };
+}

@@ -1,6 +1,7 @@
 // ============================================================================
 // CONTACT REQUESTS THIS DEVICE RECEIVED — kept only in this browser's IndexedDB,
-// where the service worker puts them as they arrive (sw.js, "push").
+// where the service worker puts them as they arrive (sw.js, "push"), and app.js one
+// that came as a link in an email.
 // { id, key, name, email, company, note, want: ["phone"], to, at }
 // ============================================================================
 
@@ -44,3 +45,6 @@ export async function removeAsk(id) {
   const left = (await listAsks()).length;
   await (left ? navigator.setAppBadge?.(left) : navigator.clearAppBadge?.())?.catch(() => {});
 }
+
+/** One that came in an email (readAskHash in passes.js). */
+export const addAsk = (ask) => run("readwrite", (s) => s.put(ask));

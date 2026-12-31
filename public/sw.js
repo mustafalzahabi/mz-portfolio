@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "c0340f6d6a54";
+const VERSION = "54f139433223";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -35,7 +35,7 @@ const urlsToCache = {
   "/styles/ui.css?v=6": "5df7da3341df",
   "/styles/landing.css?v=6": "8bf3bf9b5f60",
   "/scripts/index.js?v=5": "09af28e56f72",
-  "/scripts/app.js": "a098c0ea4c06",
+  "/scripts/app.js": "e5068c3cdccf",
   "/scripts/images.js": "b34571826c66",
   "/scripts/utils.js": "bf7c9eb9bfdc",
   "/scripts/template.js": "735c092e300a",
@@ -46,7 +46,7 @@ const urlsToCache = {
   "/scripts/github.js": "924bbae34fb3",
   "/scripts/files.js": "b0ac41bfdebc",
   "/scripts/google.js": "52c12694f8cb",
-  "/scripts/storage.js": "6216d089c1bb",
+  "/scripts/storage.js": "bd4f17d2c7ef",
   "/scripts/data.js": "b9870873be57",
   "/scripts/api.js": "da3ded7883b6",
   "/scripts/log.js": "d40fa6df89b1",
@@ -54,13 +54,13 @@ const urlsToCache = {
   "/scripts/resume-file.js": "40774648c794",
   "/scripts/combine.js": "21ce3921cacc",
   "/scripts/account-link.js": "ef5f170a2f8a",
-  "/scripts/contact.js": "71ecf2e1173d",
+  "/scripts/contact.js": "a4ceb371e95d",
   "/scripts/theme.js": "fdffa163fa80",
   "/scripts/config.js": "bbb3e94f2de1",
   "/scripts/subscriptions.js": "27ab33bb91b1",
   "/scripts/follow-sync.js": "fc5bfbd9ac6e",
   "/scripts/merge.js": "c5e4f93316a0",
-  "/scripts/components.js": "27d33e88cf03",
+  "/scripts/components.js": "47ee20af2f31",
   "/scripts/markdown.js": "497df8aa9bed",
   "/scripts/latex.js": "6b05ede82e6c",
   "/scripts/embed.js": "f05043e0b024",
@@ -82,9 +82,9 @@ const urlsToCache = {
 const restOfApp = {
   "/styles/edit.css?v=79": "48422ed868cf",
   "/assets/images/themes/mz-portfolio-default.webp": "18034c0a900c",
-  "/scripts/ask.js": "d47b40c5a934",
-  "/scripts/asks-store.js": "c39db6612a2e",
-  "/scripts/contact-access.js": "c85ec1f26ec4",
+  "/scripts/ask.js": "97013680d6f5",
+  "/scripts/asks-store.js": "c9ecdb99f093",
+  "/scripts/contact-access.js": "f7fd064fc02d",
   "/scripts/edit/core.js": "536de8d90bcd",
   "/scripts/edit/datepicker.js": "eb7f01e053dd",
   "/scripts/edit/direct.js": "920847128950",
@@ -109,7 +109,7 @@ const restOfApp = {
   "/scripts/edit/window.js": "069641859641",
   "/scripts/editor-core.js": "bcb18a6ab8c0",
   "/scripts/palette.js": "a26eefdb9eca",
-  "/scripts/passes.js": "d81df56187a7",
+  "/scripts/passes.js": "f77ecba17846",
   "/scripts/resume/helpers.js": "547e23c35014",
   "/scripts/resume/index.js": "3aae7af38205",
   "/scripts/resume/official-themes.js": "0cb07a8af771",
@@ -124,8 +124,8 @@ const restOfApp = {
   "/scripts/resume/themes/stackoverflow.js": "95f3847da9d9",
   "/scripts/ui.js": "700f4bcc462a",
   "/scripts/views/account-settings.js": "d9682bfd36ad",
-  "/scripts/views/contact-access.js": "6fca310c95a3",
-  "/scripts/views/docs.js": "4e8c1a9071e1",
+  "/scripts/views/contact-access.js": "ddfd1b62292c",
+  "/scripts/views/docs.js": "b4a57b2a6181",
 };
 // End of the generated part
 

@@ -184,7 +184,7 @@ function onRequestItem(b, key, ctx) {
   if (!b.onRequest?.includes(key)) return null;
   const text = key === "email" ? "Email on request" : "Phone on request";
   const icon = key === "email" ? ICONS.mail : ICONS.phone;
-  // its owner takes requests: a form instead of an email
+  // the form in ask.js; without it (the editor, "Try it") a plain email or a profile
   if (ctx.ask) return { key, label: `${text}: ask for it`, text, menuLabel: text, icon, action: () => ctx.ask(key), asks: true };
   const ask = askLink(b, key, ctx.editing ? "" : new URL(ctx.base || "/", location.origin).href);
   const label = ask ? `${text}: ask ${ask.by === "email" ? "by email" : `on ${ask.by}`}` : text;

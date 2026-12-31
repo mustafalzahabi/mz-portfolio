@@ -4,7 +4,7 @@
 // instead of committed:
 //   GOOGLE_API_KEY    → <meta name="mz-google-api-key">    (visitors read Drive portfolios)
 //   GOOGLE_CLIENT_ID  → <meta name="mz-google-client-id">  ("Sign in with Google")
-//   PUSH_KEY          → <meta name="mz-push-key">          (its public half only, for contact requests)
+//   CONTACT_REQUESTS_KEY          → <meta name="mz-push-key">          (its public half only, for contact requests)
 // None of these is a secret (they end up in the page), but keeping them out of the
 // repo lets forks and environments use their own. Link previews and RSS:
 // services/post-meta.js. What search engines read of our own pages: site-meta.js.

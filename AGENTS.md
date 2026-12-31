@@ -48,7 +48,7 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `private/routes/` | Read the request, return the answer | Logic: it goes in `services/` |
 | `private/services/` | Backend logic: `github-login`, `embed-lookup`, `push` (contact requests), `post-meta` (link previews and RSS), `site-meta` (what search engines read of home and docs) | |
 | `private/helpers/` | What several routes share | |
-| `private/tools/` | `dev-server.mjs`, `check.mjs`, `render-icons.mjs`, `new-push-key.mjs` | |
+| `private/tools/` | `dev-server.mjs`, `check.mjs`, `render-icons.mjs`, `new-contact-requests-key.mjs` | |
 | `private/tests/` | Unit tests, with data in `fixtures/` | |
 | `private/experimental/` | An earlier AI assistant, and the AI lab page. Unused, not linted | |
 
@@ -221,7 +221,8 @@ There is one way to give access, a **pass**: a public file, encrypted, and a key
 - **The list is saved before the pass, and a pass is taken out before its line in the list.** There must never be one its owner can't see and end.
 - **Ending deletes the file,** in both accounts when linked, or says it couldn't. Read passes with `readPublicFile()`: it always asks for the current one. The service worker never keeps them.
 - **After a publish that changes a detail,** `refreshPasses()` encrypts the new value again for everyone who has a pass.
-- **No device takes requests, or no `PUSH_KEY`:** visitors get the email link. Private links work without either.
+- **No device takes requests, or no `CONTACT_REQUESTS_KEY`:** the same form writes an email to the owner, with the request in its link (`/?requests#ask=`). It opens in the app on any device and is approved the same way. Only when the email isn't public either do visitors get a link to a profile.
+- **A browser without notifications isn't an error.** Say how requests arrive there instead, without a warning.
 
 ### Saved form and app form
 
@@ -282,7 +283,7 @@ resume.json + files  ── unpack() ──▶  what the app edits and shows
 
 ## Security and privacy
 
-- **Secrets:** `GITHUB_CLIENT_SECRET` and `PUSH_KEY`, read on the server from Cloudflare's settings. The public half of `PUSH_KEY` goes into the page. Don't replace it: every owner would have to switch requests on again. Locally in `.dev.vars`, which is git-ignored. Never commit or print its values.
+- **Secrets:** `GITHUB_CLIENT_SECRET` and `CONTACT_REQUESTS_KEY`, read on the server from Cloudflare's settings. The public half of `CONTACT_REQUESTS_KEY` goes into the page. It's the same in Production and Preview, which read the same portfolios. Don't replace it: every owner would have to switch requests on again. Locally in `.dev.vars`, which is git-ignored. Never commit or print its values.
 - **The two Google values are public** and end up in the page. The key is restricted to the site's domain.
 - **Sign-in tokens** stay in the browser's `localStorage` and go only to GitHub or Google. Never log them. GitHub access is `gist`; `public_repo` is asked for only to save a README.
 - **The content security policy is in two places:** `public/_headers` and the `<meta>` in `public/index.html`. Change both. Inline scripts and event attributes are blocked, and `check.mjs` looks for them.

@@ -63,7 +63,7 @@ GITHUB_CLIENT_ID=your-oauth-app-id
 GITHUB_CLIENT_SECRET=your-oauth-app-secret
 GOOGLE_API_KEY=your-browser-key
 GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-PUSH_KEY={"kty":"EC",…}
+CONTACT_REQUESTS_KEY={"kty":"EC",…}
 ```
 
 | Variable | Turns on | Secret? |
@@ -71,7 +71,7 @@ PUSH_KEY={"kty":"EC",…}
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | "Sign in with GitHub", and a higher GitHub limit for link previews and RSS | The secret is: encrypt it |
 | `GOOGLE_API_KEY` | Portfolios stored in Google Drive | No, it ends up in the page: restrict it (below) |
 | `GOOGLE_CLIENT_ID` | "Sign in with Google" (needs the API key too) | No |
-| `PUSH_KEY` | Contact requests as notifications. Without it, visitors write an email instead, and private links still work | Yes: encrypt it |
+| `CONTACT_REQUESTS_KEY` | Contact requests as notifications. Without it they come by email, and private links still work | Yes: encrypt it |
 
 <details>
 <summary>Creating the GitHub app</summary>
@@ -96,13 +96,16 @@ Without it, people can still sign in with a personal access token.
 <details>
 <summary>Making the key for contact requests</summary>
 
-This makes a key and stores it in Cloudflare Pages without showing it. Run it once per environment (add `--env preview` for Preview), then redeploy.
+This makes a key and stores it in Cloudflare Pages without showing it. Production and Preview get the same key, because both read the same portfolios. Then redeploy.
 
 ```bash
-node private/tools/new-push-key.mjs | npx wrangler pages secret put PUSH_KEY --project-name mz-portfolio
+KEY=$(node private/tools/new-contact-requests-key.mjs)
+printf %s "$KEY" | npx wrangler pages secret put CONTACT_REQUESTS_KEY --project-name mz-portfolio
+printf %s "$KEY" | npx wrangler pages secret put CONTACT_REQUESTS_KEY --project-name mz-portfolio --env preview
+unset KEY
 ```
 
-Keep the same key afterwards: with a new one, everyone who takes requests has to switch them on again.
+Keep it afterwards: with a new key, everyone who takes requests has to switch them on again.
 
 </details>
 
