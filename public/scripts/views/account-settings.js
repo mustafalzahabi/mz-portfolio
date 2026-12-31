@@ -9,6 +9,7 @@
 //                where new posts and images go, where publishing writes
 //   Addresses    both public addresses of the portfolio
 //   Editing      README push permission, drafts on this device / in your account
+//   Contact      who may see contact details on request (contact-access.js)
 //   Following    blogs followed here; sync them through this account (optional)
 //   Data         download resume.json, sign out everywhere, forget this device
 // ============================================================================
@@ -25,6 +26,7 @@ import { exportFile } from "../resume-file.js";
 import { session, storage, signOutOf, signOutAll, linkNow, unlinkAccount, updateAccountPrefs, createCopyIn } from "../storage.js";
 import { connectProvider, signOut } from "../account.js";
 import { settingsLayout, openOverlay, settingRow, segmented } from "../edit/settings-ui.js";
+import { contactGroup, newAccessState } from "./contact-access.js";
 import * as subs from "../subscriptions.js";
 import { syncEnabled, setSync, syncFollows } from "../follow-sync.js";
 
@@ -32,21 +34,31 @@ let dialog = null;
 let query = "";
 // Following: loaded when the overlay opens (both live outside the account record)
 let follows = { loaded: false, sync: null, list: [] };
+let access = newAccessState();
 
-/** Opens the overlay (scrolled to `group`, e.g. "accounts"). */
+/** Opens the overlay (on `group`, e.g. "accounts"). */
 export function openAccountSettings(group = "") {
   follows = { loaded: false, sync: null, list: [] };
+  access = newAccessState();
   if (dialog) return;
   const s = session();
   if (!s) return toast("Sign in first.", "error");
   const slot = h("div.ed-account-settings");
-  dialog = openOverlay({ title: "Account settings", content: slot, onClose: () => (dialog = null) });
+  const arrived = (e) => {
+    if (e.data?.type !== "mz-ask") return;
+    access = { ...access, data: null, error: "" };
+    draw();
+  };
+  navigator.serviceWorker?.addEventListener("message", arrived);
+  dialog = openOverlay({ title: "Account settings", content: slot, onClose: () => {
+    dialog = null;
+    navigator.serviceWorker?.removeEventListener("message", arrived);
+  } });
   const draw = () => {
     slot.replaceChildren(settingsLayout({ groups: groups(draw), query, onQuery: (q) => (query = q), group, onGroup: (id) => (group = id), placeholder: "Search settings" }));
   };
   draw();
   dialog.querySelector(".ed-search")?.focus();
-  if (group) queueMicrotask(() => slot.querySelector(`#setg-${group}`)?.scrollIntoView({ block: "start" }));
 }
 
 const button = (label, onclick, kind = "ghost", icon = "") =>
@@ -332,5 +344,7 @@ function groups(redraw) {
       }, "ghost", "trash"), "Drafts on this device that you haven't published or saved are lost.")),
   }] };
 
-  return [accounts, sources, addressCard, editing, following, data].filter(Boolean);
+  const contact = contactGroup({ state: access, button, busy, redraw });
+
+  return [accounts, sources, addressCard, contact, editing, following, data].filter(Boolean);
 }

@@ -1,0 +1,131 @@
+// ============================================================================
+// CONTACT DETAILS, in Account settings — who may see the ones that are on
+// request: requests to answer, private links to send, and ending either. The
+// work is in ../contact-access.js.
+// ============================================================================
+
+import { h, svgIcon, toast, copyText, ask as sure, formatDate } from "../utils.js";
+import { ICONS } from "../icons.js";
+import { settingRow, segmented } from "../edit/settings-ui.js";
+import { CONTACT_KEYS, CONTACT_NAMES, contactList } from "../contact.js";
+import { loadAccess, requestsHere, switchOn, switchOff, givePass, endPass, approve, decline, passLink } from "../contact-access.js";
+
+const DAYS = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["", "No end"]];
+const cap = (s) => s.replace(/^./, (c) => c.toUpperCase());
+const day = (iso) => formatDate(iso.slice(0, 10), undefined, { long: true });
+
+/** State lives as long as the window: { data, error, days, form } */
+export const newAccessState = () => ({ data: null, error: "", loading: false, days: {}, link: { name: "", want: null, days: "30" } });
+
+/** @param {(label, onclick, kind?, icon?) => Element} button  @param {(fn, redraw) => Function} busy from account-settings.js */
+export function contactGroup({ state, button, busy, redraw }) {
+  const reload = async () => {
+    try {
+      state.data = await loadAccess();
+      state.error = "";
+    } catch (e) {
+      state.error = e.message;
+    }
+  };
+  if (!state.data && !state.loading && !state.error) {
+    state.loading = true;
+    reload().then(() => {
+      state.loading = false;
+      redraw();
+    });
+  }
+  const run = (fn) => busy(async () => {
+    await fn();
+    await reload();
+  }, redraw);
+  const { data } = state;
+  const wait = state.error ? h("p.ed-set-status", { dataset: { tone: "warn" } }, svgIcon(ICONS.alert), state.error) : h("p.muted", "Checking…");
+  const keys = data ? CONTACT_KEYS.filter((k) => data.values[k]) : [];
+  const nothing = data && !keys.length
+    ? h("p.muted", data.published ? "None of your contact details is on request. While editing your portfolio, tap your email, phone number or location to change that." : "Publish your portfolio first.")
+    : null;
+
+  // ---------- requests ----------
+  const here = requestsHere();
+  const askItem = (a) => {
+    const days = state.days[a.id] ?? "30";
+    return h("li.access-item",
+      h("div.access-who", h("strong", a.name), a.company ? `, ${a.company}` : "", h("span.muted", ` · ${day(a.at)}`)),
+      h("p.muted", `Asks for your ${contactList(a.want)}.`, a.email ? ` Email: ${a.email}` : ""),
+      a.note ? h("p.access-note", a.note) : null,
+      h("p.ed-hint", "Anyone can fill in this form with any name. If you aren't sure, check with them first."),
+      settingRow("For", segmented(DAYS, days, (v) => (state.days[a.id] = v), "How long they can see it")),
+      h("div.ed-set-actions",
+        button("Approve", run(async () => {
+          const pass = await approve(a, Number(state.days[a.id] ?? "30") || null, data.values);
+          toast(`${pass.name} can now see it, on your portfolio in the browser they asked from.`);
+        }), "primary", "check"),
+        button("Decline", run(async () => {
+          await decline(a);
+          toast("Declined. They aren't told.");
+        }))));
+  };
+  const requests = {
+    name: "contact-requests",
+    title: "Requests",
+    desc: "Visitors ask on your portfolio, and you approve here. A request goes encrypted to your devices; this site can't read it and keeps nothing.",
+    body: h("div.ed-set-body",
+      here === "on" || here === "off"
+        ? settingRow("Take requests on this device", segmented([["off", "Off"], ["on", "On"]], here, run(async () => {
+            if (requestsHere() === "on") {
+              await switchOff();
+              return toast("Off. This device gets no more requests.");
+            }
+            toast("Connecting. The first time can take a minute.");
+            await switchOn();
+            toast("On. Requests arrive here as notifications, even when the site is closed.");
+          }), "Take requests on this device"), "With no device on, visitors write you an email instead. A request waits up to 28 days for a device that's off.")
+        : h("p.ed-set-status", { dataset: { tone: "warn" } }, svgIcon(ICONS.alert),
+            here === "blocked" ? "Notifications are blocked for this site in your browser settings, so requests can't reach this device."
+              : here === "install" ? "On iPhone and iPad, add this site to your Home Screen (Share → Add to Home Screen) and open it from there to take requests."
+              : "This browser can't take requests. Visitors write you an email instead, unless another device of yours takes them."),
+      data ? (data.asks.length ? h("ul.access-list", data.asks.map(askItem)) : here === "on" ? h("p.muted", "No requests waiting on this device.") : null) : wait),
+  };
+
+  // ---------- private links and approvals: both are passes ----------
+  const { link } = state;
+  link.want ||= keys.length ? keys : null;
+  const nameInput = h("input.input", { type: "text", placeholder: "Name or company", "aria-label": "Who the link is for", maxlength: 80 });
+  nameInput.value = link.name;
+  nameInput.addEventListener("input", () => (link.name = nameInput.value));
+  const picks = keys.length > 1 ? h("div.access-picks", keys.map((k) => {
+    const box = h("input", { type: "checkbox", checked: link.want.includes(k) ? true : null });
+    box.addEventListener("change", () => (link.want = keys.filter((x) => (x === k ? box.checked : link.want.includes(x)))));
+    return h("label", box, cap(CONTACT_NAMES[k]));
+  })) : null;
+  const passItem = (p) => h("li.access-item",
+    h("div.access-who", h("strong", p.name), h("span.muted", ` · ${p.asked ? "asked, approved" : "link made"} ${day(p.created)}`)),
+    h("p.muted", `Sees your ${contactList(p.want)}${p.until ? ` until ${day(p.until)}` : ", with no end date"}.`),
+    h("div.ed-set-actions",
+      button("Copy link", async () => toast((await copyText(passLink(p))) ? "Copied. Whoever has this link can see it." : "Couldn't copy"), "ghost", "copy"),
+      p.email ? h("a.btn.btn-ghost.ed-small", { href: `mailto:${p.email}?subject=${encodeURIComponent("The contact details you asked for")}&body=${encodeURIComponent(`Hello ${p.name},\n\nYou can see them here:\n${passLink(p)}\n`)}` }, svgIcon(ICONS.mail), "Email it") : null,
+      button("End", run(async () => {
+        if (!await sure(`End access for ${p.name}?`, "The link stops working within a few minutes. What they already saw or saved can't be taken back.", "End access")) return;
+        await endPass(p.id);
+        toast("Ended.");
+      }), "ghost", "close")));
+  const links = {
+    name: "contact-links",
+    title: "Private links",
+    desc: "For someone you want to give your details to. Whoever opens the link sees them on your portfolio and in your resume there. Approved requests are listed here too.",
+    body: h("div.ed-set-body",
+      !data ? wait : nothing || h("div.access-new",
+        settingRow("Who it's for", nameInput, "Only you see this name."),
+        picks ? settingRow("What they see", picks) : null,
+        settingRow("For", segmented(DAYS, link.days, (v) => (link.days = v), "How long the link works")),
+        h("div.ed-set-actions", button("Make a link", run(async () => {
+          if (!link.name.trim()) throw new Error("Say who it's for, so you can tell your links apart.");
+          if (!link.want?.length) throw new Error("Choose what they see.");
+          const pass = await givePass({ name: link.name.trim(), want: link.want, days: Number(link.days) || null }, data.values);
+          link.name = "";
+          toast((await copyText(passLink(pass))) ? "Link made and copied." : "Link made: copy it below.");
+        }), "primary", "link"))),
+      data?.passes.length ? h("ul.access-list", data.passes.slice().reverse().map(passItem)) : null),
+  };
+  return { id: "contact", title: "Contact details", cards: [requests, links] };
+}

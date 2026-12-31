@@ -1101,6 +1101,7 @@ async function save() {
       store.remove(LOCAL_DRAFT_KEY); // it's published: from now on its draft is the portfolio's
     }
     const changes = diffSummary(ed.base || {}, clean);
+    const before = ed.base;
     const wasPublic = contactValues(ed.base, onRequestOf(clean).filter((k) => !onRequestOf(ed.base).includes(k)));
     leaving = Object.keys(wasPublic);
     ed.base = clean;
@@ -1111,6 +1112,10 @@ async function save() {
     if (others.length) toast(`Published. Your ${others.join(" and ")} copy may still show your ${contactList(onRequestOf(clean))}: publish to it too (Account settings).`, "error");
     else toast(changes.length ? `Published: ${changes.slice(0, 3).join(" · ")}${changes.length > 3 ? " …" : ""}` : "Published.");
     offer = () => offerCleanHistory(backend, leaving);
+    // people who may see a detail (private links, approved requests) see its new value
+    if (JSON.stringify(contactValues(before)) !== JSON.stringify(contactValues(clean))) {
+      import("../contact-access.js").then((m) => m.refreshPasses(clean)).catch(() => toast("Published, but people with a private link still see your earlier contact details. End those links and make new ones.", "error"));
+    }
   } catch (e) {
     toast(e.message, "error");
   }

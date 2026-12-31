@@ -33,7 +33,7 @@ import {
   readCachedAccount, writeCachedAccount, normalizeRecord, mergeRecords, makeLinkedRecord, isLinked, recordMatches, publicSourcesOf,
 } from "./account-link.js";
 import { combineResumes, STORES, STORE_LABEL } from "./combine.js";
-import { DRAFT_FILE, ACCOUNT_FILE, FOLLOWS_FILE, CONTACT_FILE, OLD_NAMES, PRIVATE_FILES, TAB_FILE } from "./files.js";
+import { DRAFT_FILE, ACCOUNT_FILE, FOLLOWS_FILE, CONTACT_FILE, PASSES_FILE, INBOX_FILE, OLD_NAMES, PRIVATE_FILES, TAB_FILE, isContactFile } from "./files.js";
 import { splitContact, joinContact, contactValues, onRequestOf } from "./contact.js";
 import { pack, unpack, tabFilesOf, configOf, CONFIG_KEY } from "./resume-file.js";
 
@@ -321,6 +321,21 @@ const gistBackend = {
   postNoun: "gist",
   canBePrivate: true,
 
+  /** Public files for contact requests and passes: a gist of their own. null takes one out. */
+  async writeContactFiles(files) {
+    const home = (await listMyGists()).find((g) => g.public && Object.keys(g.files).some(isContactFile));
+    const next = Object.fromEntries(Object.entries(files).filter(([name, text]) => text !== null || home?.files[name]).map(([name, text]) => [name, text === null ? null : { content: text }]));
+    if (!Object.keys(next).length) return;
+    if (!home) return void (await createGist({ description: "mz-portfolio: contact requests and private links (encrypted)", files: next, isPublic: true }));
+    const left = Object.keys(home.files).some((name) => next[name] !== null) || Object.values(next).some(Boolean);
+    await (left ? updateGist(home.id, { files: next }) : deleteGist(home.id));
+  },
+
+  async readInbox() {
+    const home = (await listMyGists()).find((g) => g.public && g.files[INBOX_FILE]);
+    return home ? gistFileText(await getGist(home.id), INBOX_FILE) : null;
+  },
+
   // Private files: together in one secret gist (unlisted, never shown on the portfolio)
   async writePrivate(name, content) {
     const gists = await listMyGists();
@@ -554,6 +569,24 @@ const driveBackend = {
 
   postNoun: "file in your Drive folder",
   canBePrivate: false,
+
+  /** Public files for contact requests and passes, in the portfolio's folder. null takes one out. */
+  async writeContactFiles(files) {
+    const folder = googleHome();
+    if (!folder) throw new Error("Publish your portfolio once first.");
+    const there = await driveFind(`'${folder}' in parents and ${tagged("contact")}`, { fields: "id,name" });
+    await Promise.all(Object.entries(files).map(([name, text]) => {
+      const f = there.find((x) => x.name === name);
+      if (text === null) return f ? driveRequest(`/files/${f.id}`, { method: "DELETE" }) : null;
+      return f ? driveUpdate(f.id, text, "text/plain") : driveCreate({ name, parents: [folder], mimeType: "text/plain", appProperties: { mzPortfolio: "contact" } }, text, "text/plain");
+    }));
+  },
+
+  async readInbox() {
+    const folder = googleHome();
+    const [f] = folder ? await driveFind(`'${folder}' in parents and ${tagged("contact")} and name = '${INBOX_FILE}'`, { fields: "id" }) : [];
+    return f ? download(f.id) : null;
+  },
 
   // Private files live in the app's hidden folder (only this app can read it)
   async writePrivate(name, content) {
@@ -971,4 +1004,52 @@ export async function writeFollows(data) {
 `;
   await Promise.all(STORES.filter(hasToken).map((s) =>
     BACKENDS[s].writePrivate(FOLLOWS_FILE, content).catch(() => null)));
+}
+
+// ============================================================================
+// CONTACT REQUESTS AND PASSES (contact-access.js): in every store of this
+// account that's signed in here
+// ============================================================================
+
+/** The backends to write to: both of a linked account, else the one signed in. */
+function myStores() {
+  const s = session();
+  if (!s) throw new Error("Sign in first.");
+  const stores = (s.account ? STORES : [s.provider]).filter(hasToken);
+  if (!stores.length) throw new Error("Your Google sign-in has run out. Sign in again, then try again.");
+  return stores.map((x) => BACKENDS[x]);
+}
+
+/**
+ * files: { name: text, or null to take it out }. Visitors look in both stores of
+ * a linked account: one having a file is enough, but it's only out when it's out
+ * of both, so then this throws unless both did it.
+ */
+export async function writeContactFiles(files) {
+  const takesOut = Object.values(files).includes(null);
+  const s = session();
+  if (takesOut && s?.account && !STORES.every(hasToken)) throw new Error("Sign in to both GitHub and Google again first: it has to be taken out of both.");
+  const done = await Promise.allSettled(myStores().map((b) => b.writeContactFiles(files)));
+  storage()?.forgetCache();
+  const failed = done.filter((d) => d.status === "rejected");
+  if (failed.length && (takesOut || failed.length === done.length)) throw failed[0].reason;
+}
+
+/** The devices that take requests now. Throws when it couldn't be read. */
+export async function readInbox() {
+  const lists = await Promise.all(myStores().map(async (b) => JSON.parse((await b.readInbox()) || "null")?.devices || []));
+  return [...new Map(lists.flat().filter((d) => d?.endpoint).map((d) => [d.id, d])).values()];
+}
+
+/** { passes, declined }: the newest copy. Throws when it couldn't be read, so passes are never lost by a save. */
+export async function readPasses() {
+  const copies = (await Promise.all(myStores().map((b) => b.readPrivate(PASSES_FILE)))).map((c) => (c?.text ? JSON.parse(c.text) : null)).filter(Boolean);
+  const newest = copies.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+  return { passes: Array.isArray(newest?.passes) ? newest.passes : [], declined: Array.isArray(newest?.declined) ? newest.declined : [] };
+}
+
+export async function writePasses({ passes, declined }) {
+  const content = json({ updatedAt: new Date().toISOString(), passes, declined });
+  const done = await Promise.allSettled(myStores().map((b) => b.writePrivate(PASSES_FILE, content)));
+  if (done.every((d) => d.status === "rejected")) throw done[0].reason;
 }

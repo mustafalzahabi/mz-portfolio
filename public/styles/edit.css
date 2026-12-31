@@ -1600,6 +1600,7 @@
 .ed-pop-row { display: grid; grid-template-columns: 1.6fr 1.3fr 0.9fr; gap: 0.5rem; }
 .ed-pop-row + .ed-pop-row, .ed-pop-row:has(> :nth-child(2):last-child) { grid-template-columns: 1.6fr 1fr; }
 .ed-pop .ed-seg-btn .icon { margin-inline-end: 0.35em; }
+.ed-pop-link { justify-self: start; min-height: 32px; padding: 0; font-size: 0.88rem; }
 .ed-pop-note { margin: 0; font-size: 0.82rem; color: var(--ink-muted); }
 .ed-pop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding-top: 0.25rem; }
 .ed-pop-done { margin-inline-start: auto; min-height: 40px; }
@@ -1622,6 +1623,19 @@
   .ed-pop-row > :first-child { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .ed-pop { animation: none; } }
+
+/* ---------- Account settings: requests and private links ---------- */
+.access-list { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.access-item { display: grid; gap: 0.35rem; padding: 0.9rem; border: 1px solid var(--line-soft); border-radius: var(--radius); overflow-wrap: anywhere; }
+.access-item p { margin: 0; }
+.access-note { padding-inline-start: 0.7rem; border-inline-start: 3px solid var(--line-soft); white-space: pre-wrap; }
+.access-new .input { min-width: min(16rem, 100%); }
+.access-picks { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+.access-picks label { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 36px; }
+@media (max-width: 599px) {
+  .ed-pop-link { min-height: 44px; }
+  .access-picks label, .access-item .ed-small, .access-new .ed-small, .access-item .ed-seg-btn, .access-new .ed-seg-btn { min-height: 44px; }
+}
 
 /* ---------- header: where each contact detail shows ---------- */
 .ed-pop.is-wide { width: min(27rem, calc(100vw - 16px)); max-height: min(80vh, 40rem); overflow-y: auto; overscroll-behavior: contain; }

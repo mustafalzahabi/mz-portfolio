@@ -20,7 +20,7 @@ import { session, storage, myPortfolioPath } from "../storage.js";
 import { exportFile } from "../resume-file.js";
 import { onRequestOf, contactValues, CONTACT_NAMES } from "../contact.js";
 import { getGoogleToken, renewGoogleToken, googleSessionExpired, googleHome } from "../google.js";
-import { dropdown } from "../account.js";
+import { dropdown, openAccountSettings } from "../account.js";
 import { normalizeConfig, AI_ENABLED } from "../config.js";
 import { repoHideKey } from "../merge.js";
 import { getResumeFilename } from "../data.js";
@@ -1193,7 +1193,8 @@ function whoSees(key, { label = "Who can see it" } = {}) {
   paint();
   // a first phone number starts "on request" (changed() in core.js): the open box follows
   const follow = () => setTimeout(paint);
-  return Object.assign(h("div.ed-pop-field", h("span.ed-strip-label", label), wrap, note), { follow });
+  const access = ed.user ? h("button.link-btn.ed-pop-link", { type: "button", onclick: () => openAccountSettings("contact") }, "Requests and private links") : null;
+  return Object.assign(h("div.ed-pop-field", h("span.ed-strip-label", label), wrap, note, access), { follow });
 }
 const itemName = (key) => BASIC_NAMES[key] || ACTION_KEYS[key] || profiles().find((p) => lower(p.network) === key)?.network || key;
 const filledKeys = () => [...BASIC_KEYS.filter((k) => itemValue(k)), ...profiles().filter((p) => p.url && p.network).map((p) => lower(p.network)), ...Object.keys(ACTION_KEYS)];

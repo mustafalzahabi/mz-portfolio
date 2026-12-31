@@ -11,14 +11,14 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "9f529c98120b";
+const VERSION = "c0340f6d6a54";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
   "/manifest.json": "fbf10cf05544",
   "/assets/images/logo.svg": "d8eed050b1eb",
   "/markup/sandbox.html": "02f0fac9aded",
-  "/styles/style.css?v=16": "30628106e16c",
+  "/styles/style.css?v=16": "589d850e7cd4",
   "/styles/global.css?v=9": "511376601f39",
   "/styles/header.css?v=12": "3aa4601e29fb",
   "/styles/navbar.css?v=6": "1c492a6eb122",
@@ -30,12 +30,12 @@ const urlsToCache = {
   "/styles/home.css?v=8": "7c783af06382",
   "/styles/status.css?v=6": "395e062bd7c5",
   "/styles/animations.css?v=7": "55e605309a96",
-  "/styles/editor.css?v=8": "ec1bd57a59de",
+  "/styles/editor.css?v=9": "0eaa4355dfc6",
   "/styles/account.css?v=13": "f16073c1f752",
   "/styles/ui.css?v=6": "5df7da3341df",
   "/styles/landing.css?v=6": "8bf3bf9b5f60",
   "/scripts/index.js?v=5": "09af28e56f72",
-  "/scripts/app.js": "8ce09bd44412",
+  "/scripts/app.js": "a098c0ea4c06",
   "/scripts/images.js": "b34571826c66",
   "/scripts/utils.js": "bf7c9eb9bfdc",
   "/scripts/template.js": "735c092e300a",
@@ -44,11 +44,11 @@ const urlsToCache = {
   "/scripts/icons.js": "7703024a86ba",
   "/scripts/router.js": "9e94e1697900",
   "/scripts/github.js": "924bbae34fb3",
-  "/scripts/files.js": "5b2b370c40b4",
+  "/scripts/files.js": "b0ac41bfdebc",
   "/scripts/google.js": "52c12694f8cb",
-  "/scripts/storage.js": "bd5bf44a2061",
-  "/scripts/data.js": "e8e5c480c623",
-  "/scripts/api.js": "78764aedb885",
+  "/scripts/storage.js": "6216d089c1bb",
+  "/scripts/data.js": "b9870873be57",
+  "/scripts/api.js": "da3ded7883b6",
   "/scripts/log.js": "d40fa6df89b1",
   "/scripts/posts.js": "6b6925ec488e",
   "/scripts/resume-file.js": "40774648c794",
@@ -60,7 +60,7 @@ const urlsToCache = {
   "/scripts/subscriptions.js": "27ab33bb91b1",
   "/scripts/follow-sync.js": "fc5bfbd9ac6e",
   "/scripts/merge.js": "c5e4f93316a0",
-  "/scripts/components.js": "954ab27c91ea",
+  "/scripts/components.js": "27d33e88cf03",
   "/scripts/markdown.js": "497df8aa9bed",
   "/scripts/latex.js": "6b05ede82e6c",
   "/scripts/embed.js": "f05043e0b024",
@@ -80,14 +80,17 @@ const urlsToCache = {
 // who are signed in or installed the app (it asks, see app.js); for others, each
 // file is kept when first used
 const restOfApp = {
-  "/styles/edit.css?v=79": "78aa55899480",
+  "/styles/edit.css?v=79": "48422ed868cf",
   "/assets/images/themes/mz-portfolio-default.webp": "18034c0a900c",
-  "/scripts/edit/core.js": "11c86dc1f90a",
+  "/scripts/ask.js": "d47b40c5a934",
+  "/scripts/asks-store.js": "c39db6612a2e",
+  "/scripts/contact-access.js": "c85ec1f26ec4",
+  "/scripts/edit/core.js": "536de8d90bcd",
   "/scripts/edit/datepicker.js": "eb7f01e053dd",
   "/scripts/edit/direct.js": "920847128950",
   "/scripts/edit/inline.js": "4b8f8f5e9382",
   "/scripts/edit/markdown-editor.js": "e5629d89737a",
-  "/scripts/edit/mode.js": "3c79b08b0fb1",
+  "/scripts/edit/mode.js": "ab591acca709",
   "/scripts/edit/page-tools.js": "0ac865609e32",
   "/scripts/edit/paginate.js": "291c7e64ae21",
   "/scripts/edit/popover.js": "e934e68fa337",
@@ -106,6 +109,7 @@ const restOfApp = {
   "/scripts/edit/window.js": "069641859641",
   "/scripts/editor-core.js": "bcb18a6ab8c0",
   "/scripts/palette.js": "a26eefdb9eca",
+  "/scripts/passes.js": "d81df56187a7",
   "/scripts/resume/helpers.js": "547e23c35014",
   "/scripts/resume/index.js": "3aae7af38205",
   "/scripts/resume/official-themes.js": "0cb07a8af771",
@@ -119,8 +123,9 @@ const restOfApp = {
   "/scripts/resume/themes/professional.js": "78fca02bbe46",
   "/scripts/resume/themes/stackoverflow.js": "95f3847da9d9",
   "/scripts/ui.js": "700f4bcc462a",
-  "/scripts/views/account-settings.js": "f62eae469fd4",
-  "/scripts/views/docs.js": "575ef3def067",
+  "/scripts/views/account-settings.js": "d9682bfd36ad",
+  "/scripts/views/contact-access.js": "6fca310c95a3",
+  "/scripts/views/docs.js": "4e8c1a9071e1",
 };
 // End of the generated part
 
@@ -138,6 +143,18 @@ async function isOurs(url, res) {
   return [...hash.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("") === (urlsToCache[url] || restOfApp[url]);
 }
 
+/** Saves an answer, over an earlier one if there is one. Chrome 159 refuses that, though the standard allows it: then the earlier one goes first. */
+async function save(cache, key, res) {
+  const again = res.clone();
+  try {
+    await cache.put(key, res);
+  } catch (e) {
+    if (e.name !== "InvalidAccessError") throw e;
+    await cache.delete(key);
+    await cache.put(key, again);
+  }
+}
+
 /**
  * Saves one of our files, if it's the right version. The host redirects
  * /index.html to / (and other pages the same way), and a browser refuses to
@@ -145,12 +162,14 @@ async function isOurs(url, res) {
  */
 async function put(cache, url, res) {
   if (!res.ok || !(await isOurs(url, res.clone()))) return false;
-  await cache.put(url, res.redirected ? new Response(await res.blob(), { headers: res.headers }) : res);
+  await save(cache, url, res.redirected ? new Response(await res.blob(), { headers: res.headers }) : res);
   return true;
 }
 
 /** Gets one of our files: from the version before, if it didn't change, or from the network. */
 async function keep(cache, url) {
+  // Already here, from an install that was interrupted
+  if (url !== SHELL && (await cache.match(url))) return;
   const before = url === SHELL ? null : await caches.match(url);
   if (before && (await put(cache, url, before))) return;
   // Right after a deploy the host may still answer with an old file for a moment
@@ -206,7 +225,7 @@ async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
     const res = await fetch(request);
-    if (res.ok) cache.put(request, res.clone());
+    if (res.ok) save(cache, request, res.clone()).catch(() => {});
     return res;
   } catch {
     return (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true })) || Response.error();
@@ -227,7 +246,7 @@ async function staleWhileRevalidate(request) {
   const cached = await cache.match(request);
   const network = fetch(request)
     .then((res) => {
-      if (res.ok) cache.put(request, res.clone());
+      if (res.ok) save(cache, request, res.clone()).catch(() => {});
       return res;
     })
     .catch(() => cached || Response.error());
@@ -239,7 +258,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) {
-    if (RUNTIME_HOSTS.includes(url.hostname)) event.respondWith(staleWhileRevalidate(request));
+    // "no-store" must be the current one: a file the editor changes, or a pass that may have ended (data.js)
+    if (RUNTIME_HOSTS.includes(url.hostname) && request.cache !== "no-store") event.respondWith(staleWhileRevalidate(request));
     return;
   }
   if (url.pathname.startsWith("/api/")) return; // sign-in redirects
@@ -320,6 +340,57 @@ self.addEventListener("periodicsync", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "mz-check-subscriptions") event.waitUntil(checkSubscriptions());
   if (event.data && event.data.type === "mz-keep-app") event.waitUntil(keepRest());
+});
+
+// ============================================================================
+// CONTACT REQUESTS (scripts/passes.js, asks-store.js). A visitor's browser
+// encrypted it for this one; it's kept in this browser's IndexedDB only.
+// ============================================================================
+
+const clip = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+
+/** A request as we keep it: anyone could have sent it, so only what we know, and short. */
+function readAsk(event) {
+  try {
+    const d = event.data.json();
+    if (d.t !== "ask" || !/^[0-9a-f]{24}$/.test(d.id) || !/^[\w-]{43}$/.test(d.key)) return null;
+    const want = ["email", "phone", "address"].filter((k) => Array.isArray(d.want) && d.want.includes(k));
+    return want.length ? { id: d.id, key: d.key, name: clip(d.name, 80) || "Someone", email: clip(d.email, 120), company: clip(d.company, 80), note: clip(d.note, 600), to: clip(d.to, 100), want, at: new Date().toISOString() } : null;
+  } catch {
+    return null;
+  }
+}
+
+function asksStore(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("mz-asks", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("asks", { keyPath: "id" });
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const t = req.result.transaction("asks", mode);
+      const r = fn(t.objectStore("asks"));
+      t.oncomplete = () => { req.result.close(); resolve(r && r.result); };
+      t.onerror = () => { req.result.close(); reject(t.error); };
+    };
+  });
+}
+
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    const ask = readAsk(event);
+    if (!ask) return;
+    const had = await asksStore("readonly", (s) => s.count());
+    if (had < 200) await asksStore("readwrite", (s) => s.put(ask));
+    const what = ask.want.map((k) => ({ email: "email address", phone: "phone number", address: "street address" })[k]).join(" and ");
+    await self.registration.showNotification(`${ask.name}${ask.company ? ` (${ask.company})` : ""} asks for your ${what}`, {
+      body: ask.note || "Open to approve or decline.",
+      icon: "/assets/images/icons/icon-192.png",
+      tag: `ask-${ask.id}`,
+      data: { url: "/?requests" },
+    });
+    if (self.navigator.setAppBadge) await self.navigator.setAppBadge(had + 1).catch(() => {});
+    for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) c.postMessage({ type: "mz-ask" });
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {

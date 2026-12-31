@@ -22,7 +22,7 @@ import { parseFrontmatter } from "./utils.js";
 import { postFields, sortPosts } from "./posts.js";
 export { sortPosts };
 import { unpack, tabFilesOf, configOf } from "./resume-file.js";
-import { TAB_FILE } from "./files.js";
+import { TAB_FILE, INBOX_FILE, passIdOf } from "./files.js";
 import { debug } from "./log.js";
 import { combineResumes, combinePosts, publicSources } from "./combine.js";
 
@@ -149,6 +149,27 @@ async function blogFromGists(gists, resumeFile) {
 }
 
 // ============================================================================
+// CONTACT REQUESTS AND PASSES (passes.js): only where each file is. They're read
+// when someone asks, or opens a private link (ask.js).
+// ============================================================================
+
+/** @param {[string, object][]} files name and how readPublicFile finds it */
+function contactFiles(files) {
+  const out = { inbox: [], passes: {} };
+  for (const [name, ref] of files) {
+    if (name === INBOX_FILE) out.inbox.push(ref);
+    else if (passIdOf(name)) out.passes[passIdOf(name)] = ref;
+  }
+  return out;
+}
+
+/** The text of a file contactFiles() found, never a saved copy; null when it's gone or can't be read. */
+export const readPublicFile = (ref) => (ref.drive ? downloadDriveFile(ref.drive) : fetchText(ref.url, { cache: "no-store" }));
+
+// the newest version, not the one that was listed: an ended pass must stop working
+const newestRaw = (url) => String(url).replace(/\/raw\/[0-9a-f]{40}\//, "/raw/");
+
+// ============================================================================
 // SOURCES
 // ============================================================================
 
@@ -190,6 +211,7 @@ async function loadFromGithub(username) {
       repos,
       posts,
       tabUrls,
+      contact: contactFiles(gists.flatMap((g) => Object.values(g.files || {}).map((f) => [f.filename, { url: newestRaw(f.raw_url) }]))),
       source: {
         type: "gh",
         id: username,
@@ -252,6 +274,7 @@ async function loadFromDrive(id) {
       github: null,
       repos: [],
       posts,
+      contact: contactFiles(files.map((f) => [f.name, { drive: f.id }])),
       source: {
         type: "gd",
         id,
@@ -308,6 +331,7 @@ async function withLinkedSource(data) {
     ...data,
     resume,
     posts,
+    contact: { inbox: [...data.contact.inbox, ...o.contact.inbox], passes: { ...o.contact.passes, ...data.contact.passes } },
     github: gh.github || data.github,
     repos: gh.repos?.length ? gh.repos : data.repos,
     source: { ...data.source, linked: other },

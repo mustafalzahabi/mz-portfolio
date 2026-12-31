@@ -46,9 +46,9 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `public/_worker.js` | One line that starts `private/app.js`. Cloudflare Pages needs it here and never serves it | Any logic |
 | `private/app.js` | Backend entry point: which route answers a request | |
 | `private/routes/` | Read the request, return the answer | Logic: it goes in `services/` |
-| `private/services/` | Backend logic: `github-login`, `embed-lookup`, `post-meta` (link previews and RSS), `site-meta` (what search engines read of home and docs) | |
+| `private/services/` | Backend logic: `github-login`, `embed-lookup`, `push` (contact requests), `post-meta` (link previews and RSS), `site-meta` (what search engines read of home and docs) | |
 | `private/helpers/` | What several routes share | |
-| `private/tools/` | `dev-server.mjs`, `check.mjs`, `render-icons.mjs` | |
+| `private/tools/` | `dev-server.mjs`, `check.mjs`, `render-icons.mjs`, `new-push-key.mjs` | |
 | `private/tests/` | Unit tests, with data in `fixtures/` | |
 | `private/experimental/` | An earlier AI assistant, and the AI lab page. Unused, not linted | |
 
@@ -68,6 +68,8 @@ index.js → app.js            routing, loading, putting a page together
   data.js → api.js           loads resume.json, repos and posts
   resume-file.js             the saved file ⇄ what the app works with
   contact.js                 contact details that aren't public
+  passes.js → ask.js         letting someone see them: private links and requests
+    contact-access.js        the owner's side of it
   merge.js                   resume + GitHub → the view model (pure)
   components.js              view model → page
   config.js                  every setting: default, checks, docs
@@ -129,6 +131,7 @@ There is nothing to install or build.
 
 - A file is saved only if its fingerprint is this version's, so old and new files never mix, even while a deploy is spreading.
 - After a deploy, the next visit fetches the changed files and reloads itself once, unless the page is already in use: then the visit after it is new.
+- Save through `save()` in `sw.js`, not `cache.put()`: Chrome 159 refuses to save over an entry that's there.
 - Never save a redirected answer as it is: browsers refuse to show one as a page, and Cloudflare Pages redirects every `.html` address.
 - A new page in `public/` that isn't the app goes in `OTHER_PAGES`.
 
@@ -181,10 +184,13 @@ Names come from `public/scripts/files.js` (images: `IMAGE_FILES` in `images.js`)
 | `portfolio-photo.txt`, `portfolio-banner.txt`, `portfolio-project…` | Uploaded images | Same gist, as text (gists hold only text) | Same folder, as real images |
 | `portfolio-tab-<name>.txt` | A custom tab's text | Same gist | Same folder |
 | `<slug>.md` | A blog post | One gist each | Same folder |
-| `portfolio-private-draft.json` | A draft saved to the account | One secret gist, shared by these four | Hidden app folder |
+| `portfolio-private-draft.json` | A draft saved to the account | One secret gist, shared by these five | Hidden app folder |
 | `portfolio-private-account.json` | The GitHub and Google link | ″ | ″ |
 | `portfolio-private-follows.json` | Followed blogs, when synced | ″ | ″ |
 | `portfolio-private-contact.json` | Contact details that are "on request" | ″ | ″ |
+| `portfolio-private-passes.json` | Who may see them: each pass with its key, and declined requests | ″ | ″ |
+| `portfolio-pass-<id>.txt` | A pass: details encrypted for one person | One public gist, shared by these two | Folder `mz-portfolio` |
+| `portfolio-contact.json` | The devices that take contact requests. Only there while some do | ″ | ″ |
 
 - **A tab is `.txt` even when it holds Markdown.** Any `.md` in the Drive folder is a blog post.
 - **A secret gist is unlisted, not locked.** Never put a password or token in one.
@@ -192,7 +198,7 @@ Names come from `public/scripts/files.js` (images: `IMAGE_FILES` in `images.js`)
 - **Never delete the private gist to remove one file.** The others are in it; `dropPrivate` in `storage.js` handles this.
 - **Older names are still read** (`mz-portfolio-draft.json`, `mz-portfolio-account.json`, `mz-follows.json`, each in its own gist) and replaced on the next save.
 
-In the browser's `localStorage`: `mz-editor-draft` is the draft of a published portfolio, `mz-editor-draft-local` one that isn't published yet, and `mz-editor-post-drafts` the unsaved posts, one draft each (the older `mz-editor-post-draft` is still read). `mz-portfolio-data-*` are cached portfolios, for a week.
+In the browser's `localStorage`: `mz-editor-draft` is the draft of a published portfolio, `mz-editor-draft-local` one that isn't published yet, and `mz-editor-post-drafts` the unsaved posts, one draft each (the older `mz-editor-post-draft` is still read). `mz-portfolio-data-*` are cached portfolios, for a week. `mz-passes` are the passes a visitor has or asked for, and `mz-push-device` says this browser takes requests; the requests themselves wait in IndexedDB, `mz-asks`.
 
 ### Contact details on request
 
@@ -204,6 +210,18 @@ An email, phone number or street address can be "on request" instead of public. 
 - **The editor has the real values, everything else doesn't.** `app.js` takes them out before drawing a page outside the editor. The owner's own print keeps them, unless switched off in the Print tab.
 - **No list means the owner was never asked,** which happens once, at the publish that would put a phone number or street address in the file. An empty list means "everyone".
 - **Older gist versions keep what was published.** `replaceGist()` moves the portfolio to a new gist and deletes the old one. It's only done when the owner says so.
+
+### Passes: letting someone see them
+
+There is one way to give access, a **pass**: a public file, encrypted, and a key that only one person has. `passes.js` has the format, `contact-access.js` the owner's side, `ask.js` the visitor's.
+
+- **A private link** carries the key after `#see=`, which browsers never send to a server. The page takes it out of the address and keeps it in that browser.
+- **A request** carries an id and a key made by the visitor's browser. Approving makes a pass with them, so that browser finds it. Nothing is sent back.
+- **How a request travels:** encrypted in the visitor's browser for each of the owner's devices → `POST /api/ask`, which signs it and hands it to the browser's push service → `sw.js`, which stores it and notifies. We keep nothing: a request the devices never get is gone after 28 days.
+- **The list is saved before the pass, and a pass is taken out before its line in the list.** There must never be one its owner can't see and end.
+- **Ending deletes the file,** in both accounts when linked, or says it couldn't. Read passes with `readPublicFile()`: it always asks for the current one. The service worker never keeps them.
+- **After a publish that changes a detail,** `refreshPasses()` encrypts the new value again for everyone who has a pass.
+- **No device takes requests, or no `PUSH_KEY`:** visitors get the email link. Private links work without either.
 
 ### Saved form and app form
 
@@ -251,6 +269,7 @@ resume.json + files  ── unpack() ──▶  what the app edits and shows
 |---|---|---|
 | `/api/auth/login`, `/api/auth/callback` | `auth.js` | `github-login.js` |
 | `/api/embed?url=` | `embed.js` | `embed-lookup.js`: what a tab needs to show another site |
+| `POST /api/ask` | `ask.js` | `push.js`: passes a contact request to a push service. Only to the four real ones, and a few an hour |
 | `/<user>/feed.xml` | `page.js` | `post-meta.js`: RSS |
 | Everything else | `page.js` | The file, or `index.html`. Fills in the public Google settings, and for crawlers the link previews (`post-meta.js`) and the site's own pages (`site-meta.js`) |
 
@@ -263,7 +282,7 @@ resume.json + files  ── unpack() ──▶  what the app edits and shows
 
 ## Security and privacy
 
-- **Secrets:** only `GITHUB_CLIENT_SECRET`, read on the server from Cloudflare's settings. Locally in `.dev.vars`, which is git-ignored. Never commit or print its values.
+- **Secrets:** `GITHUB_CLIENT_SECRET` and `PUSH_KEY`, read on the server from Cloudflare's settings. The public half of `PUSH_KEY` goes into the page. Don't replace it: every owner would have to switch requests on again. Locally in `.dev.vars`, which is git-ignored. Never commit or print its values.
 - **The two Google values are public** and end up in the page. The key is restricted to the site's domain.
 - **Sign-in tokens** stay in the browser's `localStorage` and go only to GitHub or Google. Never log them. GitHub access is `gist`; `public_repo` is asked for only to save a README.
 - **The content security policy is in two places:** `public/_headers` and the `<meta>` in `public/index.html`. Change both. Inline scripts and event attributes are blocked, and `check.mjs` looks for them.
