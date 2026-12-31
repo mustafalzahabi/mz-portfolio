@@ -914,9 +914,11 @@ export function buildContact(vm, cfg, ctx) {
 
   const section = createSection("contact", "Get in touch", cfg);
   if (message) section.appendChild(h("p.contact-message", { dataset: { path: "@text.contact_message" } }, message));
+  // an email too long for the screen breaks before its "@", not inside a word
+  const text = (label) => h("span", label.split(/(?=@)/).flatMap((part, i) => (i ? [h("wbr"), part] : part)));
   section.appendChild(h("ul.contact-links", { role: "list" }, links.map((l) => h("li", l.action
-    ? h("button.contact-link.card", { type: "button", title: l.title, onclick: l.action }, svgIcon(l.icon), h("span", l.label))
-    : h("a.contact-link.card", { href: l.href, title: l.title }, svgIcon(l.icon), h("span", l.label))))));
+    ? h("button.contact-link.card", { type: "button", title: l.title, onclick: l.action }, svgIcon(l.icon), text(l.label))
+    : h("a.contact-link.card", { href: l.href, title: l.title }, svgIcon(l.icon), text(l.label))))));
   return section;
 }
 
