@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "2003638a7b95";
+const VERSION = "0315e0cd4fa3";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
