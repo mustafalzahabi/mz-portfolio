@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "0b12706aaeb9";
+const VERSION = "2003638a7b95";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -84,7 +84,7 @@ const restOfApp = {
   "/assets/images/themes/mz-portfolio-default.webp": "18034c0a900c",
   "/scripts/ask.js": "97013680d6f5",
   "/scripts/asks-store.js": "c9ecdb99f093",
-  "/scripts/contact-access.js": "f7fd064fc02d",
+  "/scripts/contact-access.js": "045a405faa05",
   "/scripts/edit/core.js": "536de8d90bcd",
   "/scripts/edit/datepicker.js": "eb7f01e053dd",
   "/scripts/edit/direct.js": "920847128950",
@@ -124,8 +124,8 @@ const restOfApp = {
   "/scripts/resume/themes/stackoverflow.js": "95f3847da9d9",
   "/scripts/ui.js": "700f4bcc462a",
   "/scripts/views/account-settings.js": "d9682bfd36ad",
-  "/scripts/views/contact-access.js": "2ff02c52f979",
-  "/scripts/views/docs.js": "aeede7d01339",
+  "/scripts/views/contact-access.js": "b46593c9259a",
+  "/scripts/views/docs.js": "f614aa6a047d",
 };
 // End of the generated part
 

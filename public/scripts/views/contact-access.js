@@ -50,8 +50,8 @@ export function contactGroup({ state, button, busy, redraw }) {
   const here = requestsHere();
   // how a request arrives when this device doesn't get it: said plainly, not as something broken
   const without = !data ? "" : data.otherDevice ? `Another device of yours gets them${here === "on" ? " too" : ""}.`
-    : data.emailPublic ? `${here === "on" ? "If you switch this off," : here === "off" ? "While this is off," : "On this device,"} requests come to your email, with a link that opens them here to approve.`
-      : "Your email isn't public, so without a device visitors can only write to you on your profiles.";
+    : data.publicEmail ? `${here === "on" ? "If you switch this off," : here === "off" ? "While this is off," : "On this device,"} requests come to the email on your portfolio (${data.publicEmail}), with a link that opens them here to approve.`
+      : "There's no public email on your portfolio, so without a device visitors can only write to you on your profiles.";
   const askItem = (a) => {
     const days = state.days[a.id] ?? "30";
     return h("li.access-item",

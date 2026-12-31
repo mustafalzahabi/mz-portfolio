@@ -61,7 +61,7 @@ export async function loadAccess() {
     values,
     passes: stored.passes,
     asks: asks.filter((a) => !answered.has(a.id)).map((a) => ({ ...a, elsewhere: !isMine(a.to) })),
-    emailPublic: Boolean(found?.resume.basics?.email) && !hidden.includes("email"),
+    publicEmail: hidden.includes("email") ? "" : found?.resume.basics?.email || "",
     otherDevice: devices.some((d) => d.id !== readDevice()?.id),
   };
 }
