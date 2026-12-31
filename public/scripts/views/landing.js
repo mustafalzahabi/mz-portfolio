@@ -1,7 +1,8 @@
 // ============================================================================
 // LANDING PAGE
 // Hero with a live portfolio mock, feature bento, steps, ways to start
-// and a closing call to action. Styles: styles/landing.css.
+// and a closing call to action. Styles: styles/landing.css. The text search
+// engines read too: site-text.js.
 // ============================================================================
 
 import { h, svgIcon } from "../utils.js";
@@ -10,23 +11,8 @@ import { BASE_PATH, detectSource, portfolioPath, navigate } from "../router.js";
 import { getRecent, clearRecent } from "../data.js";
 import { avatarImg, signInOptions } from "../account.js";
 import { siteHeader } from "./site-header.js";
+import { HOME, PAGES } from "../site-text.js";
 import { session, myPortfolioPath } from "../storage.js";
-
-const FEATURES = [
-  { icon: "pencil", title: "Edit right on the page", text: "Click any text and type. Add, move and drop things right where they go. Undo, drafts and one-click publish.", size: "wide" },
-  { icon: "phoneDevice", title: "Mobile first", text: "Made for phones, great on desktop, works offline." },
-  { icon: "merge", title: "Projects, merged", text: "Your projects meet your GitHub repos: READMEs, languages and images." },
-  { icon: "palette", title: "Your colors", text: "A few colors in, a full theme out, dark mode included." },
-  { icon: "doc", title: "A printable resume", text: "The same content as a clean resume, in nine print-ready themes." },
-  { icon: "blog", title: "A blog, built in", text: "Write posts in Markdown. Each one is a gist you own." },
-  { icon: "zap", title: "Nothing to maintain", text: "No build, no deploy, no hosting. Publish and it's live.", size: "wide" },
-];
-
-const STEPS = [
-  ["Start", "Sign in with GitHub, or try it first without an account. Even a name alone looks good."],
-  ["Fill it in", "Add projects, experience and posts right on the page, from your phone if you like."],
-  ["Share", "Publish and your portfolio lives at a short link with your username."],
-];
 
 const SOURCES = [
   { icon: "pencil", title: "Start from scratch", text: "A blank portfolio with helpful placeholders.", href: "edit" },
@@ -53,7 +39,7 @@ function heroMock() {
 }
 
 export function renderLanding() {
-  document.title = "mz-portfolio — turn your resume into a portfolio";
+  document.title = PAGES["/"].title;
   const app = document.getElementById("app");
   const user = session()?.user;
 
@@ -123,8 +109,8 @@ export function renderLanding() {
       h("main.lp-main", { id: "main", tabindex: "-1" },
         h("section.lp-hero",
           h("div.lp-hero-text",
-            h("h1.lp-title", "Your work, ", h("span.lp-gradient-text", "as a living portfolio.")),
-            h("p.lp-lead", "A fast, beautiful portfolio with projects, a blog and a printable resume. Edit it right on the page and keep it on your own GitHub."),
+            h("h1.lp-title", HOME.title[0], h("span.lp-gradient-text", HOME.title[1])),
+            h("p.lp-lead", HOME.lead),
             ctas,
             form,
             recentBlock,
@@ -134,10 +120,10 @@ export function renderLanding() {
 
         h("section.lp-section", { "aria-labelledby": "features-title" },
           h("div.lp-section-head",
-            h("h2.lp-h2", { id: "features-title" }, "Everything a portfolio needs. Nothing to maintain."),
-            h("p.lp-text", "Free and open source. No lock-in: your content stays on your own GitHub or Google Drive."),
+            h("h2.lp-h2", { id: "features-title" }, HOME.featuresTitle),
+            h("p.lp-text", HOME.featuresText),
           ),
-          h("div.lp-bento", FEATURES.map((f) =>
+          h("div.lp-bento", HOME.features.map((f) =>
             h(`article.lp-tile${f.size === "wide" ? ".is-wide" : ""}`,
               h("span.lp-tile-icon", svgIcon(ICONS[f.icon])),
               h("h3", f.title),
@@ -147,9 +133,9 @@ export function renderLanding() {
 
         h("section.lp-section", { "aria-labelledby": "steps-title" },
           h("div.lp-section-head",
-            h("h2.lp-h2", { id: "steps-title" }, "Live in three steps."),
+            h("h2.lp-h2", { id: "steps-title" }, HOME.stepsTitle),
           ),
-          h("ol.lp-steps", STEPS.map(([title, text], i) =>
+          h("ol.lp-steps", HOME.steps.map(([title, text], i) =>
             h("li", h("span.lp-step-num", String(i + 1)), h("h3", title), h("p", text)))),
         ),
 

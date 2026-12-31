@@ -9,6 +9,7 @@ import { ICONS } from "../icons.js";
 import { CONFIG_SCHEMA, AI_ENABLED } from "../config.js";
 import { BASE_PATH } from "../router.js";
 import { siteHeader } from "./site-header.js";
+import { PAGES } from "../site-text.js";
 import { SHORTCUTS, GROUPS, CONTEXTS, keysOf, keyParts, isMac } from "../edit/shortcuts.js";
 
 // ---------------------------------------------------------------------------
@@ -335,7 +336,7 @@ function referencePages() {
 // ---------------------------------------------------------------------------
 
 export function renderDocs() {
-  document.title = "Docs — mz-portfolio";
+  document.title = PAGES["/docs"].title;
   const groups = [...GUIDE, { group: "Reference", pages: referencePages() }];
 
   const navLinks = [];

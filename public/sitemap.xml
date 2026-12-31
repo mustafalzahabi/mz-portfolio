@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The site's own pages. Portfolios aren't listed: that's for their owners to decide. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://mz-portfolio.pages.dev/</loc></url>
+  <url><loc>https://mz-portfolio.pages.dev/docs</loc></url>
+  <url><loc>https://mz-portfolio.pages.dev/privacy</loc></url>
+</urlset>
