@@ -11,18 +11,18 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "0315e0cd4fa3";
+const VERSION = "6bd019b5dbc0";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
   "/manifest.json": "fbf10cf05544",
   "/assets/images/logo.svg": "d8eed050b1eb",
   "/markup/sandbox.html": "02f0fac9aded",
-  "/styles/style.css?v=16": "589d850e7cd4",
+  "/styles/style.css?v=16": "89cf824ecb5f",
   "/styles/global.css?v=9": "511376601f39",
   "/styles/header.css?v=12": "3aa4601e29fb",
   "/styles/navbar.css?v=6": "1c492a6eb122",
-  "/styles/sections.css?v=8": "3049db4aa458",
+  "/styles/sections.css?v=9": "75679b4889e0",
   "/styles/projects.css?v=6": "2bc8e065160a",
   "/styles/detail.css?v=11": "6db80ae80933",
   "/styles/project-page.css?v=12": "e300e5c137ae",
@@ -60,7 +60,7 @@ const urlsToCache = {
   "/scripts/subscriptions.js": "27ab33bb91b1",
   "/scripts/follow-sync.js": "fc5bfbd9ac6e",
   "/scripts/merge.js": "c5e4f93316a0",
-  "/scripts/components.js": "47ee20af2f31",
+  "/scripts/components.js": "0d0a56214b67",
   "/scripts/markdown.js": "497df8aa9bed",
   "/scripts/latex.js": "6b05ede82e6c",
   "/scripts/embed.js": "f05043e0b024",
