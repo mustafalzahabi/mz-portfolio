@@ -1,4 +1,9 @@
 User-agent: *
 Allow: /
-Disallow: /edit
-Disallow: /preview
+# "$" and "/": without them, a username that starts with "edit" would be blocked too
+Disallow: /edit$
+Disallow: /edit/
+Disallow: /preview$
+Disallow: /preview/
+
+Sitemap: https://mz-portfolio.pages.dev/sitemap.xml

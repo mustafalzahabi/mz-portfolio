@@ -15,7 +15,7 @@ import { normalizeConfig } from "../../public/scripts/config.js";
 import { parsePath } from "../../public/scripts/router.js";
 
 export const CRAWLER_RE =
-  /bot\b|crawler|spider|facebookexternalhit|linkedin|slack|twitter|discord|whatsapp|telegram|skype|embedly|pinterest|redditbot|mastodon|bluesky|preview/i;
+  /bot\b|crawler|spider|facebookexternalhit|linkedin|slack|twitter|discord|whatsapp|telegram|skype|embedly|pinterest|redditbot|mastodon|bluesky|preview|inspectiontool|(chatgpt|claude|perplexity)-user/i;
 
 // /<user>/blog/<post> or /<user>/blog/<series>/<post>
 const POST_PATH_RE = /^\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/blog\/(?:[^/]+\/)?([^/]+)\/?$/;
@@ -55,7 +55,7 @@ export async function buildIndex(gists, fetchText) {
   return index;
 }
 
-const esc = (s) => String(s).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
+export const esc = (s) => String(s).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
 
 /** RSS 2.0 for an owner's posts, newest first. */
 export function rssFeed(index, { origin, user }) {
@@ -203,7 +203,8 @@ export async function withLinkPreview(request, response, waitUntil, env = {}) {
   const title = meta.title;
   const description = meta.description || title;
   // Tags the page doesn't have yet are added at the end of <head>
-  const missing = [`<meta property="og:url" content="${esc(url.origin + url.pathname)}">`];
+  const address = esc(url.origin + url.pathname);
+  const missing = [`<link rel="canonical" href="${address}">`, `<meta property="og:url" content="${address}">`];
   const props = {
     "og:title": title,
     "og:description": description,

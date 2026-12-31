@@ -46,7 +46,7 @@ The layout follows [TwOP Architecture](https://github.com/hamuda8/TwOP-Architect
 | `public/_worker.js` | One line that starts `private/app.js`. Cloudflare Pages needs it here and never serves it | Any logic |
 | `private/app.js` | Backend entry point: which route answers a request | |
 | `private/routes/` | Read the request, return the answer | Logic: it goes in `services/` |
-| `private/services/` | Backend logic: `github-login`, `embed-lookup`, `post-meta` (link previews and RSS) | |
+| `private/services/` | Backend logic: `github-login`, `embed-lookup`, `post-meta` (link previews and RSS), `site-meta` (what search engines read of home and docs) | |
 | `private/helpers/` | What several routes share | |
 | `private/tools/` | `dev-server.mjs`, `check.mjs`, `render-icons.mjs` | |
 | `private/tests/` | Unit tests, with data in `fixtures/` | |
@@ -239,9 +239,10 @@ resume.json + files  ── unpack() ──▶  what the app edits and shows
 | `/api/auth/login`, `/api/auth/callback` | `auth.js` | `github-login.js` |
 | `/api/embed?url=` | `embed.js` | `embed-lookup.js`: what a tab needs to show another site |
 | `/<user>/feed.xml` | `page.js` | `post-meta.js`: RSS |
-| Everything else | `page.js` | The file, or `index.html`. Fills in the public Google settings, and link previews for crawlers (`post-meta.js`) |
+| Everything else | `page.js` | The file, or `index.html`. Fills in the public Google settings, and for crawlers the link previews (`post-meta.js`) and the site's own pages (`site-meta.js`) |
 
 - **A new route:** a function in `routes/` that takes `{ request, env, waitUntil }` and returns a `Response`, and its path in `app.js`.
+- **Home and docs text for search engines** is `public/scripts/site-text.js`, shared with the pages. A new page of our own goes in its `PAGES`, and in `public/sitemap.xml`.
 - `public/_routes.json` lists the paths that skip the backend. A new folder of files in `public/` belongs there too.
 - `public/_headers` applies to files, not to answers the backend makes itself: those set their own headers.
 - With the GitHub variables set, it reads GitHub as this site's own app: 5,000 requests an hour instead of 60.
