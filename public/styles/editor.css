@@ -277,9 +277,7 @@
 /* ---------- asking for a contact detail (ask.js) ---------- */
 .ask-field { display: grid; gap: 0.3rem; font-weight: 600; }
 .ask-field small { font-weight: 400; }
-.ask-picks { display: flex; flex-wrap: wrap; gap: 0 1.1rem; margin: 0; padding: 0; border: 0; }
-.ask-picks legend { padding: 0; font-weight: 600; }
-.ask-picks label { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.ask-more { justify-self: start; }
 .ask-error { margin: 0; color: var(--color-f); }
 .ask-error:empty { display: none; }
 .ask-trap { position: absolute; inset-inline-start: -999rem; }

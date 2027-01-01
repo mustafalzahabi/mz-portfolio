@@ -6,7 +6,7 @@
 // placeholders only on the entry you are in. "Print preview" shows the theme.
 // ============================================================================
 
-import { h, svgIcon } from "../utils.js";
+import { h, svgIcon, toast, ask, showWorking } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { renderResume, CURATED_THEMES, OWN_THEME } from "../resume/index.js";
 import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-themes.js";
@@ -20,7 +20,9 @@ import { paginate, withNext, GAP } from "./paginate.js";
 import { createPrintLayout, fullLayout, sheetOf, emulatePrint, PAPER as PRINT_PAPER } from "./print-layout.js";
 import { normalizeConfig } from "../config.js";
 import { exportFile } from "../resume-file.js";
-import { onRequestOf, contactValues, splitContact } from "../contact.js";
+import { onRequestOf, contactValues, splitContact, contactList } from "../contact.js";
+import { linksWithPass } from "../passes.js";
+import { isThisPortfolio } from "../components.js";
 import { SECTIONS, BASICS_FIELDS, LOCATION_FIELDS } from "../template.js";
 
 let open = null;
@@ -83,6 +85,12 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     const copy = prune(structuredClone(doc()));
     return withPrivate ? copy : splitContact(copy).resume;
   };
+  // the link to their portfolio in the PDF can show the same details, so nobody who has the PDF must ask (contact-access.js)
+  let pdfLink = null; // { pass, home, access } once read from the owner's account
+  const askedValues = () => contactValues(doc(), onRequestOf(doc()).filter((k) => k !== "address")); // most themes don't print the street
+  const pdfValues = () => (withPrivate ? askedValues() : {});
+  const canLink = () => !readOnly && Boolean(ed.user && ed.source?.id) && Object.keys(pdfValues()).length > 0;
+  const withPdfLink = (html) => (pdfLink?.pass && canLink() ? linksWithPass(html, (href) => isThisPortfolio(href, pdfLink.home), pdfLink.pass) : html);
   const themeOf = () => (readOnly && viewTheme) || normalizeConfig(doc().meta || {}).config.resume.theme;
   let typing = false;
   let mode = readOnly ? "preview" : "edit";
@@ -1056,6 +1064,18 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   const navToggleRail = win.railBtn;
   const printNow = async () => {
     if (mode !== "preview") await setMode("preview");
+    await loadPdfLink();
+    if (pdfLink?.pass && canLink()) {
+      try {
+        const before = pdfLink.pass;
+        pdfLink.pass = await showWorking(pdfLink.access.renewResumePass(pdfValues(), before));
+        if (pdfLink.pass.id !== before.id) await renderPreview();
+      } catch {
+        pdfLink = null; // read again next time; never a link that may have ended, or shows something else than the PDF
+        toast("This PDF has your normal portfolio link: the private one couldn't be renewed. Check your connection, then print again.", "error");
+        await renderPreview();
+      }
+    }
     await printLayout.print();
   };
   const clip = {
@@ -1253,10 +1273,51 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     showPrivate();
     if (mode === "preview") renderPreview();
   }, { big: true, keep: false, title: "Print the contact details visitors only get on request" });
-  const privateGroup = group("Contact", privateBtn);
+  const linkBtn = btn("link", "Private link", async () => {
+    linkBtn.disabled = true;
+    try {
+      await (pdfLink.pass ? stopPdfLink() : startPdfLink());
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    showPrivate();
+    if (mode === "preview") renderPreview();
+  }, { big: true, keep: false, title: "Your portfolio link in the PDF also shows the contact details that are in the PDF" });
+  const privateGroup = group("Contact", privateBtn, linkBtn);
+  async function startPdfLink() {
+    const what = contactList(Object.keys(pdfValues()));
+    const { html } = await renderResume(toDraw(), themeOf());
+    if (linksWithPass(html, (href) => isThisPortfolio(href, pdfLink.home), { id: "", key: "" }) === html) {
+      throw new Error("Your resume doesn't link to your portfolio yet. Add its address as your website, then switch this on.");
+    }
+    if (!await ask(`Show your ${what} to people who have the PDF?`, `When they click your portfolio link in the PDF, the page shows your ${what} too, with nothing to fill in. The PDF already has it, and looks the same. It works for 90 days after the last PDF you make, and you can end it any time.`, "Switch on")) return;
+    pdfLink.pass = await showWorking(pdfLink.access.renewResumePass(pdfValues(), null));
+    toast("On. It's in every PDF you make from now on.");
+  }
+  async function stopPdfLink() {
+    if (!await ask("End the link in your PDF?", "PDFs you already sent open your normal page again, within a few minutes.", "End it")) return;
+    await showWorking(pdfLink.access.endPass(pdfLink.pass.id));
+    pdfLink.pass = null;
+    toast("Ended.");
+  }
+  /** Is it on? Read once, when the Print tab or a print needs it. */
+  async function loadPdfLink() {
+    if (pdfLink || !canLink()) return;
+    try {
+      const [access, { myPortfolioPath }] = await Promise.all([import("../contact-access.js"), import("../storage.js")]);
+      pdfLink = { access, home: myPortfolioPath(), pass: await access.resumePass() };
+    } catch {
+      return; // offline: the button waits, and a print has the normal link
+    }
+    showPrivate();
+    if (pdfLink.pass && mode === "preview") await renderPreview();
+  }
   function showPrivate() {
     privateGroup.hidden = !asked().length;
     privateBtn.setAttribute("aria-pressed", String(withPrivate));
+    linkBtn.hidden = readOnly || !(ed.user && ed.source?.id) || !Object.keys(askedValues()).length;
+    linkBtn.disabled = !pdfLink || !withPrivate;
+    linkBtn.setAttribute("aria-pressed", String(Boolean(pdfLink?.pass && withPrivate)));
   }
   showPrivate();
   const TABS = [
@@ -1306,7 +1367,10 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     // the Print tab shows the page as it prints
     onSelect: (k) => {
       if (readOnly) return;
-      if (k === "print") showPrivate();
+      if (k === "print") {
+        showPrivate();
+        loadPdfLink();
+      }
       if (mode === "preview" && (k === "home" || k === "insert")) setMode("edit");
       else if (k === "print" && mode !== "preview") setMode("preview");
     },
@@ -1457,7 +1521,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
         done();
       };
       status.textContent = r.notice || "";
-      frame.srcdoc = r.html;
+      frame.srcdoc = withPdfLink(r.html);
     })).catch(() => { status.textContent = "The preview couldn't be drawn."; });
   }
   let timer = null;

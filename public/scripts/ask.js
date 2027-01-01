@@ -1,15 +1,17 @@
 // ============================================================================
 // ASKING FOR A CONTACT DETAIL — the visitor's side of passes.js: the request
-// form, and showing what a private link or an approval opens. Loaded only when
-// one of these is needed (app.js).
+// form, and showing what a private link opens. Loaded only when one of these is
+// needed (app.js). A request is answered with a private link, sent by email.
 //
 // This browser keeps the passes it has in localStorage "mz-passes":
-//   { "<gh|gd>:<id>": [{ id, key, want?, asked? }] }   asked: when, for a request
+//   { "<gh|gd>:<id>": [{ id, key, want?, asked? }] }   asked: when, for a request;
+//   those approved before requests were answered by email open like a link
 // ============================================================================
 
-import { h, toast, copyText, formatDate } from "./utils.js";
+import { h, toast, formatDate } from "./utils.js";
 import { readPublicFile } from "./data.js";
-import { askLink, askEmail, CONTACT_NAMES, contactList } from "./contact.js";
+import { askEmail, isEmail, CONTACT_NAMES, contactList } from "./contact.js";
+import { emailDialog } from "./email-dialog.js";
 import { newPass, askHash, openPass, readPassHash, sealMessage, toBase64Url, isOver } from "./passes.js";
 
 const KEY = "mz-passes";
@@ -75,95 +77,77 @@ export async function passValues(data) {
 /** Any private link in the address, or a pass kept here for this portfolio? */
 export const mayHavePass = (data) => mine(data.source).length > 0 || Boolean(readPassHash(location.hash));
 
-const field = (label, input, hint = "") => h("label.ask-field", h("span", label), input, hint ? h("small.muted", hint) : null);
-
 /**
- * The form behind "Phone on request". The request goes to the owner's devices,
- * or, when none takes them or they can't be reached, into an email to the owner.
+ * Behind "Phone on request". Nobody fills in a long form for a number, so this
+ * asks for one thing, an email address: it says who is asking, and the answer
+ * goes there. When requests come by email there's nothing to fill in at all: the
+ * message is sent from the visitor's own address.
  */
 export function openAsk(data, basics, key) {
   const { source, contact } = data;
   const name = basics.name || "the owner";
-  const waiting = mine(source).find((p) => p.asked && !p.seen && p.want?.includes(key));
+  const title = `Ask ${name} for their ${CONTACT_NAMES[key]}`;
   const page = location.href.split(/[?#]/)[0];
-  const write = askLink(basics, key, page);
-  let byEmail = !contact?.inbox?.length;
-  const who = h("input.input", { type: "text", name: "name", autocomplete: "name", required: true, maxlength: 80 });
-  const email = h("input.input", { type: "email", name: "email", autocomplete: "email", required: true, maxlength: 120 });
-  const company = h("input.input", { type: "text", name: "organization", autocomplete: "organization", maxlength: 80 });
-  const note = h("textarea.input", { name: "note", rows: "3", maxlength: 600 });
+  // the key isn't used to answer any more, but an owner's device that still runs an older version needs one
+  const request = { ...newPass(), want: [key], to: source.id };
+  const remember = () => keep(source, [...mine(source).filter((p) => p.id !== request.id), { id: request.id, key: request.key, want: [key], asked: new Date().toISOString() }]);
+  const byEmail = (text) => emailDialog({ title, text, email: askEmail(basics, request, page, `${location.origin}/?requests${askHash(request)}`), onTaken: remember });
+  if (!contact?.inbox?.length) return byEmail(`The message is written for you: just send it. ${name} sees your address and can answer there.`);
+
+  const waiting = mine(source).find((p) => p.asked && !p.seen && p.want?.includes(key));
+  const email = h("input.input", { type: "email", name: "email", autocomplete: "email", required: true, maxlength: 80 });
+  const note = h("textarea.input", { name: "note", rows: "3", maxlength: 600, "aria-label": "Your note" });
+  note.hidden = true;
+  const addNote = h("button.btn.btn-ghost.ed-small.ask-more", { type: "button", onclick: () => {
+    addNote.remove();
+    note.hidden = false;
+    note.focus();
+  } }, "Add a note");
   const trap = h("input", { type: "text", name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" }); // people don't see it; programs fill it in
-  const picks = basics.onRequest.map((k) => [k, h("input", { type: "checkbox", checked: k === key ? true : null })]);
-  const send = h("button.btn.btn-primary", { type: "submit" });
-  const label = () => (send.textContent = byEmail ? "Write the email" : "Send request");
-  label();
+  const send = h("button.btn.btn-primary", { type: "submit" }, "Send");
   const error = h("p.ask-error", { role: "alert" });
   const dialog = h("dialog.ed-dialog.ask-dialog", { "aria-labelledby": "ask-title" },
     h("form", { method: "dialog", novalidate: true, onsubmit: (e) => { e.preventDefault(); submit(); } },
-      h("h2", { id: "ask-title" }, `Ask ${name} for ${picks.length > 1 ? "contact details" : `their ${CONTACT_NAMES[key]}`}`),
-      waiting ? h("p.muted", `You asked on ${formatDate(waiting.asked.slice(0, 10), undefined, { long: true })} and there's no answer yet. You can ask again.`) : null,
-      picks.length > 1 ? h("fieldset.ask-picks", h("legend", "What you need"), picks.map(([k, box]) => h("label", box, CONTACT_NAMES[k].replace(/^./, (c) => c.toUpperCase())))) : null,
-      field("Your name", who),
-      field("Your email", email, `So ${name} can answer you there too.`),
-      field("Company (optional)", company),
-      field("What it's about (optional)", note),
+      h("h2", { id: "ask-title" }, title),
+      waiting ? h("p.muted", `You already asked on ${formatDate(waiting.asked.slice(0, 10), undefined, { long: true })}. You can ask again.`) : null,
+      h("label.ask-field", h("span", "Your email"), email, h("small.muted", `${name} answers there. Nobody else sees it, and this site keeps nothing.`)),
+      addNote, note,
       h("div.ask-trap", trap),
       error,
-      byEmail ? h("p.muted", `This opens your email app with the request written for you. ${name} can approve it from the email, and this site keeps nothing.`)
-        : h("p.muted", `Only ${name} can read this. It goes encrypted to their device, and this site keeps nothing.`, write ? [" You can also ", h("a", { href: write.href }, write.by === "email" ? "write an email" : `ask on ${write.by}`), "."] : null),
       h("div.ed-row", h("button.btn.btn-ghost", { type: "button", onclick: () => dialog.close() }, "Cancel"), send)));
 
-  const fail = (message, input = null) => {
-    error.textContent = message;
-    input?.setAttribute("aria-invalid", "true");
-    input?.focus();
-  };
   async function submit() {
     error.textContent = "";
-    for (const i of [who, email]) i.removeAttribute("aria-invalid");
-    const want = picks.filter(([, box]) => box.checked).map(([k]) => k);
-    if (!want.length) return fail("Choose what you need.");
-    if (!who.value.trim()) return fail("Add your name, so they know who is asking.", who);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) return fail("That doesn't look like an email address.", email);
-    if (trap.value) return dialog.close();
-    const pass = newPass();
-    const request = { ...pass, want, name: who.value.trim(), email: email.value.trim(), company: company.value.trim(), note: note.value.trim(), to: source.id };
-    const remember = () => keep(source, [...mine(source), { ...pass, want, asked: new Date().toISOString() }]);
-    if (byEmail) {
-      remember();
-      return showEmail(askEmail(basics, request, page, `${location.origin}/?requests${askHash(request)}`));
+    email.removeAttribute("aria-invalid");
+    const address = email.value.trim();
+    if (!isEmail(address)) {
+      error.textContent = "That doesn't look like an email address.";
+      email.setAttribute("aria-invalid", "true");
+      return email.focus();
     }
+    if (trap.value) return dialog.close();
     send.disabled = true;
     send.textContent = "Sending…";
     try {
-      await deliver(contact, JSON.stringify({ t: "ask", ...request }), name);
+      await deliver(contact, JSON.stringify({ t: "ask", ...request, name: address, email: address, note: note.value.trim() }), name);
       remember();
       dialog.close();
-      toast(`Sent to ${name}. If they say yes, it shows on this page, in this browser.`);
+      toast(`Sent. ${name} can answer you at ${address}.`);
     } catch (e) {
-      byEmail = Boolean(basics.email);
-      fail(byEmail ? `Your request couldn't reach ${name}'s device. You can send it as an email instead.` : e.message);
+      if (basics.email) {
+        dialog.close();
+        return byEmail(`Your request couldn't reach ${name}'s device, so send it as an email. The message is written for you.`);
+      }
+      error.textContent = e.message;
     }
     send.disabled = false;
-    label();
-  }
-  /** Not every browser has an email app behind it, so the text can be copied too. */
-  function showEmail({ to, subject, body }) {
-    const href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    dialog.querySelector("form").replaceChildren(
-      h("h2", { id: "ask-title" }, "Now send the email"),
-      h("p", `Your email app opens with the request. Send it as it is. When ${name} approves, it shows on this page, in this browser.`),
-      h("p.muted", `Nothing opened? Copy the text and send it to ${to} yourself.`),
-      h("div.ed-row",
-        h("button.btn.btn-ghost", { type: "button", onclick: async () => toast((await copyText(`${to}\n${subject}\n\n${body}`)) ? "Copied, with the address on top." : "Couldn't copy") }, "Copy the text"),
-        h("button.btn.btn-primary", { type: "button", onclick: () => dialog.close() }, "Done")));
-    location.href = href;
+    send.textContent = "Send";
   }
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
   dialog.addEventListener("close", () => dialog.remove());
   document.body.appendChild(dialog);
   dialog.showModal();
-  who.focus();
+  email.focus();
 }
 
 /** Sends to each of the owner's devices; one that got it is enough. */

@@ -188,7 +188,7 @@ Names come from `public/scripts/files.js` (images: `IMAGE_FILES` in `images.js`)
 | `portfolio-private-account.json` | The GitHub and Google link | ″ | ″ |
 | `portfolio-private-follows.json` | Followed blogs, when synced | ″ | ″ |
 | `portfolio-private-contact.json` | Contact details that are "on request" | ″ | ″ |
-| `portfolio-private-passes.json` | Who may see them: each pass with its key, and declined requests | ″ | ″ |
+| `portfolio-private-passes.json` | Who may see them: each pass with its key, and the requests already answered | ″ | ″ |
 | `portfolio-pass-<id>.txt` | A pass: details encrypted for one person | One public gist, shared by these two | Folder `mz-portfolio` |
 | `portfolio-contact.json` | The devices that take contact requests. Only there while some do | ″ | ″ |
 
@@ -216,12 +216,13 @@ An email, phone number or street address can be "on request" instead of public. 
 There is one way to give access, a **pass**: a public file, encrypted, and a key that only one person has. `passes.js` has the format, `contact-access.js` the owner's side, `ask.js` the visitor's.
 
 - **A private link** carries the key after `#see=`, which browsers never send to a server. The page takes it out of the address and keeps it in that browser.
-- **A request** carries an id and a key made by the visitor's browser. Approving makes a pass with them, so that browser finds it. Nothing is sent back.
+- **A request** has one field, the visitor's email address, which is also where the answer goes. Approving makes a new pass and writes the email with its link, which the owner sends. It never opens anything in the browser that asked: nobody checked the address, so reading that inbox is the proof.
+- **The PDF** the owner prints can carry a pass in its portfolio link (`use: "resume"` in the list; `linksWithPass()`), the same for everyone. It shows only what the PDF shows, never the street address. It ends after 90 days unless a new PDF is made, and when a detail changes the old link ends and a new one is made, so an old PDF never shows a new number.
 - **How a request travels:** encrypted in the visitor's browser for each of the owner's devices → `POST /api/ask`, which signs it and hands it to the browser's push service → `sw.js`, which stores it and notifies. We keep nothing: a request the devices never get is gone after 28 days.
 - **The list is saved before the pass, and a pass is taken out before its line in the list.** There must never be one its owner can't see and end.
 - **Ending deletes the file,** in both accounts when linked, or says it couldn't. Read passes with `readPublicFile()`: it always asks for the current one. The service worker never keeps them.
 - **After a publish that changes a detail,** `refreshPasses()` encrypts the new value again for everyone who has a pass.
-- **No device takes requests, or no `CONTACT_REQUESTS_KEY`:** the same form writes an email to the owner, with the request in its link (`/?requests#ask=`). It opens in the app on any device and is approved the same way. Only when the email isn't public either do visitors get a link to a profile.
+- **No device takes requests, or no `CONTACT_REQUESTS_KEY`:** there is no form: an email to the owner is written, with the request in its link (`/?requests#ask=`). It opens in the app on any device and is approved the same way. Only when the email isn't public either do visitors get a link to a profile.
 - **A browser without notifications isn't an error.** Say how requests arrive there instead, without a warning.
 
 ### Saved form and app form

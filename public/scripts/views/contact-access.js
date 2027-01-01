@@ -7,7 +7,8 @@
 import { h, svgIcon, toast, copyText, ask as sure, formatDate } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { settingRow, segmented } from "../edit/settings-ui.js";
-import { CONTACT_KEYS, CONTACT_NAMES, contactList } from "../contact.js";
+import { CONTACT_KEYS, CONTACT_NAMES, contactList, isEmail, passEmail } from "../contact.js";
+import { emailDialog } from "../email-dialog.js";
 import { loadAccess, requestsHere, switchOn, switchOff, givePass, endPass, approve, decline, passLink } from "../contact-access.js";
 
 const DAYS = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["", "Forever"]];
@@ -15,8 +16,15 @@ const FOREVER = "Forever isn't recommended: a link nobody remembers keeps workin
 const cap = (s) => s.replace(/^./, (c) => c.toUpperCase());
 const day = (iso) => formatDate(iso.slice(0, 10), undefined, { long: true });
 
-/** State lives as long as the window: { data, error, days, form } */
-export const newAccessState = () => ({ data: null, error: "", loading: false, days: {}, link: { name: "", want: null, days: "30" } });
+/** The email with someone's link, ready to send. */
+const sendLink = (pass, from, title) => emailDialog({
+  title,
+  text: `They see nothing until you send it. It goes to ${pass.email}.`,
+  email: passEmail(pass, passLink(pass), from, pass.until ? day(pass.until) : ""),
+});
+
+/** State lives as long as the window: { data, error, days, emails, link } */
+export const newAccessState = () => ({ data: null, error: "", loading: false, days: {}, emails: {}, link: { name: "", want: null, days: "30" } });
 
 /** @param {(label, onclick, kind?, icon?) => Element} button  @param {(fn, redraw) => Function} busy from account-settings.js */
 export function contactGroup({ state, button, busy, redraw }) {
@@ -54,17 +62,26 @@ export function contactGroup({ state, button, busy, redraw }) {
       : "There's no public email on your portfolio, so without a device visitors can only write to you on your profiles.";
   const askItem = (a) => {
     const days = state.days[a.id] ?? "30";
+    // one that came as an email doesn't say from whom: the owner has the address in front of them
+    const address = a.email ? null : h("input.input", { type: "email", "aria-label": "Their email address", maxlength: 120 });
+    if (address) {
+      address.value = state.emails[a.id] || "";
+      address.addEventListener("input", () => (state.emails[a.id] = address.value));
+    }
     return h("li.access-item",
-      h("div.access-who", h("strong", a.name), a.company ? `, ${a.company}` : "", h("span.muted", ` · ${day(a.at)}`)),
-      h("p.muted", `Asks for your ${contactList(a.want)}.`, a.email ? ` Email: ${a.email}` : ""),
+      h("div.access-who", h("strong", a.email || a.name !== "Someone" ? a.name : "Someone who emailed you"), a.company ? `, ${a.company}` : "", h("span.muted", ` · ${day(a.at)}`)),
+      h("p.muted", `Asks for your ${contactList(a.want)}.`, a.email && a.email !== a.name ? ` Email: ${a.email}` : ""),
       a.note ? h("p.access-note", a.note) : null,
-      h("p.ed-hint", "Anyone can fill in this form with any name. If you aren't sure, check with them first."),
+      address ? settingRow("Their email address", address, "Copy it from the message they sent you. Your answer goes there.")
+        : h("p.ed-hint", "Nobody checked this address. Your answer goes there, so only someone who reads that inbox gets it. If you aren't sure who it is, write to them first."),
       settingRow("For", segmented(DAYS, days, (v) => (state.days[a.id] = v), "How long they can see it"), FOREVER),
       a.elsewhere ? h("p.ed-hint", "This was sent to another portfolio than the one you're signed in to. Sign in to that one to approve it.") : null,
       h("div.ed-set-actions",
         a.elsewhere ? null : button("Approve", run(async () => {
-          const pass = await approve(a, Number(state.days[a.id] ?? "30") || null, data.values);
-          toast(`${pass.name} can now see it, on your portfolio in the browser they asked from.`);
+          const email = (a.email || state.emails[a.id] || "").trim();
+          if (!isEmail(email)) throw new Error("Add their email address first, so you can send them your answer.");
+          const pass = await approve({ ...a, email, name: a.name === "Someone" ? email : a.name }, Number(state.days[a.id] ?? "30") || null, data.values);
+          sendLink(pass, data.name, "Approved. Now send them the link");
         }), "primary", "check"),
         button("Decline", run(async () => {
           await decline(a);
@@ -74,7 +91,7 @@ export function contactGroup({ state, button, busy, redraw }) {
   const requests = {
     name: "contact-requests",
     title: "Requests",
-    desc: "Visitors ask on your portfolio, and you approve here. This site can't read a request and keeps nothing.",
+    desc: "Visitors ask on your portfolio with their email address. Approve here, and you get an email to send them with a private link. This site can't read a request and keeps nothing.",
     body: h("div.ed-set-body",
       here === "on" || here === "off"
         ? settingRow("Notifications on this device", segmented([["off", "Off"], ["on", "On"]], here, run(async () => {
@@ -102,12 +119,19 @@ export function contactGroup({ state, button, busy, redraw }) {
     box.addEventListener("change", () => (link.want = keys.filter((x) => (x === k ? box.checked : link.want.includes(x)))));
     return h("label", box, cap(CONTACT_NAMES[k]));
   })) : null;
-  const passItem = (p) => h("li.access-item",
+  const passItem = (p) => p.use === "resume" ? h("li.access-item",
+    h("div.access-who", h("strong", p.name), h("span.muted", ` · last made ${day(p.created)}`)),
+    h("p.muted", `Its link to your portfolio shows your ${contactList(p.want)} until ${day(p.until)}. Each PDF you make starts the 90 days again.`),
+    h("div.ed-set-actions", button("End", run(async () => {
+      if (!await sure("End the link in your PDF?", "PDFs you already sent open your normal page again, within a few minutes. To use it again, switch it on in the resume editor's Print tab and make a new PDF.", "End it")) return;
+      await endPass(p.id);
+      toast("Ended.");
+    }), "ghost", "close"))) : h("li.access-item",
     h("div.access-who", h("strong", p.name), h("span.muted", ` · ${p.asked ? "asked, approved" : "link made"} ${day(p.created)}`)),
     h("p.muted", `Sees your ${contactList(p.want)}${p.until ? ` until ${day(p.until)}` : " forever"}.`),
     h("div.ed-set-actions",
       button("Copy link", async () => toast((await copyText(passLink(p))) ? "Copied. Whoever has this link can see it." : "Couldn't copy"), "ghost", "copy"),
-      p.email ? h("a.btn.btn-ghost.ed-small", { href: `mailto:${p.email}?subject=${encodeURIComponent("The contact details you asked for")}&body=${encodeURIComponent(`Hello ${p.name},\n\nYou can see them here:\n${passLink(p)}\n`)}` }, svgIcon(ICONS.mail), "Email it") : null,
+      p.email ? button("Email it", () => sendLink(p, data.name, "Send them the link"), "ghost", "mail") : null,
       button("End", run(async () => {
         if (!await sure(`End access for ${p.name}?`, "The link stops working within a few minutes. What they already saw or saved can't be taken back.", "End access")) return;
         await endPass(p.id);

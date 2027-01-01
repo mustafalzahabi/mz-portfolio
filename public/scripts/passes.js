@@ -1,11 +1,11 @@
 // ============================================================================
 // PASSES — how someone gets to see a contact detail that's on request
-// (contact.js). There is one way, used twice: a private link its owner sends,
-// and a request its owner approves. Both make a pass:
+// (contact.js). There is one way, a private link: its owner sends one to someone,
+// answers a request with one, or has one in their own PDF. Each is a pass:
 //   - a file in the owner's own GitHub or Drive (files.js, passFileName) with
 //     the details and an end date, encrypted
 //   - its key, which only the recipient has: in the link after the #, which
-//     browsers never send to a server; or made by the browser that asked
+//     browsers never send to a server
 // No file, no details: ending a pass deletes it.
 //
 // A request travels as a Web Push message, encrypted here for the owner's
@@ -55,6 +55,21 @@ export const passHash = ({ id, key }) => `#see=${id}.${key}`;
 export function readPassHash(hash) {
   const m = String(hash || "").match(/^#see=([0-9a-f]{24})\.([\w-]{43})$/);
   return m ? { id: m[1], key: m[2] } : null;
+}
+
+/**
+ * A page's HTML with a pass added to its links to the portfolio. What's printed
+ * stays the same: themes that print addresses get the plain one.
+ * @param {(href: string) => boolean} isOurs
+ */
+export function linksWithPass(html, isOurs, pass) {
+  let found = false;
+  const out = html.replace(/(<a\b[^>]*?\s)href="([^"]*)"/g, (all, before, href) => {
+    if (!isOurs(href)) return `${before}data-href="${href}" href="${href}"`;
+    found = true;
+    return `${before}data-href="${href}" href="${href.replace(/#.*$/, "")}${passHash(pass)}"`;
+  });
+  return found ? out.replace(/attr\(href\)/g, "attr(data-href)") : html;
 }
 
 /**

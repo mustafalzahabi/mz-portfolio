@@ -7,8 +7,11 @@
 //              private file (storage.js, readPasses)
 //   A request  arrives on each device that switched requests on, through its
 //              browser's push service, and stays on that device until answered.
-//              Approving makes a pass with the id and key the visitor chose, so
-//              the page in their browser finds it.
+//              Approving makes a new pass, whose link the owner emails to the
+//              address that asked: whoever can't read that inbox gets nothing.
+//   The PDF    the owner's printed resume can have a pass in its portfolio link,
+//              the same for everyone. It never shows more than the PDF does, and
+//              ends by itself unless new PDFs are made.
 // ============================================================================
 
 import { storage, isMine, myPortfolioPath, readPasses, writePasses, writeContactFiles, readInbox } from "./storage.js";
@@ -58,6 +61,7 @@ export async function loadAccess() {
   const values = found ? contactValues(found.resume, hidden) : {};
   return {
     published: Boolean(found),
+    name: found?.resume.basics?.name || "",
     values,
     passes: stored.passes,
     asks: asks.filter((a) => !answered.has(a.id)).map((a) => ({ ...a, elsewhere: !isMine(a.to) })),
@@ -72,16 +76,18 @@ export const passLink = (pass) => `${location.origin}${myPortfolioPath()}${passH
 /**
  * Lets someone see details. The list is saved first: a pass must never exist
  * that its owner can't see and end.
- * @param {{ id?, key?, name, email?, want: string[], days: number|null, asked?: boolean }} o
+ * @param {{ name, email?, want: string[], days: number|null, ask?: string, use?: "resume", again?: object }} o
+ *   ask: the request it answers · again: the pass it renews, which keeps its link
  */
 export async function givePass(o, values) {
   const open = Object.fromEntries(o.want.filter((k) => values[k]).map((k) => [k, values[k]]));
   if (!Object.keys(open).length) throw new Error("None of those details is on request any more.");
-  const { id, key } = o.id ? o : newPass();
-  const pass = { id, key, name: o.name, email: o.email || "", want: Object.keys(open), asked: Boolean(o.asked), created: new Date().toISOString(), until: o.days ? new Date(Date.now() + o.days * DAY).toISOString() : null };
+  const { id, key } = o.again || newPass();
+  const pass = { id, key, name: o.name, email: o.email || "", want: Object.keys(open), asked: Boolean(o.ask), ...(o.use && { use: o.use, values: open }), created: new Date().toISOString(), until: o.days ? new Date(Date.now() + o.days * DAY).toISOString() : null };
   const file = await sealPass(key, { until: pass.until, values: open });
   const stored = await readPasses();
-  await writePasses({ ...stored, passes: [...stored.passes.filter((p) => p.id !== id), pass] });
+  // an answered request is on the same list as a declined one: the owner's other devices take it away
+  await writePasses({ declined: o.ask ? [...stored.declined, o.ask].slice(-200) : stored.declined, passes: [...stored.passes.filter((p) => p.id !== id), pass] });
   try {
     await writeContactFiles({ [passFileName(id)]: file });
   } catch (e) {
@@ -98,7 +104,7 @@ export async function endPass(id) {
 }
 
 export async function approve(ask, days, values) {
-  const pass = await givePass({ ...ask, asked: true, days }, values);
+  const pass = await givePass({ name: ask.name, email: ask.email, want: ask.want, ask: ask.id, days }, values);
   await removeAsk(ask.id);
   return pass;
 }
@@ -110,11 +116,34 @@ export async function decline(ask) {
   await removeAsk(ask.id);
 }
 
-/** After publishing: people who may see a detail see its new value. */
+// ---------- the pass in the owner's own PDF ----------
+
+const PDF_DAYS = 90;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+export const resumePass = async () => (await readPasses()).passes.filter((p) => p.use === "resume" && !isOver(p.until)).at(-1) || null;
+
+/**
+ * For a PDF being made now: starts the 90 days again. With other details than
+ * before it's a new link and the old one ends, so an old PDF never shows a new number.
+ * @param {object} values as contactValues(), of the details on request that the PDF has
+ */
+export async function renewResumePass(values, pass) {
+  const keep = pass && same(pass.values, values);
+  if (keep && Date.parse(pass.until) - Date.now() > (PDF_DAYS - 1) * DAY) return pass;
+  const next = await givePass({ name: "Your resume PDF", use: "resume", want: Object.keys(values), days: PDF_DAYS, again: keep ? pass : null }, values);
+  if (pass && !keep) await endPass(pass.id);
+  return next;
+}
+
+/** After publishing: people who may see a detail see its new value. PDFs made before it don't (renewResumePass). */
 export async function refreshPasses(resume) {
-  const { passes } = await readPasses();
   const values = contactValues(resume);
-  const files = await Promise.all(passes.filter((p) => !isOver(p.until)).map(async (p) =>
+  const old = await resumePass();
+  const shown = old && Object.fromEntries(old.want.filter((k) => values[k]).map((k) => [k, values[k]]));
+  if (old && !same(old.values, shown)) await (Object.keys(shown).length ? renewResumePass(shown, old) : endPass(old.id));
+  const { passes } = await readPasses();
+  const files = await Promise.all(passes.filter((p) => p.use !== "resume" && !isOver(p.until)).map(async (p) =>
     [passFileName(p.id), await sealPass(p.key, { until: p.until, values: Object.fromEntries(p.want.filter((k) => values[k]).map((k) => [k, values[k]])) })]));
   if (files.length) await writeContactFiles(Object.fromEntries(files));
 }

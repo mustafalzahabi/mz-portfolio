@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import vm from "node:vm";
-import { newPass, sealPass, openPass, isOver, passHash, readPassHash, askHash, readAskHash, sealMessage, MAX_MESSAGE, toBase64Url, fromBase64Url } from "../../public/scripts/passes.js";
+import { newPass, linksWithPass, sealPass, openPass, isOver, passHash, readPassHash, askHash, readAskHash, sealMessage, MAX_MESSAGE, toBase64Url, fromBase64Url } from "../../public/scripts/passes.js";
 import { pushEndpoint, pushBody, pushPublicKey } from "../services/push.js";
 import { passFileName, passIdOf, isContactFile } from "../../public/scripts/files.js";
 import app from "../app.js";
@@ -22,6 +22,16 @@ test("a pass opens with its key only, and the link has both parts", async () => 
   assert.equal(readPassHash("#work"), null);
   assert.equal(passIdOf(passFileName(pass.id)), pass.id);
   assert.ok(isContactFile(passFileName(pass.id)) && !isContactFile("resume.json"));
+});
+
+test("the portfolio link in a PDF gets the pass, and prints as before", () => {
+  const pass = newPass();
+  const html = `<style>a[href]:after{content:" (" attr(href) ")"}</style><a class="x" href="https://site.example/me#old">me</a> <a href="mailto:a@b.c">a</a><p>href="https://site.example/me"</p>`;
+  const out = linksWithPass(html, (u) => u.startsWith("https://site.example/me"), pass);
+  assert.match(out, new RegExp(`<a class="x" data-href="https://site\\.example/me#old" href="https://site\\.example/me${passHash(pass)}">me</a>`));
+  assert.ok(out.includes('href="mailto:a@b.c"') && out.includes("attr(data-href)") && !out.includes("attr(href)"));
+  assert.equal(out.split(pass.key).length, 2, "nowhere else");
+  assert.equal(linksWithPass(html, () => false, pass), html);
 });
 
 test("a pass ends on time, and one that can't be understood has ended", () => {

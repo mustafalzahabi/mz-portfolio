@@ -25,6 +25,8 @@ export const CONTACT_NAMES = { email: "email address", phone: "phone number", ad
 /** ["phone number", "street address"] → "phone number and street address" */
 export const contactList = (keys) => keys.map((k) => CONTACT_NAMES[k]).join(", ").replace(/, ([^,]*)$/, " and $1");
 
+export const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s ?? "").trim());
+
 const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
 const filled = (v) => (typeof v === "string" ? v.trim() !== "" : typeof v === "number");
 
@@ -97,7 +99,7 @@ export function joinContact(resume, values) {
 export function askLink(b, key, page = "") {
   const what = CONTACT_NAMES[key];
   if (b.email) {
-    const body = `Hello ${b.name},\n\nI saw your portfolio${page ? ` (${page})` : ""} and would like to have your ${what}.\n\nMy name:\nCompany:\nWhat it's about:\n`;
+    const body = `Hello ${b.name},\n\nI saw your portfolio${page ? ` (${page})` : ""} and would like to have your ${what}.\n\n`;
     return { href: `mailto:${b.email}?subject=${encodeURIComponent(`Your ${what}`)}&body=${encodeURIComponent(body)}`, by: "email" };
   }
   const profiles = b.profiles || [];
@@ -106,11 +108,22 @@ export function askLink(b, key, page = "") {
 }
 
 /** The email a request is sent in when no device takes it: `link` opens it in the owner's app (askHash in passes.js). */
-export function askEmail(b, { want, name, company = "", note = "" }, page, link) {
+export function askEmail(b, { want }, page, link) {
   const what = contactList(want);
   return {
     to: b.email,
     subject: `Your ${what}`,
-    body: `Hello ${b.name},\n\nI saw your portfolio (${page}) and would like to have your ${what}.\n\nTo let me see it there, open this link and approve. Or just reply to this email.\n${link}\n\n${note ? `${note}\n\n` : ""}${name}${company ? `\n${company}` : ""}\n`,
+    body: `Hello ${b.name},\n\nI saw your portfolio (${page}) and would like to have your ${what}.\n\nYou can just reply with it, or open this link to approve and send me a private link:\n${link}\n\n`,
+  };
+}
+
+/** The email that takes a private link to someone. @param {{ name, email, want, until }} pass  @param {string} from the owner's name */
+export function passEmail(pass, link, from = "", until = "") {
+  const what = contactList(pass.want);
+  const hello = pass.name && !pass.name.includes("@") ? `Hello ${pass.name},` : "Hello,";
+  return {
+    to: pass.email,
+    subject: `My ${what}`,
+    body: `${hello}\n\nYou can see my ${what} here:\n${link}\n${until ? `\nThe link works until ${until}.\n` : ""}${from ? `\n${from}\n` : ""}`,
   };
 }
