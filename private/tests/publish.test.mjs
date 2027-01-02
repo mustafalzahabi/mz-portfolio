@@ -16,7 +16,7 @@ const { normalizeConfig } = await import("../../public/scripts/config.js");
 const { combineResumes } = await import("../../public/scripts/combine.js");
 const { feedItems } = await import("../../public/scripts/subscriptions.js");
 const { rssFeed } = await import("../services/post-meta.js");
-const { storage } = await import("../../public/scripts/storage.js");
+const { storage, writeContactFiles } = await import("../../public/scripts/storage.js");
 
 const KEY = "mz-portfolio-config";
 const published = (config) => normalizeConfig(prune({ basics: { name: "A" }, meta: { [KEY]: config } }).meta || {}).config;
@@ -138,6 +138,30 @@ test("GitHub: a secret gist with a resume.json never replaces the public one", a
   globalThis.fetch = async (url, o) => (new URL(url).pathname === "/gists" ? reply([secret, gist]) : real(url, o));
   try {
     assert.equal((await storage().findResume("resume.json")).source.id, "g1");
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("linked: a private link can be ended when there's no portfolio in Drive, or this browser doesn't know its folder", async () => {
+  const PASS = "portfolio-pass-0123456789abcdef01234567.txt";
+  const real = globalThis.fetch;
+  const withFiles = (files) => async (url, o = {}) => (new URL(url).hostname === "www.googleapis.com" && (o.method || "GET") === "GET" && new URL(url).searchParams.get("q")
+    ? reply({ files: files(new URL(url).searchParams.get("q")) }) : real(url, o));
+  const pass = () => (gist.files = { [PASS]: { filename: PASS, content: "sealed" } });
+  try {
+    pass();
+    await assert.rejects(writeContactFiles({ [PASS]: null }), /Sign in to both/); // Google's hour is up
+    assert.ok(!calls.some((c) => c.startsWith("DELETE")), "not taken out of one place only");
+    googleToken(3_600_000);
+    globalThis.fetch = withFiles(() => []);
+    await writeContactFiles({ [PASS]: null });
+    assert.ok(calls.includes("DELETE /gists/g1"), calls.join(", "));
+    pass();
+    calls = [];
+    globalThis.fetch = withFiles((q) => (q.includes("in parents") ? [{ id: "pass_1", name: PASS }] : [{ id: "file_1", name: "resume.json", parents: [FOLDER] }]));
+    await writeContactFiles({ [PASS]: null });
+    assert.ok(calls.some((c) => c.startsWith("DELETE") && c.endsWith("/files/pass_1")), calls.join(", "));
   } finally {
     globalThis.fetch = real;
   }

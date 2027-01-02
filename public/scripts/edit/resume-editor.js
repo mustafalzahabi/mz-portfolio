@@ -10,7 +10,7 @@ import { h, svgIcon, toast, ask, showWorking } from "../utils.js";
 import { ICONS } from "../icons.js";
 import { renderResume, CURATED_THEMES, OWN_THEME } from "../resume/index.js";
 import { OFFICIAL_THEMES, themeLabel, themeThumbnail } from "../resume/official-themes.js";
-import { getPath, setPath, prune, validateField } from "../editor-core.js";
+import { getPath, setPath, prune, validateField, isPublished } from "../editor-core.js";
 import { ed, hooks, changed, undo, redo, setCfg, githubForPreview } from "./core.js";
 import { dropdown } from "../account.js";
 import { rbButton, rbGroup, remember, phone } from "./ribbon.js";
@@ -89,7 +89,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   let pdfLink = null; // { pass, home, access } once read from the owner's account
   const askedValues = () => contactValues(doc(), onRequestOf(doc()).filter((k) => k !== "address")); // most themes don't print the street
   const pdfValues = () => (withPrivate ? askedValues() : {});
-  const canLink = () => !readOnly && Boolean(ed.user && ed.source?.id) && Object.keys(pdfValues()).length > 0;
+  const canLink = () => !readOnly && Boolean(ed.user) && isPublished(ed.source) && Object.keys(pdfValues()).length > 0;
   const withPdfLink = (html) => (pdfLink?.pass && canLink() ? linksWithPass(html, (href) => isThisPortfolio(href, pdfLink.home), pdfLink.pass) : html);
   const themeOf = () => (readOnly && viewTheme) || normalizeConfig(doc().meta || {}).config.resume.theme;
   let typing = false;
@@ -1315,7 +1315,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
   function showPrivate() {
     privateGroup.hidden = !asked().length;
     privateBtn.setAttribute("aria-pressed", String(withPrivate));
-    linkBtn.hidden = readOnly || !(ed.user && ed.source?.id) || !Object.keys(askedValues()).length;
+    linkBtn.hidden = readOnly || !ed.user || !isPublished(ed.source) || !Object.keys(askedValues()).length;
     linkBtn.disabled = !pdfLink || !withPrivate;
     linkBtn.setAttribute("aria-pressed", String(Boolean(pdfLink?.pass && withPrivate)));
   }

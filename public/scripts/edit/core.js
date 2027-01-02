@@ -16,7 +16,7 @@ import { onRequestOf, contactChosen, contactValues, contactList, CONTACT_KEYS } 
 import { checkPalette, darkHex, fixPalette, CHECK_TOKEN } from "../palette.js";
 import { CURATED_THEMES } from "../resume/index.js";
 import { SECTIONS } from "../template.js";
-import { getPath, setPath, setConfigValue, isEmpty, prune, History, diffSummary } from "../editor-core.js";
+import { getPath, setPath, setConfigValue, isEmpty, prune, History, diffSummary, isPublished } from "../editor-core.js";
 import { postFields } from "../posts.js";
 import { TOKEN_HELP_URL, signIn } from "../github.js";
 import { storage } from "../storage.js";
@@ -463,7 +463,7 @@ async function liveStorage() {
 }
 
 /** True once the resume exists in the signed-in account (gist or Drive). */
-const published = () => !!ed.source && ed.source.type !== "local";
+const published = () => isPublished(ed.source);
 
 async function uploadImage(kind, file) {
   if (!ed.user) {
