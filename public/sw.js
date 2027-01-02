@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "aec5a28973c0";
+const VERSION = "fd3115cc1d44";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -100,7 +100,7 @@ const restOfApp = {
   "/scripts/edit/print-layout.js": "dc61f6a4c71b",
   "/scripts/edit/print-pages.js": "3930aacb6dbd",
   "/scripts/edit/readme.js": "d11406663fa0",
-  "/scripts/edit/resume-editor.js": "d40a48b35ce0",
+  "/scripts/edit/resume-editor.js": "e3d4b1e5a29a",
   "/scripts/edit/ribbon.js": "e13d4bc6479a",
   "/scripts/edit/settings-ui.js": "c47d3585f5ea",
   "/scripts/edit/shortcuts.js": "ff564c4b7e44",
