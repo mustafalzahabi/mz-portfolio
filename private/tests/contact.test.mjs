@@ -7,7 +7,7 @@ globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v)
 globalThis.location ??= { hostname: "localhost", pathname: "/", search: "", origin: "http://localhost", href: "http://localhost/", hash: "" };
 const { storage } = await import("../../public/scripts/storage.js");
 const { CONTACT_FILE, DRAFT_FILE } = await import("../../public/scripts/files.js");
-const { splitContact, joinContact, onRequestOf, contactChosen, askLink, contactList } = await import("../../public/scripts/contact.js");
+const { splitContact, joinContact, onRequestOf, contactChosen, askLink, askEmail, passEmail, contactList } = await import("../../public/scripts/contact.js");
 const { normalizeConfig } = await import("../../public/scripts/config.js");
 const { buildViewModel } = await import("../../public/scripts/merge.js");
 const { prune } = await import("../../public/scripts/editor-core.js");
@@ -218,4 +218,47 @@ test("visitors: what's on request is said, never filled in from GitHub, and can 
   const html = theme.render(open);
   assert.ok(html.includes("Phone on request") && !html.includes(PHONE));
   assert.ok(theme.render(resume(["phone"])).includes(PHONE), "the owner's own print has it");
+});
+
+test("the link in the PDF: the same while nothing changes, and an old PDF never shows a new number", async () => {
+  github();
+  await save(null, resume(["phone", "address"]));
+  const { resumePass, renewResumePass, refreshPasses } = await import("../../public/scripts/contact-access.js");
+  const { openPass } = await import("../../public/scripts/passes.js");
+  const fileOf = (pass) => gists.flatMap((g) => Object.entries(g.files)).find(([n]) => n === `portfolio-pass-${pass.id}.txt`)?.[1];
+  const values = (phone) => ({ phone: { phone } });
+  assert.equal(await resumePass(), null);
+
+  const first = await renewResumePass(values(PHONE), null);
+  assert.deepEqual((await openPass(first.key, fileOf(first))).values, values(PHONE), "no street address");
+  assert.ok(!everyPublicText().includes(PHONE));
+  const days = (Date.parse(first.until) - Date.now()) / 864e5;
+  assert.ok(days > 89 && days <= 90);
+  assert.equal((await renewResumePass(values(PHONE), await resumePass())).id, first.id);
+
+  // a PDF made later: the same link, its days start again
+  const later = await renewResumePass(values(PHONE), { ...first, until: new Date(Date.now() + 5 * 864e5).toISOString() });
+  assert.equal(later.key, first.key);
+  assert.ok(Date.parse(later.until) >= Date.parse(first.until));
+  assert.ok(later.id === first.id && (await resumePass()).id === first.id);
+
+  const changed = resume(["phone", "address"]);
+  changed.basics.phone = "+1 555 0199";
+  await refreshPasses(changed);
+  const second = await resumePass();
+  assert.notEqual(second.id, first.id);
+  assert.equal(fileOf(first), undefined);
+  assert.deepEqual((await openPass(second.key, fileOf(second))).values, values("+1 555 0199"));
+
+  delete changed.basics.phone;
+  await refreshPasses(changed);
+  assert.equal(await resumePass(), null);
+  assert.equal(fileOf(second), undefined);
+});
+
+test("asking and answering by email: nothing to fill in, and the link goes to the person", () => {
+  const ask = askEmail({ name: "A", email: "a@b.c" }, { want: ["phone"] }, "https://x.example/a", "https://x.example/?requests#ask=1");
+  assert.ok(ask.to === "a@b.c" && ask.body.includes("#ask=1") && !/:\s*\n\s*Company/.test(ask.body));
+  const answer = passEmail({ name: "hr@c.example", email: "hr@c.example", want: ["phone"] }, "https://x.example/a#see=1", "A", "1 May 2027");
+  assert.ok(answer.to === "hr@c.example" && answer.body.startsWith("Hello,\n") && answer.body.includes("#see=1") && answer.body.includes("1 May 2027"));
 });
