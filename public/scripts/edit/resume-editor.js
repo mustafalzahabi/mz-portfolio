@@ -1504,7 +1504,6 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
     // a registry theme's page can't be read: it shows as one sheet, and prints as the theme makes it
     printLayout.layout(phone() ? Math.min(1, avail / sheet.w) : zoom);
     if (!printLayout.readable) previewSheets = 1;
-    if (!printLayout.readable && frame.srcdoc) status.textContent = "This theme lays out its own pages: page breaks and margins can't be changed here.";
   }
   let token = 0;
   function renderPreview() {
@@ -1518,6 +1517,7 @@ export function openResumeEditor({ onClose = () => {}, onExit = null, onPublish 
         // print rules on screen, the blocks found; breaks, margins and scale are laid out in fit()
         printLayout.prepare();
         fit();
+        if (!printLayout.readable) status.textContent = "This theme lays out its own pages: page breaks and margins can't be changed here.";
         done();
       };
       status.textContent = r.notice || "";
