@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { checkPalette, darkHex, contrast, hexToRgb } from "../../public/scripts/palette.js";
 import { parseFrontmatter } from "../../public/scripts/utils.js";
 import { postFields } from "../../public/scripts/posts.js";
-import { setPath, frontmatter, prune, History, diffSummary, validateField, applyMarkdown } from "../../public/scripts/editor-core.js";
+import { setPath, frontmatter, prune, History, diffSummary, validateField, applyMarkdown, isPublished } from "../../public/scripts/editor-core.js";
 import { SECTIONS, templateResume, blankScaffold } from "../../public/scripts/template.js";
 import { validateResume } from "../../public/scripts/merge.js";
 
@@ -190,4 +190,11 @@ test("post addresses: series parts live under their series", async () => {
   assert.deepEqual(parsePath("/octo/blog/s/p", "/").sub, { name: "post", param: "p", series: "s" });
   assert.deepEqual(parsePath("/octo/blog/s", "/").sub, { name: "post", param: "s" });
   assert.equal(parsePath("/octo/blog/a/b/c", "/").sub.name, "missing");
+});
+
+test("published: in one account, or in two linked ones, which have no id of their own", () => {
+  assert.equal(isPublished({ type: "gist", id: "a1" }), true);
+  assert.equal(isPublished({ type: "account", parts: { github: { id: "a1" }, google: { id: "b2" } } }), true);
+  assert.equal(isPublished({ type: "local" }), false);
+  assert.equal(isPublished(null), false);
 });

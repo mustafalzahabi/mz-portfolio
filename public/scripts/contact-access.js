@@ -14,7 +14,7 @@
 //              ends by itself unless new PDFs are made.
 // ============================================================================
 
-import { storage, isMine, myPortfolioPath, readPasses, writePasses, writeContactFiles, readInbox } from "./storage.js";
+import { storage, isMine, myPortfolioPath, signInToBoth, readPasses, writePasses, writeContactFiles, readInbox } from "./storage.js";
 import { getResumeFilename } from "./data.js";
 import { contactValues, onRequestOf } from "./contact.js";
 import { INBOX_FILE, passFileName } from "./files.js";
@@ -98,6 +98,7 @@ export async function givePass(o, values) {
 }
 
 export async function endPass(id) {
+  await signInToBoth();
   await writeContactFiles({ [passFileName(id)]: null });
   const stored = await readPasses();
   await writePasses({ ...stored, passes: stored.passes.filter((p) => p.id !== id) });
@@ -131,6 +132,7 @@ export const resumePass = async () => (await readPasses()).passes.filter((p) => 
 export async function renewResumePass(values, pass) {
   const keep = pass && same(pass.values, values);
   if (keep && Date.parse(pass.until) - Date.now() > (PDF_DAYS - 1) * DAY) return pass;
+  if (pass && !keep) await signInToBoth(); // the old link has to go
   const next = await givePass({ name: "Your resume PDF", use: "resume", want: Object.keys(values), days: PDF_DAYS, again: keep ? pass : null }, values);
   if (pass && !keep) await endPass(pass.id);
   return next;
@@ -197,6 +199,7 @@ async function addThisDevice() {
 }
 
 export async function switchOff() {
+  await signInToBoth();
   const device = readDevice();
   const devices = await readInbox();
   await writeContactFiles(inboxFile(devices.filter((d) => d.id !== device?.id)));

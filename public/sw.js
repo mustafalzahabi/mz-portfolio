@@ -11,7 +11,7 @@
 // ============================================================================
 
 // Generated: node private/tools/check.mjs --fix
-const VERSION = "22a5595ca32f";
+const VERSION = "aec5a28973c0";
 // What a visitor needs, so a portfolio opens offline after one visit
 const urlsToCache = {
   "/index.html": "says its version",
@@ -46,7 +46,7 @@ const urlsToCache = {
   "/scripts/github.js": "924bbae34fb3",
   "/scripts/files.js": "b0ac41bfdebc",
   "/scripts/google.js": "52c12694f8cb",
-  "/scripts/storage.js": "bd4f17d2c7ef",
+  "/scripts/storage.js": "74697fc59c34",
   "/scripts/data.js": "b9870873be57",
   "/scripts/api.js": "da3ded7883b6",
   "/scripts/log.js": "d40fa6df89b1",
@@ -60,7 +60,7 @@ const urlsToCache = {
   "/scripts/subscriptions.js": "27ab33bb91b1",
   "/scripts/follow-sync.js": "fc5bfbd9ac6e",
   "/scripts/merge.js": "c5e4f93316a0",
-  "/scripts/components.js": "0d0a56214b67",
+  "/scripts/components.js": "29a18d9ba48e",
   "/scripts/markdown.js": "497df8aa9bed",
   "/scripts/latex.js": "6b05ede82e6c",
   "/scripts/embed.js": "f05043e0b024",
@@ -84,8 +84,8 @@ const restOfApp = {
   "/assets/images/themes/mz-portfolio-default.webp": "18034c0a900c",
   "/scripts/ask.js": "711738053d88",
   "/scripts/asks-store.js": "c9ecdb99f093",
-  "/scripts/contact-access.js": "5948e034612b",
-  "/scripts/edit/core.js": "536de8d90bcd",
+  "/scripts/contact-access.js": "04688c6e806e",
+  "/scripts/edit/core.js": "7a978f11635f",
   "/scripts/edit/datepicker.js": "eb7f01e053dd",
   "/scripts/edit/direct.js": "920847128950",
   "/scripts/edit/inline.js": "4b8f8f5e9382",
@@ -100,14 +100,14 @@ const restOfApp = {
   "/scripts/edit/print-layout.js": "dc61f6a4c71b",
   "/scripts/edit/print-pages.js": "3930aacb6dbd",
   "/scripts/edit/readme.js": "d11406663fa0",
-  "/scripts/edit/resume-editor.js": "e258446d1cd1",
+  "/scripts/edit/resume-editor.js": "d40a48b35ce0",
   "/scripts/edit/ribbon.js": "e13d4bc6479a",
   "/scripts/edit/settings-ui.js": "c47d3585f5ea",
   "/scripts/edit/shortcuts.js": "ff564c4b7e44",
   "/scripts/edit/site-window.js": "716624ccefe5",
   "/scripts/edit/text-editor.js": "279452cd113b",
   "/scripts/edit/window.js": "069641859641",
-  "/scripts/editor-core.js": "bcb18a6ab8c0",
+  "/scripts/editor-core.js": "e14f870cb564",
   "/scripts/email-dialog.js": "221fbcfc7e44",
   "/scripts/palette.js": "a26eefdb9eca",
   "/scripts/passes.js": "1934703c40ac",

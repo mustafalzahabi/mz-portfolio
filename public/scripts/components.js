@@ -136,8 +136,10 @@ export function buildHeader(vm, cfg, ctx) {
   // in the ⋯ menu, or not shown (header.links / header.lines / header.menu, in order)
   const act = { share: () => sharePage(b), vcard: () => downloadVCard(vm, cfg) };
   const item = (key) => contactItem(b, key, ctx, act);
+  // someone its owner let see a detail reads it here, instead of having to find it behind an icon
+  const opened = ctx.editing ? [] : ["email", "phone"].filter((k) => b[k] && b.onRequest?.includes(k));
   const facts = h("ul.profile-facts", { role: "list" });
-  for (const key of cfg.header.lines) {
+  for (const key of [...cfg.header.lines, ...opened.filter((k) => !cfg.header.lines.includes(k))]) {
     const it = item(key);
     if (!it) continue;
     const inner = it.action ? h("button.link-btn", { type: "button", onclick: it.action }, iconLabel(it.icon, it.text))
@@ -152,7 +154,7 @@ export function buildHeader(vm, cfg, ctx) {
     actions.appendChild(h("button.btn.btn-primary", { type: "button", onclick: () => ctx.openResume(), onpointerenter: ctx.preloadResume, onfocus: ctx.preloadResume }, svgIcon(ICONS.doc), "Resume"));
   }
   const links = h("nav.profile-links", { "aria-label": "Profiles" });
-  for (const key of cfg.header.links) {
+  for (const key of cfg.header.links.filter((k) => !opened.includes(k))) {
     const it = item(key);
     if (!it || (!it.action && !it.href)) continue;
     const attrs = { "aria-label": it.label, title: it.label, dataset: { contact: it.key } };

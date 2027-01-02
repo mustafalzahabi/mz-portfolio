@@ -223,3 +223,9 @@ export function applyMarkdown(text, start, end, action) {
     default: return { text, start, end };
   }
 }
+
+/**
+ * True once the resume exists in an account: a gist, Google Drive, or both
+ * (linked accounts: `parts`, and no `id` of its own).
+ */
+export const isPublished = (source) => Boolean(source) && source.type !== "local";

@@ -27,7 +27,7 @@ import {
   getToken, cachedUser, clearToken, listMyGists, getGist, createGist, updateGist, deleteGist, gistFileText, forgetCachedPortfolio,
 } from "./github.js";
 import {
-  cachedGoogleUser, clearGoogle, driveRequest, DRIVE_UPLOAD, googleHome, setGoogleHome, getGoogleToken,
+  cachedGoogleUser, clearGoogle, driveRequest, DRIVE_UPLOAD, googleHome, setGoogleHome, getGoogleToken, renewGoogleToken,
 } from "./google.js";
 import {
   readCachedAccount, writeCachedAccount, normalizeRecord, mergeRecords, makeLinkedRecord, isLinked, recordMatches, publicSourcesOf,
@@ -481,6 +481,15 @@ async function writeDriveTabs(folderId, files, before) {
   return [...ids].filter(([name]) => !(name in files)).map(([, id]) => id);
 }
 
+/** The portfolio's folder, or "" when there's none in this Drive. This browser may not know it yet. */
+async function homeFolder() {
+  if (!googleHome()) {
+    const [file] = await driveFind(tagged("resume"));
+    if (file?.parents?.[0]) setGoogleHome(file.parents[0]);
+  }
+  return googleHome() || "";
+}
+
 const driveBackend = {
   kind: "drive",
   label: "Google Drive",
@@ -579,7 +588,8 @@ const driveBackend = {
 
   /** Public files for contact requests and passes, in the portfolio's folder. null takes one out. */
   async writeContactFiles(files) {
-    const folder = googleHome();
+    const folder = await homeFolder();
+    if (!folder && Object.values(files).every((text) => text === null)) return; // nothing of ours here to take out
     if (!folder) throw new Error("Publish your portfolio once first.");
     const there = await driveFind(`'${folder}' in parents and ${tagged("contact")}`, { fields: "id,name" });
     await Promise.all(Object.entries(files).map(([name, text]) => {
@@ -590,7 +600,7 @@ const driveBackend = {
   },
 
   async readInbox() {
-    const folder = googleHome();
+    const folder = await homeFolder();
     const [f] = folder ? await driveFind(`'${folder}' in parents and ${tagged("contact")} and name = '${INBOX_FILE}'`, { fields: "id" }) : [];
     return f ? download(f.id) : null;
   },
@@ -1025,6 +1035,15 @@ function myStores() {
   const stores = (s.account ? STORES : [s.provider]).filter(hasToken);
   if (!stores.length) throw new Error("Your Google sign-in has run out. Sign in again, then try again.");
   return stores.map((x) => BACKENDS[x]);
+}
+
+/**
+ * Google sign-ins last an hour, and taking a file out needs both accounts. Call
+ * from a click, before anything else, so the small renewal window isn't blocked.
+ */
+export async function signInToBoth() {
+  const a = linkedAccount();
+  if (a && !getGoogleToken()) await renewGoogleToken({ hint: a.google.email });
 }
 
 /**
